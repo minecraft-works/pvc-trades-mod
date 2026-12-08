@@ -110,6 +110,12 @@ public final class PvcTradesClient implements ClientModInitializer {
                     say(config.hud ? "Route shown." : "Route hidden.");
                     return 1;
                 }))
+                .then(literal("settings").executes(context -> {
+                    Minecraft client = context.getSource().getClient();
+                    // Queued: the chat screen closes after the command, and would close this one too
+                    client.schedule(() -> client.setScreen(new SettingsScreen(null, config, controller)));
+                    return 1;
+                }))
                 .then(literal("deals").executes(context -> {
                     config.deals = !config.deals;
                     config.save();

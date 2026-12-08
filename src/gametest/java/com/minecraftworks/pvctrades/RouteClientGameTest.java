@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.Stop;
@@ -111,6 +112,23 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.waitFor(client -> !mod.deals().visible().isEmpty());
             context.takeScreenshot("pvctrades-deals");
 
+            // The settings screen opens by command, and its settings apply at once
+            context.runOnClient(client -> player(client).connection.sendCommand("pvctrades settings"));
+            context.waitForScreen(SettingsScreen.class);
+            context.takeScreenshot("pvctrades-settings");
+            context.runOnClient(client -> {
+                client.setScreen(null);
+                mod.config().panelPosition = PanelPosition.TOP_RIGHT;
+                mod.config().panelScale = 150;
+                mod.config().markerScale = 150;
+            });
+            context.waitTicks(2);
+            context.takeScreenshot("pvctrades-settings-applied");
+            context.runOnClient(client -> {
+                mod.config().panelPosition = PanelPosition.LEFT;
+                mod.config().panelScale = 100;
+                mod.config().markerScale = 100;
+            });
             // Test mode off: nothing shows in a single-player world
             context.runOnClient(client -> player(client).connection.sendCommand("pvctrades singleplayer"));
             context.waitTicks(2);

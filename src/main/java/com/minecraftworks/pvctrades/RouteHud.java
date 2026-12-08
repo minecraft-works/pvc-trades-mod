@@ -44,7 +44,8 @@ final class RouteHud implements HudElement {
         this.config = config;
     }
 
-    private record Layout(List<Line> lines, HudBox box) {}
+    /** The lines, their size unscaled, and where the panel is on the screen (scaled). */
+    private record Layout(List<Line> lines, int width, int height, float scale, HudBox box) {}
 
     @Override
     public void render(GuiGraphics graphics, DeltaTracker delta) {
@@ -53,16 +54,18 @@ final class RouteHud implements HudElement {
         if (layout == null) {
             return;
         }
-        HudBox box = layout.box();
-        graphics.fill(box.left(), box.top(), box.right(), box.bottom(), Palette.BACKGROUND);
-        int y = box.top() + PADDING;
+        Font font = minecraft.font;
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(layout.box().left(), layout.box().top());
+        graphics.pose().scale(layout.scale(), layout.scale());
+        graphics.fill(0, 0, layout.width(), layout.height(), Palette.BACKGROUND);
+        int y = PADDING;
         for (Line line : layout.lines()) {
-            int x = box.left() + PADDING;
-            graphics.drawString(minecraft.font, line.bullet(), x, y, line.bulletColor(), true);
-            x += minecraft.font.width(line.bullet());
-            graphics.drawString(minecraft.font, line.text(), x, y, line.color(), true);
-            y += minecraft.font.lineHeight + 1;
+            graphics.drawString(font, line.bullet(), PADDING, y, line.bulletColor(), true);
+            graphics.drawString(font, line.text(), PADDING + font.width(line.bullet()), y, line.color(), true);
+            y += font.lineHeight + 1;
         }
+        graphics.pose().popMatrix();
     }
 
     /** Where the panel is this frame, or {@code null} when it is not shown: the world markers keep clear of it. */
@@ -87,9 +90,19 @@ final class RouteHud implements HudElement {
         for (Line line : lines) {
             width = Math.max(width, line.width(font));
         }
-        int height = lines.size() * (font.lineHeight + 1) - 1;
-        int top = Math.max(MARGIN, (graphics.guiHeight() - height) / 3 - PADDING);
-        return new Layout(lines, new HudBox(MARGIN, top, MARGIN + width + 2 * PADDING, top + height + 2 * PADDING));
+        width += 2 * PADDING;
+        int height = lines.size() * (font.lineHeight + 1) - 1 + 2 * PADDING;
+        float scale = config.panelScale / 100f;
+        int screenWidth = Math.round(width * scale);
+        int screenHeight = Math.round(height * scale);
+        int[] corner = config.panelPosition.place(
+                graphics.guiWidth(), graphics.guiHeight(), screenWidth, screenHeight, MARGIN);
+        return new Layout(
+                lines,
+                width,
+                height,
+                scale,
+                new HudBox(corner[0], corner[1], corner[0] + screenWidth, corner[1] + screenHeight));
     }
 
     private List<Line> lines(List<Stop> route) {

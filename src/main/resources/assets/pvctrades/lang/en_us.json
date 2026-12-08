@@ -1,0 +1,20 @@
+{
+  "pvctrades.options.title": "PVC Trades",
+  "pvctrades.options.route": "Route",
+  "pvctrades.options.panel": "Route panel",
+  "pvctrades.options.panelPosition": "Panel position",
+  "pvctrades.options.panelPosition.left": "Left",
+  "pvctrades.options.panelPosition.top_left": "Top left",
+  "pvctrades.options.panelPosition.top_right": "Top right",
+  "pvctrades.options.panelPosition.right": "Right",
+  "pvctrades.options.panelScale": "Panel size",
+  "pvctrades.options.markerScale": "Marker size",
+  "pvctrades.options.shops": "Shop deals",
+  "pvctrades.options.deals": "Show deals",
+  "pvctrades.options.dealsDistance": "Shops within",
+  "pvctrades.options.dealsDistance.tooltip": "Shops this close that you can see get a label with their deals.",
+  "pvctrades.options.blocks": "%s blocks",
+  "pvctrades.options.testing": "Testing",
+  "pvctrades.options.singleplayer": "Single-player test mode",
+  "pvctrades.options.singleplayer.tooltip": "Also show the route in single-player worlds. Reaching a stop's coordinates there ticks it off in your account."
+}

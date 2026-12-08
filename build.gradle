@@ -34,6 +34,14 @@ fabricApi {
 	}
 }
 
+repositories {
+	maven {
+		name = 'TerraformersMC'
+		url = 'https://maven.terraformersmc.com/releases/'
+		content { includeGroup 'com.terraformersmc' }
+	}
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	mappings loom.officialMojangMappings()
@@ -42,6 +50,8 @@ dependencies {
 	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
 	compileOnly libs.jspecify
+	// Mod Menu's settings button: compiled against, never bundled (the entrypoint only runs with it)
+	modCompileOnly libs.modmenu
 	gametestCompileOnly libs.jspecify
 	errorprone libs.errorprone.core
 	errorprone libs.nullaway

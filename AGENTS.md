@@ -45,6 +45,8 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
+├── SettingsScreen.java   The settings, built from vanilla OptionInstance widgets (no config library)
+├── ModMenuIntegration.java  Mod Menu's settings button (`modmenu` entrypoint; Mod Menu is compile-only)
 ├── ModConfig.java        config/pvctrades.json: sync URL, servers, HUD toggle, token
 ├── sync/                 Pure protocol (SyncSession, SyncStore, Entry) and network (SyncConnection, SyncApi)
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
@@ -61,6 +63,9 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   tested without the game. Minecraft code stays in the root package.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
+- A setting is a field of `ModConfig` (clamped in `load`), an `OptionInstance` in
+  `SettingsScreen` with its text in `assets/pvctrades/lang/en_us.json`, and read at
+  draw time, so it applies at once. Minecraft's own classes are `@NullMarked`.
 - JSON is Gson (bundled with Minecraft); HTTP and WebSocket are
   `java.net.http` (HTTP/1.1). No runtime dependencies beyond Fabric API.
 - Texts follow the web app's wording (`2× Elytra from Ann`,
