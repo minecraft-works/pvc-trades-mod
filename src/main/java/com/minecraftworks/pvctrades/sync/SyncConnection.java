@@ -13,6 +13,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * The WebSocket to the sync Worker: reconnects with backoff (1 s doubling to
  * 60 s, with jitter), pings every 50 s, and hands every event to one thread.
@@ -20,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 public final class SyncConnection {
     /** Close codes after which the token is no good: don't reconnect. */
     public static final int CLOSE_UNAUTHORIZED = 4001;
+
     public static final int CLOSE_REVOKED = 4003;
 
     private static final long PING_SECONDS = 50;
@@ -35,7 +38,8 @@ public final class SyncConnection {
         void closed(int code);
     }
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    private final HttpClient http =
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "PVC Trades sync");
         thread.setDaemon(true);
@@ -44,11 +48,11 @@ public final class SyncConnection {
     private final Executor executor;
     private final Events events;
 
-    private URI uri;
-    private WebSocket socket;
+    private @Nullable URI uri;
+    private @Nullable WebSocket socket;
     private CompletableFuture<?> sending = CompletableFuture.completedFuture(null);
-    private ScheduledFuture<?> ping;
-    private ScheduledFuture<?> retry;
+    private @Nullable ScheduledFuture<?> ping;
+    private @Nullable ScheduledFuture<?> retry;
     private int generation;
     private int attempts;
     private boolean wanted;
@@ -78,8 +82,9 @@ public final class SyncConnection {
         wanted = false;
         generation++;
         cancelTimers();
-        if (socket != null) {
-            socket.sendClose(WebSocket.NORMAL_CLOSURE, "bye");
+        WebSocket open = socket;
+        if (open != null) {
+            close(open, "bye");
             socket = null;
         }
     }
@@ -99,15 +104,18 @@ public final class SyncConnection {
             return;
         }
         // A WebSocket takes one message at a time
-        sending = sending.handle((ignored, error) -> null)
-                .thenCompose(ignored -> target.sendText(text, true));
+        sending = sending.handle((ignored, error) -> null).thenCompose(ignored -> target.sendText(text, true));
     }
 
     private synchronized void connect() {
+        URI target = uri;
+        if (target == null) {
+            return;
+        }
         int current = ++generation;
-        http.newWebSocketBuilder()
+        CompletableFuture<?> unused = http.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
-                .buildAsync(uri, new Listener(current))
+                .buildAsync(target, new Listener(current))
                 .whenComplete((ws, error) -> {
                     if (error != null) {
                         closed(current, -1);
@@ -117,7 +125,7 @@ public final class SyncConnection {
 
     private synchronized boolean opened(int current, WebSocket ws) {
         if (current != generation) {
-            ws.sendClose(WebSocket.NORMAL_CLOSURE, "stale");
+            close(ws, "stale");
             return false;
         }
         socket = ws;
@@ -147,14 +155,26 @@ public final class SyncConnection {
     }
 
     private void cancelTimers() {
-        if (ping != null) {
-            ping.cancel(false);
+        ScheduledFuture<?> pinging = ping;
+        if (pinging != null) {
+            pinging.cancel(false);
             ping = null;
         }
-        if (retry != null) {
-            retry.cancel(false);
+        ScheduledFuture<?> retrying = retry;
+        if (retrying != null) {
+            retrying.cancel(false);
             retry = null;
         }
+    }
+
+    /** Closes a socket; one that cannot say goodbye is dropped. */
+    private static void close(WebSocket ws, String reason) {
+        CompletableFuture<?> unused = ws.sendClose(WebSocket.NORMAL_CLOSURE, reason)
+                .whenComplete((closed, error) -> {
+                    if (error != null) {
+                        ws.abort();
+                    }
+                });
     }
 
     private final class Listener implements WebSocket.Listener {
@@ -178,7 +198,7 @@ public final class SyncConnection {
         }
 
         @Override
-        public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+        public @Nullable CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
             text.append(data);
             if (last) {
                 String message = text.toString();
@@ -194,7 +214,7 @@ public final class SyncConnection {
         }
 
         @Override
-        public CompletionStage<?> onClose(WebSocket ws, int statusCode, String reason) {
+        public @Nullable CompletionStage<?> onClose(WebSocket ws, int statusCode, String reason) {
             closed(current, statusCode);
             return null;
         }

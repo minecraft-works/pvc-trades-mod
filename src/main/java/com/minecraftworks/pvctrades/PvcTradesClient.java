@@ -1,15 +1,12 @@
 package com.minecraftworks.pvctrades;
 
-import com.minecraftworks.pvctrades.route.Position;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.loader.api.FabricLoader;
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
@@ -18,22 +15,38 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.loader.api.FabricLoader;
+
+import com.minecraftworks.pvctrades.route.Position;
 
 /** The client entrypoint: wires sync, the route display and {@code /pvctrades}. */
 public final class PvcTradesClient implements ClientModInitializer {
     public static final String MOD_ID = "pvctrades";
     private static final int DEVICE_NAME_MAX = 40;
 
+    /** The mod as it runs, for the client game test (src/gametest). */
+    record Running(SyncController controller, ModConfig config) {}
+
+    static @Nullable Running running;
+
     @Override
     public void onInitializeClient() {
         FabricLoader loader = FabricLoader.getInstance();
         ModConfig config = ModConfig.load(loader.getConfigDir().resolve(MOD_ID + ".json"));
         String version = loader.getModContainer(MOD_ID)
-                .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("dev");
-        SyncController controller = new SyncController(config, task -> Minecraft.getInstance().execute(task),
-                PvcTradesClient::say, "PVC-Trades-Mod/" + version);
+                .map(mod -> mod.getMetadata().getVersion().getFriendlyString())
+                .orElse("dev");
+        SyncController controller = new SyncController(
+                config,
+                task -> Minecraft.getInstance().execute(task),
+                PvcTradesClient::say,
+                "PVC-Trades-Mod/" + version);
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             ServerData server = client.getCurrentServer();
@@ -41,30 +54,43 @@ public final class PvcTradesClient implements ClientModInitializer {
         }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(controller::left));
         ClientTickEvents.END_CLIENT_TICK.register(client -> controller.tick(
-                client.player == null ? null : position(client.player), client.getUser().getName()));
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> registerCommands(dispatcher, controller, config));
+                client.player == null ? null : position(client.player),
+                client.getUser().getName()));
+        ClientCommandRegistrationCallback.EVENT.register(
+                (dispatcher, context) -> registerCommands(dispatcher, controller, config));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "route"), new RouteHud(controller, config));
+        running = new Running(controller, config);
     }
 
     /** The player's place, in the protocol's world names. */
     static Position position(LocalPlayer player) {
         Level level = player.level();
-        String world = level.dimension().equals(Level.NETHER) ? Position.NETHER
+        String world = level.dimension().equals(Level.NETHER)
+                ? Position.NETHER
                 : level.dimension().equals(Level.END) ? Position.END : Position.OVERWORLD;
         return new Position(player.getX(), player.getY(), player.getZ(), world);
     }
 
-    private static void registerCommands(CommandDispatcher<FabricClientCommandSource> dispatcher,
-                                         SyncController controller, ModConfig config) {
+    private static void registerCommands(
+            CommandDispatcher<FabricClientCommandSource> dispatcher, SyncController controller, ModConfig config) {
         dispatcher.register(literal(MOD_ID)
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
-                .then(literal("pair").then(argument("code", StringArgumentType.greedyString()).executes(context -> {
-                    String name = "Minecraft (" + context.getSource().getClient().getUser().getName() + ")";
-                    controller.pair(StringArgumentType.getString(context, "code"),
-                            name.length() > DEVICE_NAME_MAX ? name.substring(0, DEVICE_NAME_MAX) : name);
-                    return 1;
-                })))
+                .then(literal("pair")
+                        .then(argument("code", StringArgumentType.greedyString())
+                                .executes(context -> {
+                                    String name = "Minecraft ("
+                                            + context.getSource()
+                                                    .getClient()
+                                                    .getUser()
+                                                    .getName() + ")";
+                                    controller.pair(
+                                            StringArgumentType.getString(context, "code"),
+                                            name.length() > DEVICE_NAME_MAX
+                                                    ? name.substring(0, DEVICE_NAME_MAX)
+                                                    : name);
+                                    return 1;
+                                })))
                 .then(literal("unpair").executes(context -> {
                     controller.unpair();
                     return 1;
@@ -83,7 +109,11 @@ public final class PvcTradesClient implements ClientModInitializer {
     }
 
     private static void say(String text) {
-        Minecraft.getInstance().gui.getChat().addMessage(Component.literal("[PVC Trades] ").withStyle(ChatFormatting.GREEN)
-                .append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
+        Minecraft.getInstance()
+                .gui
+                .getChat()
+                .addMessage(Component.literal("[PVC Trades] ")
+                        .withStyle(ChatFormatting.GREEN)
+                        .append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
     }
 }

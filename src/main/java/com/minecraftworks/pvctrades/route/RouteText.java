@@ -6,8 +6,7 @@ import java.util.Locale;
 public final class RouteText {
     private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
 
-    private RouteText() {
-    }
+    private RouteText() {}
 
     /** e.g. "2× Elytra from Ann" */
     public static String describe(Stop stop) {

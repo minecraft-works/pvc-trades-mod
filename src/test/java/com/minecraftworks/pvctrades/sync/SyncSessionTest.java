@@ -1,19 +1,20 @@
 package com.minecraftworks.pvctrades.sync;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
-import com.minecraftworks.pvctrades.Examples;
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import org.junit.jupiter.api.Test;
+
+import com.minecraftworks.pvctrades.Examples;
 
 class SyncSessionTest {
     private static final String ELYTRA = "100,64,200,overworld,Elytra,Diamond|1:32";
@@ -72,7 +73,8 @@ class SyncSessionTest {
         session.receive(Examples.text("server-welcome"));
         JsonObject example = Examples.json("client-ops");
         List<Entry> entries = example.getAsJsonArray("ops").asList().stream()
-                .map(op -> Entry.fromJson(op.getAsJsonObject())).toList();
+                .map(op -> Entry.fromJson(op.getAsJsonObject()))
+                .toList();
 
         JsonObject sent = parse(session.change(entries).orElseThrow());
 

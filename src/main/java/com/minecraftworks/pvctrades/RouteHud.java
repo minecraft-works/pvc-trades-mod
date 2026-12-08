@@ -1,16 +1,18 @@
 package com.minecraftworks.pvctrades;
 
-import com.minecraftworks.pvctrades.route.Position;
-import com.minecraftworks.pvctrades.route.RouteText;
-import com.minecraftworks.pvctrades.route.Stop;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
-import java.util.ArrayList;
-import java.util.List;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+
+import com.minecraftworks.pvctrades.route.Position;
+import com.minecraftworks.pvctrades.route.RouteText;
+import com.minecraftworks.pvctrades.route.Stop;
 
 /** The open stops of the route, on the left of the screen: the next one with its place, way and distance. */
 final class RouteHud implements HudElement {
@@ -24,8 +26,7 @@ final class RouteHud implements HudElement {
     private static final int SECONDARY = 0xFFB8AEB0;
     private static final int NETHER = 0xFFE8913A;
 
-    private record Line(String text, int color) {
-    }
+    private record Line(String text, int color) {}
 
     private final SyncController controller;
     private final ModConfig config;
@@ -39,7 +40,10 @@ final class RouteHud implements HudElement {
     public void render(GuiGraphics graphics, DeltaTracker delta) {
         Minecraft minecraft = Minecraft.getInstance();
         List<Stop> route = controller.route();
-        if (!config.hud || route.isEmpty() || minecraft.player == null || minecraft.options.hideGui
+        if (!config.hud
+                || route.isEmpty()
+                || minecraft.player == null
+                || minecraft.options.hideGui
                 || minecraft.getDebugOverlay().showDebugScreen()) {
             return;
         }
@@ -65,7 +69,8 @@ final class RouteHud implements HudElement {
         lines.add(new Line(controller.isConnected() ? header : header + " · offline", ACCENT));
         Stop next = route.getFirst();
         lines.add(new Line("1) " + RouteText.describe(next), TEXT));
-        lines.add(new Line("   " + wayTo(next.place(), player, yaw),
+        lines.add(new Line(
+                "   " + wayTo(next.place(), player, yaw),
                 Position.NETHER.equals(next.place().world()) ? NETHER : SECONDARY));
         for (int i = 1; i < Math.min(route.size(), MAX_STOPS); i++) {
             lines.add(new Line((i + 1) + ") " + RouteText.describe(route.get(i)), SECONDARY));

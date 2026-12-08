@@ -1,9 +1,5 @@
 package com.minecraftworks.pvctrades.route;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -11,13 +7,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import org.jspecify.annotations.Nullable;
+
 /** Which stops are still to visit, and in what order (docs/sync-protocol.md, "What the mod does"). */
 public final class RoutePlanner {
     /** Within this many blocks, horizontally and vertically, a stop counts as reached (as on the web). */
     public static final double ARRIVAL_DISTANCE = 8;
 
-    private RoutePlanner() {
-    }
+    private RoutePlanner() {}
 
     /**
      * The open stops: cart trades bought at least once that are not collected,
@@ -29,8 +29,8 @@ public final class RoutePlanner {
      * @param collected the keys of the {@code progress} collection
      * @param from      where the player is
      */
-    public static List<Stop> openStops(Map<String, JsonElement> cart, JsonElement plan, Set<String> collected,
-                                       Position from) {
+    public static List<Stop> openStops(
+            Map<String, JsonElement> cart, @Nullable JsonElement plan, Set<String> collected, Position from) {
         Map<String, Stop> open = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : cart.entrySet()) {
             Stop stop = Stop.fromCart(entry.getKey(), entry.getValue());
@@ -60,7 +60,7 @@ public final class RoutePlanner {
                 && Math.abs(place.y() - player.y()) < ARRIVAL_DISTANCE;
     }
 
-    private static List<String> planOrder(JsonElement plan) {
+    private static @Nullable List<String> planOrder(@Nullable JsonElement plan) {
         if (plan == null || !plan.isJsonObject()) {
             return null;
         }
@@ -84,7 +84,9 @@ public final class RoutePlanner {
         Position at = from;
         while (!left.isEmpty()) {
             Position here = at;
-            Stop nearest = left.stream().min(Comparator.comparingDouble(stop -> here.distanceTo(stop.place()))).orElseThrow();
+            Stop nearest = left.stream()
+                    .min(Comparator.comparingDouble(stop -> here.distanceTo(stop.place())))
+                    .orElseThrow();
             left.remove(nearest);
             ordered.add(nearest);
             at = nearest.place();

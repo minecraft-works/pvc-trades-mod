@@ -1,15 +1,16 @@
 package com.minecraftworks.pvctrades.sync;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongSupplier;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The device's side of sync protocol version 1, without the network: builds
@@ -20,13 +21,18 @@ public final class SyncSession {
     public static final int PROTOCOL_VERSION = 1;
 
     /** What a received message asks of the caller. */
-    public record Reaction(List<String> replies, boolean changed, boolean welcomed, boolean revoked, String error) {
+    public record Reaction(
+            List<String> replies,
+            boolean changed,
+            boolean welcomed,
+            boolean revoked,
+            @Nullable String error) {
         static final Reaction NONE = new Reaction(List.of(), false, false, false, null);
     }
 
     private final SyncStore store = new SyncStore();
     private final LongSupplier ids;
-    private Long revision;
+    private @Nullable Long revision;
     private boolean ready;
     private int watchers;
 

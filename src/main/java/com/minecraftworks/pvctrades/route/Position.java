@@ -1,5 +1,7 @@
 package com.minecraftworks.pvctrades.route;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * A place in one of the worlds {@code overworld}, {@code the_nether} or {@code the_end}.
  */
@@ -19,7 +21,7 @@ public record Position(double x, double y, double z, String world) {
      * This place as seen from another world: the same in the same world, scaled
      * between the overworld and the Nether, and {@code null} to or from the End.
      */
-    public Position in(String target) {
+    public @Nullable Position in(String target) {
         if (world.equals(target)) {
             return this;
         }

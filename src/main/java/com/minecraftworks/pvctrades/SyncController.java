@@ -1,7 +1,22 @@
 package com.minecraftworks.pvctrades;
 
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlanner;
 import com.minecraftworks.pvctrades.route.RouteText;
@@ -10,18 +25,6 @@ import com.minecraftworks.pvctrades.sync.Entry;
 import com.minecraftworks.pvctrades.sync.SyncApi;
 import com.minecraftworks.pvctrades.sync.SyncConnection;
 import com.minecraftworks.pvctrades.sync.SyncSession;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import java.net.URI;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.Executor;
-import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Consumer;
 
 /**
  * Keeps the route in step with the sync account while the player is on the
@@ -35,7 +38,8 @@ public final class SyncController implements SyncConnection.Events {
     private final Executor clientThread;
     private final Consumer<String> say;
     private final String userAgent;
-    private final SyncSession session = new SyncSession(() -> ThreadLocalRandom.current().nextLong(1, MAX_MESSAGE_ID));
+    private final SyncSession session =
+            new SyncSession(() -> ThreadLocalRandom.current().nextLong(1, MAX_MESSAGE_ID));
     private final SyncConnection connection;
 
     private boolean onTradeServer;
@@ -56,7 +60,7 @@ public final class SyncController implements SyncConnection.Events {
     }
 
     /** The player joined a server. */
-    public void joined(String serverAddress) {
+    public void joined(@Nullable String serverAddress) {
         onTradeServer = config.isTradeServer(serverAddress);
         if (onTradeServer && config.isPaired()) {
             connect();
@@ -75,33 +79,43 @@ public final class SyncController implements SyncConnection.Events {
     /** Joins the sync account of a pairing code made in the web app. */
     public void pair(String code, String deviceName) {
         say.accept("Pairing…");
-        api().claim(code.trim(), deviceName).whenCompleteAsync((credentials, error) -> {
-            if (error != null) {
-                say.accept(pairingError(SyncApi.cause(error)));
-                return;
-            }
-            connection.stop();
-            session.reset();
-            config.token = credentials.token();
-            config.deviceId = credentials.deviceId();
-            config.save();
-            say.accept("Paired. Your cart's route shows on the screen while you play on the trade server.");
-            if (onTradeServer) {
-                connect();
-            }
-        }, clientThread);
+        CompletableFuture<?> unused = api().claim(code.trim(), deviceName)
+                .whenCompleteAsync(
+                        (credentials, error) -> {
+                            if (error != null || credentials == null) {
+                                say.accept(pairingError(
+                                        error == null
+                                                ? new IllegalStateException("no credentials")
+                                                : SyncApi.cause(error)));
+                                return;
+                            }
+                            connection.stop();
+                            session.reset();
+                            config.token = credentials.token();
+                            config.deviceId = credentials.deviceId();
+                            config.save();
+                            say.accept(
+                                    "Paired. Your cart's route shows on the screen while you play on the trade server.");
+                            if (onTradeServer) {
+                                connect();
+                            }
+                        },
+                        clientThread);
     }
 
     /** Removes this device from the account and forgets its token. */
     public void unpair() {
-        if (!config.isPaired()) {
+        String token = config.pairedToken();
+        if (token == null) {
             say.accept("This game is not paired.");
             return;
         }
-        if (config.deviceId != null) {
-            api().removeDevice(config.token, config.deviceId).exceptionally(error -> {
-                LOG.warn("Could not remove the device from the sync account", error);
-                return null;
+        String deviceId = config.deviceId;
+        if (deviceId != null) {
+            CompletableFuture<?> unused = api().removeDevice(token, deviceId).whenComplete((ignored, error) -> {
+                if (error != null) {
+                    LOG.warn("Could not remove the device from the sync account", error);
+                }
             });
         }
         forget("Unpaired: this game no longer syncs.");
@@ -113,7 +127,7 @@ public final class SyncController implements SyncConnection.Events {
      * @param player     where the player is, or {@code null} when not in a world
      * @param playerName the player's name
      */
-    public void tick(Position player, String playerName) {
+    public void tick(@Nullable Position player, String playerName) {
         if (!onTradeServer || player == null || !config.isPaired()) {
             route = List.of();
             return;
@@ -126,8 +140,9 @@ public final class SyncController implements SyncConnection.Events {
             return;
         }
         if (previous.isEmpty() && !route.isEmpty()) {
-            say.accept("Route: " + route.size() + (route.size() == 1 ? " stop" : " stops")
-                    + ". First: " + RouteText.describe(route.getFirst()) + " at " + RouteText.location(route.getFirst().place()));
+            say.accept("Route: " + route.size() + (route.size() == 1 ? " stop" : " stops") + ". First: "
+                    + RouteText.describe(route.getFirst()) + " at "
+                    + RouteText.location(route.getFirst().place()));
         }
         tickOff(cart, collected, player);
         if (!playerNameChecked) {
@@ -168,8 +183,9 @@ public final class SyncController implements SyncConnection.Events {
 
     @Override
     public void opened() {
-        if (config.isPaired()) {
-            connection.send(session.hello(config.token));
+        String token = config.pairedToken();
+        if (token != null) {
+            connection.send(session.hello(token));
         }
     }
 
@@ -181,8 +197,9 @@ public final class SyncController implements SyncConnection.Events {
             connection.resetBackoff();
             playerNameChecked = false;
         }
-        if (reaction.error() != null) {
-            LOG.warn("Sync refused a message: {}", reaction.error());
+        String error = reaction.error();
+        if (error != null) {
+            LOG.warn("Sync refused a message: {}", error);
         }
         if (reaction.revoked()) {
             forget("This game was removed from your PVC Trades sync.");
@@ -223,14 +240,16 @@ public final class SyncController implements SyncConnection.Events {
     }
 
     private void connect() {
-        connection.start(SyncConnection.socketUri(URI.create(config.syncUrl), config.token));
+        String token = config.pairedToken();
+        if (token != null) {
+            connection.start(SyncConnection.socketUri(URI.create(config.syncUrl), token));
+        }
     }
 
     private void forget(String message) {
         connection.stop();
         session.reset();
-        config.token = null;
-        config.deviceId = null;
+        config.unpair();
         config.save();
         route = List.of();
         say.accept(message + " To pair again: /pvctrades pair <code>");

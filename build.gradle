@@ -1,9 +1,37 @@
+import net.fabricmc.loom.task.RemapJarTask
+import net.fabricmc.loom.task.prod.ClientProductionRunTask
+import net.ltgt.gradle.errorprone.CheckSeverity
+
 plugins {
-	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	alias(libs.plugins.loom)
+	alias(libs.plugins.spotless)
+	alias(libs.plugins.errorprone)
+	alias(libs.plugins.mod.publish)
+	id 'jacoco'
+}
+
+version = "${project.mod_version}+${project.minecraft_version}"
+group = project.maven_group
+
+// OneDrive locks build/ while Gradle writes to it; a machine can move it out (AGENTS.md)
+def localBuildDir = providers.gradleProperty('pvcTradesModBuildDir')
+if (localBuildDir.present) {
+	layout.buildDirectory = file(localBuildDir.get())
 }
 
 base {
 	archivesName = 'pvc-trades-mod'
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = 'pvctrades-gametest'
+		enableGameTests = false
+		enableClientGameTests = true
+		// Accepts the Minecraft EULA (https://aka.ms/MinecraftEULA) for the test runs
+		eula = true
+	}
 }
 
 dependencies {
@@ -11,10 +39,39 @@ dependencies {
 	mappings loom.officialMojangMappings()
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+	compileOnly libs.jspecify
+	gametestCompileOnly libs.jspecify
+	errorprone libs.errorprone.core
+	errorprone libs.nullaway
+
+	testImplementation platform(libs.junit.bom)
 	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testCompileOnly libs.jspecify
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The game test mod, remapped like the release jar, for the production run (never published)
+def gametestJar = tasks.register('gametestJar', Jar) {
+	from sourceSets.gametest.output
+	archiveClassifier = 'gametest-dev'
+	destinationDirectory = layout.buildDirectory.dir('gametest-libs')
+}
+def remapGametestJar = tasks.register('remapGametestJar', RemapJarTask) {
+	inputFile = gametestJar.flatMap { it.archiveFile }
+	archiveClassifier = 'gametest'
+	destinationDirectory = layout.buildDirectory.dir('gametest-libs')
+	addNestedDependencies = false
+}
+
+// The client game test against the remapped jar, as players run it; CI runs it under XVFB
+tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
+	mods.from(remapGametestJar)
+	runDir = layout.buildDirectory.dir('run/productionClientGameTest')
+	jvmArgs.add('-Dfabric.client.gametest')
+	jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+	outputs.upToDateWhen { false }
 }
 
 processResources {
@@ -26,9 +83,13 @@ processResources {
 	}
 }
 
-tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
-	it.options.encoding = 'UTF-8'
+processGametestResources {
+	def version = project.version
+	inputs.property 'version', version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': version
+	}
 }
 
 java {
@@ -36,6 +97,109 @@ java {
 	targetCompatibility = JavaVersion.VERSION_21
 }
 
+tasks.withType(JavaCompile).configureEach {
+	options.release = 21
+	options.encoding = 'UTF-8'
+	// classfile: third-party jars (Gson) reference annotations that are not on the classpath
+	options.compilerArgs.addAll(['-Xlint:all,-classfile,-processing', '-Werror'])
+	options.errorprone {
+		disableWarningsInGeneratedCode = true
+		error('NullAway')
+		option('NullAway:OnlyNullMarked', 'true')
+		option('NullAway:JSpecifyMode', 'true')
+	}
+}
+
+// Tests may pass nulls on purpose and dereference what they just asserted
+tasks.named('compileTestJava') {
+	options.errorprone.check('NullAway', CheckSeverity.OFF)
+}
+
 test {
 	useJUnitPlatform()
+	finalizedBy jacocoTestReport
+}
+
+// The pure packages are covered by unit tests; network and Minecraft code by the game test
+def covered = { tree -> tree.matching {
+	include 'com/minecraftworks/pvctrades/route/**'
+	include 'com/minecraftworks/pvctrades/sync/**'
+	exclude 'com/minecraftworks/pvctrades/sync/SyncConnection*'
+	exclude 'com/minecraftworks/pvctrades/sync/SyncApi*'
+} }
+
+jacocoTestReport {
+	classDirectories.setFrom(files(classDirectories.files.collect { covered(fileTree(it)) }))
+	reports {
+		xml.required = true
+		html.required = true
+	}
+}
+
+jacocoTestCoverageVerification {
+	classDirectories.setFrom(jacocoTestReport.classDirectories)
+	violationRules {
+		rule {
+			limit {
+				counter = 'LINE'
+				minimum = 0.90
+			}
+			limit {
+				counter = 'BRANCH'
+				minimum = 0.75
+			}
+		}
+	}
+}
+
+check.dependsOn jacocoTestCoverageVerification
+
+spotless {
+	lineEndings = com.diffplug.spotless.LineEnding.UNIX
+	java {
+		target 'src/*/java/**/*.java'
+		palantirJavaFormat(libs.versions.palantir.java.format.get())
+		removeUnusedImports()
+		importOrder('java', 'javax', '', 'net.minecraft', 'net.fabricmc', 'com.minecraftworks')
+		formatAnnotations()
+	}
+	groovyGradle {
+		target '*.gradle'
+		leadingSpacesToTabs()
+		trimTrailingWhitespace()
+		endWithNewline()
+	}
+	format 'misc', {
+		target '*.md', '.github/**/*.md', '.github/**/*.yml', 'gradle/*.toml', 'src/**/*.json', '.editorconfig', '.gitignore'
+		trimTrailingWhitespace()
+		endWithNewline()
+	}
+}
+
+publishMods {
+	file = remapJar.archiveFile
+	changelog = providers.environmentVariable('CHANGELOG').orElse('See the commits since the previous release.')
+	type = STABLE
+	displayName = "PVC Trades ${project.mod_version} for Minecraft ${project.minecraft_version}"
+	version = project.version.toString()
+	modLoaders.add('fabric')
+	dryRun = providers.environmentVariable('GITHUB_TOKEN').map { false }.orElse(true)
+
+	github {
+		accessToken = providers.environmentVariable('GITHUB_TOKEN')
+		repository = providers.environmentVariable('GITHUB_REPOSITORY').orElse('minecraft-works/pvc-trades-mod')
+		commitish = providers.environmentVariable('GITHUB_SHA').orElse('main')
+		tagName = "v${project.mod_version}"
+	}
+
+	// An unset secret arrives as an empty variable
+	def modrinthToken = providers.environmentVariable('MODRINTH_TOKEN').getOrElse('')
+	if (project.modrinth_project && !modrinthToken.isBlank()) {
+		modrinth {
+			accessToken = modrinthToken
+			projectId = project.modrinth_project
+			minecraftVersions.add(project.minecraft_version)
+			requires 'fabric-api'
+		}
+	}
 }

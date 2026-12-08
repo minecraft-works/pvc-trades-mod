@@ -1,9 +1,7 @@
 package com.minecraftworks.pvctrades.sync;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-
 import java.io.IOException;
+import java.io.Serial;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -13,18 +11,24 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.jspecify.annotations.Nullable;
+
 /** The sync Worker's HTTP requests the mod needs. Sends no {@code Origin} header. */
 public final class SyncApi {
     /** A paired device's credentials. */
-    public record Credentials(String token, String deviceId) {
-    }
+    public record Credentials(String token, String deviceId) {}
 
     /** A refused request: the HTTP status and the Worker's error code, when it sent one. */
     public static final class SyncApiException extends IOException {
-        private final int status;
-        private final String code;
+        @Serial
+        private static final long serialVersionUID = 1L;
 
-        SyncApiException(int status, String code) {
+        private final int status;
+        private final @Nullable String code;
+
+        SyncApiException(int status, @Nullable String code) {
             super("HTTP " + status + (code == null ? "" : " " + code));
             this.status = status;
             this.code = code;
@@ -34,7 +38,7 @@ public final class SyncApi {
             return status;
         }
 
-        public String code() {
+        public @Nullable String code() {
             return code;
         }
     }
@@ -42,7 +46,10 @@ public final class SyncApi {
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     // HTTP/1.1: on plain http, HTTP/2's "Upgrade: h2c" stalls Node servers (the local dev server)
-    private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(TIMEOUT).build();
+    private final HttpClient http = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(TIMEOUT)
+            .build();
     private final URI base;
     private final String userAgent;
 
@@ -72,7 +79,8 @@ public final class SyncApi {
                 throw new CompletionException(refusal(response));
             }
             JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
-            return new Credentials(json.get("token").getAsString(), json.get("deviceId").getAsString());
+            return new Credentials(
+                    json.get("token").getAsString(), json.get("deviceId").getAsString());
         });
     }
 
@@ -95,7 +103,7 @@ public final class SyncApi {
     }
 
     private static SyncApiException refusal(HttpResponse<String> response) {
-        String code = null;
+        @Nullable String code = null;
         try {
             JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
             if (json.has("error")) {
@@ -110,7 +118,8 @@ public final class SyncApi {
     /** The {@link SyncApiException} or other cause behind a failed future. */
     public static Throwable cause(Throwable error) {
         Throwable cause = error;
-        while ((cause instanceof CompletionException || cause instanceof ExecutionException) && cause.getCause() != null) {
+        while ((cause instanceof CompletionException || cause instanceof ExecutionException)
+                && cause.getCause() != null) {
             cause = cause.getCause();
         }
         return cause;
