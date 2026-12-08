@@ -114,22 +114,28 @@ final class WorldMarkerHud implements HudElement {
         }
         Line line = new Line(segments);
         Font font = minecraft.font;
-        int width = line.width(font);
+        float scale = scale();
+        double width = line.width(font) * scale;
+        double height = font.lineHeight * scale;
         // In view, the ◆ is on the spot and the distance beside it, clear of the crosshair
-        int left = placement.onScreen()
-                ? (int) Math.round(
-                        placement.x() - font.width(line.segments().getFirst().text()) / 2.0)
-                : (int) Math.round(placement.x() - width / 2.0);
-        int top = (int) Math.round(placement.y() - font.lineHeight / 2.0);
-        HudBox box = new HudBox(left, top, left + width, top + font.lineHeight);
+        double left = placement.onScreen()
+                ? placement.x() - font.width(line.segments().getFirst().text()) * scale / 2.0
+                : placement.x() - width / 2.0;
+        int top = (int) Math.round(placement.y() - height / 2.0);
+        HudBox box =
+                new HudBox((int) Math.round(left), top, (int) Math.round(left + width), (int) Math.round(top + height));
         if (!placement.onScreen()) {
             box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
         }
-        int x = box.left();
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(box.left(), box.top());
+        graphics.pose().scale(scale, scale);
+        int x = 0;
         for (Segment segment : line.segments()) {
-            graphics.drawString(font, segment.text(), x, box.top(), segment.color(), true);
+            graphics.drawString(font, segment.text(), x, 0, segment.color(), true);
             x += font.width(segment.text());
         }
+        graphics.pose().popMatrix();
         taken.add(box);
     }
 
@@ -159,9 +165,9 @@ final class WorldMarkerHud implements HudElement {
             // The shop looked at always shows, moved aside when something is in its way
             List<Line> lines = shopLines(focus, offers(focus));
             HudBox box =
-                    box(font, lines, focus.placement().x(), focus.placement().y(), true);
+                    box(font, lines, focus.placement().x(), focus.placement().y(), scale());
             box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
-            draw(graphics, font, lines, box);
+            draw(graphics, font, lines, box, scale());
             taken.add(box);
         }
         for (Placed label : placed) {
@@ -170,10 +176,10 @@ final class WorldMarkerHud implements HudElement {
             }
             List<Line> lines = shopLines(label, List.of(summary(label.shop())));
             HudBox box =
-                    box(font, lines, label.placement().x(), label.placement().y(), true);
+                    box(font, lines, label.placement().x(), label.placement().y(), scale());
             // Other shops only where there is room: the route and the shop looked at come first
             if (taken.stream().noneMatch(box::overlaps)) {
-                draw(graphics, font, lines, box);
+                draw(graphics, font, lines, box, scale());
                 taken.add(box);
             }
         }
@@ -274,25 +280,39 @@ final class WorldMarkerHud implements HudElement {
         return lines.size() * (font.lineHeight + 1) - 1 + 2 * PADDING;
     }
 
-    /** A box centred on x, its bottom at y ({@code above}) or its top at y. */
-    private static HudBox box(Font font, List<Line> lines, double x, double y, boolean above) {
-        int width = lines.stream().mapToInt(line -> line.width(font)).max().orElse(0) + 2 * PADDING;
-        int height = height(font, lines);
+    private static int width(Font font, List<Line> lines) {
+        return lines.stream().mapToInt(line -> line.width(font)).max().orElse(0) + 2 * PADDING;
+    }
+
+    /** A label's box on the screen at a size: centred on x, its bottom at y. */
+    private static HudBox box(Font font, List<Line> lines, double x, double y, float scale) {
+        int width = Math.round(width(font, lines) * scale);
+        int height = Math.round(height(font, lines) * scale);
         int left = (int) Math.round(x - width / 2.0);
-        int top = (int) Math.round(above ? y - height : y);
+        int top = (int) Math.round(y - height);
         return new HudBox(left, top, left + width, top + height);
     }
 
-    private static void draw(GuiGraphics graphics, Font font, List<Line> lines, HudBox box) {
-        graphics.fill(box.left(), box.top(), box.right(), box.bottom(), Palette.BACKGROUND);
-        int y = box.top() + PADDING;
+    /** A label in its box, drawn at the box's size. */
+    private static void draw(GuiGraphics graphics, Font font, List<Line> lines, HudBox box, float scale) {
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(box.left(), box.top());
+        graphics.pose().scale(scale, scale);
+        graphics.fill(0, 0, width(font, lines), height(font, lines), Palette.BACKGROUND);
+        int y = PADDING;
         for (Line line : lines) {
-            int x = box.left() + PADDING;
+            int x = PADDING;
             for (Segment segment : line.segments()) {
                 graphics.drawString(font, segment.text(), x, y, segment.color(), true);
                 x += font.width(segment.text());
             }
             y += font.lineHeight + 1;
         }
+        graphics.pose().popMatrix();
+    }
+
+    /** The markers' size setting. */
+    private float scale() {
+        return config.markerScale / 100f;
     }
 }

@@ -26,7 +26,13 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades unpair` | Remove this game from the account and forget its token |
 | `/pvctrades hud` | Show or hide the route |
 | `/pvctrades deals` | Show or hide the shops' deals |
+| `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
 | `/pvctrades singleplayer` | Test mode: also show the route in single-player worlds (off by default) |
+
+**Settings** (`/pvctrades settings`, or the settings button in Mod Menu when it is
+installed): the route panel on or off, its position (left, top left, top right,
+right) and size, the markers' size, the shop deals and how far away, and the
+single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.
 

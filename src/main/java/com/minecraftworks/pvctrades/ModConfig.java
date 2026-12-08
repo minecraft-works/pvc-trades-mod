@@ -14,14 +14,22 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.minecraftworks.pvctrades.marker.PanelPosition;
+
 /** The mod's settings and sync credentials, in {@code config/pvctrades.json}. */
 public final class ModConfig {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String DEFAULT_SYNC_URL = "https://pvc-sync.minecraft-works.workers.dev/";
     private static final String DEFAULT_HISTORY_URL = "https://pvc-history.minecraft-works.workers.dev/";
+    static final int MIN_DEALS_DISTANCE = 8;
+    static final int MAX_DEALS_DISTANCE = 64;
     private static final int DEFAULT_DEALS_DISTANCE = 24;
-    private static final int MAX_DEALS_DISTANCE = 64;
+    /** Sizes of the panel and the markers, in percent of the game's text. */
+    static final int MIN_SCALE = 50;
+
+    static final int MAX_SCALE = 200;
+    private static final int DEFAULT_SCALE = 100;
     private static final List<String> DEFAULT_SERVERS = List.of("peacefulvanilla.club");
 
     /** The sync Worker. */
@@ -36,6 +44,12 @@ public final class ModConfig {
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the route shows on the screen. */
     public boolean hud = true;
+    /** Where the route panel is. */
+    public PanelPosition panelPosition = PanelPosition.LEFT;
+    /** The route panel's size, in percent. */
+    public int panelScale = DEFAULT_SCALE;
+    /** The size of the markers in the world (the route's and the shops'), in percent. */
+    public int markerScale = DEFAULT_SCALE;
     /**
      * Test mode: also active in single-player worlds. Reaching a place there ticks off the
      * stop with the same coordinates in the account, as on the trade server.
@@ -68,7 +82,12 @@ public final class ModConfig {
         if (config.historyUrl == null || config.historyUrl.isBlank()) {
             config.historyUrl = DEFAULT_HISTORY_URL;
         }
-        if (config.dealsDistance < 1 || config.dealsDistance > MAX_DEALS_DISTANCE) {
+        if (config.panelPosition == null) {
+            config.panelPosition = PanelPosition.LEFT;
+        }
+        config.panelScale = withinScale(config.panelScale);
+        config.markerScale = withinScale(config.markerScale);
+        if (config.dealsDistance < MIN_DEALS_DISTANCE || config.dealsDistance > MAX_DEALS_DISTANCE) {
             config.dealsDistance = DEFAULT_DEALS_DISTANCE;
         }
         if (config.servers == null) {
@@ -76,6 +95,10 @@ public final class ModConfig {
         }
         config.path = path;
         return config;
+    }
+
+    private static int withinScale(int percent) {
+        return percent < MIN_SCALE || percent > MAX_SCALE ? DEFAULT_SCALE : percent;
     }
 
     public void save() {
