@@ -17,11 +17,22 @@ class RouteTextTest {
     }
 
     @Test
-    void shortensAStopForThePanel() {
+    void shortensAStopForThePanelWithWhatItCostsInAll() {
+        // The example cart entry: 2 trades of 1 Elytra for 32 Diamond
         Stop two = Stop.fromCart("k", Examples.json("value-cart").get("v"));
-        assertEquals("2× Elytra · Ann", RouteText.compact(two));
+        assertEquals("2× Elytra for 64 Diamond · Ann", RouteText.compact(two));
         Stop one = new Stop("k", 1, ORIGIN, "Red mushroom", 1, java.util.List.of(), null, null);
         assertEquals("Red mushroom", RouteText.compact(one));
+        Stop twoCosts = new Stop(
+                "k",
+                3,
+                ORIGIN,
+                "Book",
+                1,
+                java.util.List.of(new Stop.Cost("Emerald", 2), new Stop.Cost("Leather", 1)),
+                null,
+                "Bob");
+        assertEquals("6 Emerald + 3 Leather", RouteText.cost(twoCosts));
         assertEquals("Nether", RouteText.worldName(Position.NETHER));
         assertEquals("Overworld", RouteText.worldName(Position.OVERWORLD));
         assertEquals("End", RouteText.worldName(Position.END));
