@@ -7,17 +7,16 @@ import java.util.stream.Collectors;
 public final class RouteText {
     private RouteText() {}
 
-    /** One trade, as the web app's chat sentence words it: e.g. "1× Elytra from Ann", "1× Diamond from Bob (×108)". */
+    /** A stop in the chat: what it gives in all, from whom, e.g. "108× Diamond from bearishly". */
     public static String describe(Stop stop) {
         String seller = stop.seller();
-        return item(stop)
-                + (seller == null ? "" : " from " + seller)
-                + (stop.quantity() > 1 ? " (" + count(stop) + ")" : "");
+        return item(stop) + (seller == null ? "" : " from " + seller);
     }
 
     /**
-     * One trade, as the web app's cart lists it: e.g. "1728× Emerald block ← 7× Diamond block · ORES".
-     * How many times it is bought is {@link #count}.
+     * A stop on the shopping list: what it gives and what it costs for all the times it is bought (where the
+     * cart came from does not matter), with the shop as the web cart names it, e.g.
+     * "108× Diamond ← 1728× Emerald block · Money Talks".
      */
     public static String compact(Stop stop) {
         String shop = stop.shop() != null ? stop.shop() : stop.owner();
@@ -25,23 +24,17 @@ public final class RouteText {
         return item(stop) + (cost.isEmpty() ? "" : " ← " + cost) + (shop == null ? "" : " · " + shop);
     }
 
-    /** What one trade gives, e.g. "1728× Emerald block". */
+    /** What the stop gives in all, e.g. "108× Diamond" for 108 trades of 1 Diamond. */
     public static String item(Stop stop) {
-        return stop.resultAmount() + "× " + stop.result();
+        return (long) stop.resultAmount() * stop.quantity() + "× " + stop.result();
     }
 
-    /** What one trade costs, e.g. "16× Emerald block", "2× Emerald + 1× Book"; empty when unknown. */
+    /** What the stop costs in all, e.g. "1728× Emerald block", "6× Emerald + 3× Leather"; empty when unknown. */
     public static String cost(Stop stop) {
         return stop.costs().stream()
-                .map(cost -> cost.amount() + "× " + cost.name())
+                .map(cost -> (long) cost.amount() * stop.quantity() + "× " + cost.name())
                 .collect(Collectors.joining(" + "));
     }
-
-    /** How many times the trade is bought, e.g. "×108" (the web cart's stepper). */
-    public static String count(Stop stop) {
-        return "×" + stop.quantity();
-    }
-
     /** e.g. "Overworld", "Nether", "End" */
     public static String worldName(String world) {
         return switch (world) {

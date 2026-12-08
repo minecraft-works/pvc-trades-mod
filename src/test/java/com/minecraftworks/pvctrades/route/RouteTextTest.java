@@ -13,12 +13,11 @@ class RouteTextTest {
     private static final Position ORIGIN = new Position(0, 64, 0, Position.OVERWORLD);
 
     @Test
-    void wordsAStopAsTheWebCartDoes() {
+    void wordsAStopAsAShoppingListInAll() {
         // The example cart entry: 2 trades of 1 Elytra for 32 Diamond at Ann's shop Wings
         Stop two = Stop.fromCart("k", Examples.json("value-cart").get("v"));
-        assertEquals("1× Elytra ← 32× Diamond · Wings", RouteText.compact(two));
-        assertEquals("×2", RouteText.count(two));
-        assertEquals("1× Elytra from Ann (×2)", RouteText.describe(two));
+        assertEquals("2× Elytra ← 64× Diamond · Wings", RouteText.compact(two));
+        assertEquals("2× Elytra from Ann", RouteText.describe(two));
         Stop box = new Stop(
                 "k",
                 1,
@@ -39,7 +38,18 @@ class RouteTextTest {
                 List.of(new Stop.Cost("Emerald", 2), new Stop.Cost("Leather", 1)),
                 null,
                 null);
-        assertEquals("1× Book ← 2× Emerald + 1× Leather", RouteText.compact(twoCosts));
+        assertEquals("3× Book ← 6× Emerald + 3× Leather", RouteText.compact(twoCosts));
+        // A flip's 108 trades of 1 Diamond for 16 Emerald block: the list says what to buy, not how it came about
+        Stop flip = new Stop(
+                "k",
+                108,
+                ORIGIN,
+                "Diamond",
+                1,
+                List.of(new Stop.Cost("Emerald block", 16)),
+                "Money Talks",
+                "bearishly");
+        assertEquals("108× Diamond ← 1728× Emerald block · Money Talks", RouteText.compact(flip));
         assertEquals("Nether", RouteText.worldName(Position.NETHER));
         assertEquals("Overworld", RouteText.worldName(Position.OVERWORLD));
         assertEquals("End", RouteText.worldName(Position.END));
