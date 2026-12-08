@@ -3,6 +3,7 @@ package com.minecraftworks.pvctrades.sync;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One entry of the account: a value in a collection, or its deletion.
@@ -11,12 +12,14 @@ import com.google.gson.JsonObject;
  * @param k key within the collection
  * @param v value; {@code null} deletes the entry
  */
-public record Entry(String c, String k, JsonElement v) {
+public record Entry(String c, String k, @Nullable JsonElement v) {
 
     /** Reads an entry; a missing or JSON {@code null} value is a deletion. */
     public static Entry fromJson(JsonObject json) {
         JsonElement value = json.get("v");
-        return new Entry(json.get("c").getAsString(), json.get("k").getAsString(),
+        return new Entry(
+                json.get("c").getAsString(),
+                json.get("k").getAsString(),
                 value == null || value instanceof JsonNull ? null : value);
     }
 

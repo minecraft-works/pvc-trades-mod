@@ -1,11 +1,5 @@
 package com.minecraftworks.pvctrades;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonParseException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,23 +7,35 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /** The mod's settings and sync credentials, in {@code config/pvctrades.json}. */
 public final class ModConfig {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final String DEFAULT_SYNC_URL = "https://pvc-sync.minecraft-works.workers.dev/";
+    private static final List<String> DEFAULT_SERVERS = List.of("peacefulvanilla.club");
 
     /** The sync Worker. */
-    public String syncUrl = "https://pvc-sync.minecraft-works.workers.dev/";
+    public String syncUrl = DEFAULT_SYNC_URL;
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
-    public List<String> servers = List.of("peacefulvanilla.club");
+    public List<String> servers = DEFAULT_SERVERS;
     /** Whether the route shows on the screen. */
     public boolean hud = true;
     /** The device's token: the only credential of the sync account. Never share it. */
-    public String token;
-    public String deviceId;
+    public @Nullable String token;
 
-    private transient Path path;
+    public @Nullable String deviceId;
 
+    private transient @Nullable Path path;
+
+    /** Reads the config, or the defaults when it is missing or unreadable. */
+    @SuppressWarnings("NullAway") // Gson may leave fields null whatever their type says
     public static ModConfig load(Path path) {
         ModConfig config = null;
         if (Files.exists(path)) {
@@ -42,26 +48,51 @@ public final class ModConfig {
         if (config == null) {
             config = new ModConfig();
         }
+        if (config.syncUrl == null || config.syncUrl.isBlank()) {
+            config.syncUrl = DEFAULT_SYNC_URL;
+        }
+        if (config.servers == null) {
+            config.servers = DEFAULT_SERVERS;
+        }
         config.path = path;
         return config;
     }
 
     public void save() {
+        Path target = path;
+        if (target == null) {
+            return;
+        }
         try {
-            Files.createDirectories(path.getParent());
-            Files.writeString(path, GSON.toJson(this), StandardCharsets.UTF_8);
+            Path parent = target.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.writeString(target, GSON.toJson(this), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            LOG.error("Could not save {}", path, e);
+            LOG.error("Could not save {}", target, e);
         }
     }
 
+    /** The device token when it looks valid ({@code <account id>.<secret>}), else {@code null}: not paired. */
+    public @Nullable String pairedToken() {
+        String current = token;
+        return current != null && current.indexOf('.') > 0 ? current : null;
+    }
+
     public boolean isPaired() {
-        return token != null && token.contains(".");
+        return pairedToken() != null;
+    }
+
+    /** Forgets the credentials (not saved: call {@link #save()}). */
+    public void unpair() {
+        token = null;
+        deviceId = null;
     }
 
     /** Whether a server address ({@code host} or {@code host:port}) is one the mod works on. */
-    public boolean isTradeServer(String address) {
-        if (address == null || servers == null) {
+    public boolean isTradeServer(@Nullable String address) {
+        if (address == null) {
             return false;
         }
         String host = address.trim().toLowerCase(Locale.ROOT).replaceFirst(":\\d+$", "");

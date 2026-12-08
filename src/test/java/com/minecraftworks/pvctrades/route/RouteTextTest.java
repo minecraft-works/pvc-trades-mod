@@ -1,10 +1,11 @@
 package com.minecraftworks.pvctrades.route;
 
-import com.minecraftworks.pvctrades.Examples;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+
+import org.junit.jupiter.api.Test;
+
+import com.minecraftworks.pvctrades.Examples;
 
 class RouteTextTest {
     private static final Position ORIGIN = new Position(0, 64, 0, Position.OVERWORLD);

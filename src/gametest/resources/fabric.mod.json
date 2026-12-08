@@ -1,0 +1,14 @@
+{
+	"schemaVersion": 1,
+	"id": "pvctrades-gametest",
+	"version": "${version}",
+	"name": "PVC Trades game tests",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": ["com.minecraftworks.pvctrades.RouteClientGameTest"]
+	},
+	"depends": {
+		"pvctrades": "*",
+		"fabric-api": "*"
+	}
+}

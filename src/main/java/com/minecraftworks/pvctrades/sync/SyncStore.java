@@ -1,11 +1,11 @@
 package com.minecraftworks.pvctrades.sync;
 
-import com.google.gson.JsonElement;
-
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import com.google.gson.JsonElement;
 
 /**
  * The account's entries as this device knows them: what the server last said
