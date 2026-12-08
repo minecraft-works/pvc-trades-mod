@@ -27,6 +27,11 @@ public final class ModConfig {
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the route shows on the screen. */
     public boolean hud = true;
+    /**
+     * Test mode: also active in single-player worlds. Reaching a place there ticks off the
+     * stop with the same coordinates in the account, as on the trade server.
+     */
+    public boolean singleplayer;
     /** The device's token: the only credential of the sync account. Never share it. */
     public @Nullable String token;
 
