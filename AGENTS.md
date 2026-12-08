@@ -22,6 +22,7 @@ types and fields must be ignored.
 | `gradlew test` | Unit tests (JUnit), with the JaCoCo report |
 | `gradlew runProductionClientGameTest` | The client game test against the remapped jar, as CI runs it; screenshots in `build/run/productionClientGameTest/screenshots/` |
 | `gradlew runClientGameTest` | The same test in the development environment (faster to debug) |
+| `gradlew installMod` | Build and put the jar in your own game's mods folder, replacing the previous version (close the game first); the folder is `pvcTradesModsDir` in `~/.gradle/gradle.properties` |
 | `gradlew runClient` | Development client |
 | `gradlew publishMods` | Dry run of a release without `GITHUB_TOKEN`; CI publishes (see Releases) |
 

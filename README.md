@@ -70,8 +70,14 @@ Needs a JDK 21 or newer (CI uses 25).
 ```
 gradlew build                          # lint, static analysis, unit tests, coverage; jar in build/libs
 gradlew runProductionClientGameTest    # the release jar in a real client; screenshots in build/run/
+gradlew installMod                     # build and put the jar in your game's mods folder (close the game first)
 gradlew runClient                      # a development client
 ```
+
+`installMod` needs the game's mods folder in `~/.gradle/gradle.properties`, e.g.
+`pvcTradesModsDir=C:/Users/<you>/AppData/Roaming/ModrinthApp/profiles/<profile>/mods`.
+It removes earlier `pvc-trades-mod-*.jar` files there first: two copies of a mod
+stop the game from starting.
 
 `gradlew build` fails on unformatted code (`gradlew spotlessApply` fixes
 it), on Error Prone and NullAway findings, on compiler warnings and when

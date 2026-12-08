@@ -74,6 +74,31 @@ tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
 	outputs.upToDateWhen { false }
 }
 
+// A quick try in the real game: `gradlew installMod` builds the jar and puts it in a game's mods
+// folder in place of the previous version (pvcTradesModsDir in ~/.gradle/gradle.properties)
+def modsDir = providers.gradleProperty('pvcTradesModsDir')
+if (modsDir.present) {
+	def removeOldMod = tasks.register('removeOldMod', Delete) {
+		description = 'Removes earlier versions of the mod from pvcTradesModsDir (the game must be closed)'
+		delete fileTree(modsDir.get()) { include 'pvc-trades-mod-*.jar' }
+	}
+	tasks.register('installMod', Copy) {
+		group = 'pvc trades'
+		description = 'Builds the mod and copies it into pvcTradesModsDir, replacing the previous version'
+		dependsOn removeOldMod
+		from remapJar
+		into modsDir.get()
+	}
+} else {
+	tasks.register('installMod') {
+		group = 'pvc trades'
+		description = 'Builds the mod and copies it into pvcTradesModsDir, replacing the previous version'
+		doLast {
+			throw new GradleException('Set pvcTradesModsDir=<the game\'s mods folder> in ~/.gradle/gradle.properties')
+		}
+	}
+}
+
 processResources {
 	def version = project.version
 	inputs.property 'version', version
