@@ -1,5 +1,7 @@
 # PVC Trades mod
 
+[![CI](https://github.com/minecraft-works/pvc-trades-mod/actions/workflows/ci.yml/badge.svg)](https://github.com/minecraft-works/pvc-trades-mod/actions/workflows/ci.yml)
+
 A small client-side Fabric mod for Minecraft 1.21.11 that shows your
 [PVC Trades](https://github.com/minecraft-works/pvc-trades) shopping route in the game.
 Fill a cart in the web app and the route appears on your screen on PeacefulVanilla:
@@ -11,7 +13,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 
 ## Use
 
-1. Put `pvc-trades-mod-<version>.jar` and Fabric API in your `mods` folder.
+1. Install the mod (see Install below).
 2. In the web app: **Sync → Add a device**. It shows a code such as `ABCD-EFGH`.
 3. In the game: `/pvctrades pair ABCD-EFGH`.
 
@@ -51,21 +53,37 @@ of the sync account: don't share it.
 Not yet: `presence` (live position for the web's navigation), changing the
 cart from the game, waypoints in map mods.
 
+## Install
+
+Download `pvc-trades-mod-<version>+1.21.11.jar` from the
+[releases](https://github.com/minecraft-works/pvc-trades-mod/releases) and
+put it, with [Fabric API](https://modrinth.com/mod/fabric-api), in your
+`mods` folder (Fabric Loader 0.17 or newer).
+
 ## Build
 
-Needs a JDK 21 or newer.
+Needs a JDK 21 or newer (CI uses 25).
 
 ```
-gradlew build        # jar in build/libs, unit tests
-gradlew test         # unit tests only
-gradlew runClient    # a development client
+gradlew build                          # lint, static analysis, unit tests, coverage; jar in build/libs
+gradlew runProductionClientGameTest    # the release jar in a real client; screenshots in build/run/
+gradlew runClient                      # a development client
 ```
 
-The unit tests read the protocol examples in
+`gradlew build` fails on unformatted code (`gradlew spotlessApply` fixes
+it), on Error Prone and NullAway findings, on compiler warnings and when
+coverage of the pure code drops. The unit tests read the protocol examples in
 `src/test/resources/sync-protocol/examples/`, copies of
-`docs/sync-protocol/examples/` in the web app's repository. Copy them again
-when the protocol changes.
+`docs/sync-protocol/examples/` in the web app's repository.
 
+## Releases
+
+Every push and pull request is built and tested, including a game test in a
+real client. Raising `mod_version` in `gradle.properties` on `main` releases
+it: CI publishes the tested jar as a GitHub release. To publish to Modrinth
+too, create the project there, set `modrinth_project` in `gradle.properties`
+and add a `MODRINTH_TOKEN` repository secret (a Modrinth personal access
+token with the "Create versions" scope).
 ## License
 
 MIT

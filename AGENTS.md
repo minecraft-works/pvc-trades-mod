@@ -1,7 +1,8 @@
 # AGENTS.md
 
 Guide for AI agents (and humans) working on this mod. Keep it accurate: when
-you change a convention, a command or the structure, update this file.
+you change a convention, a command or the structure, update this file in the
+same change.
 
 ## Project
 
@@ -9,19 +10,29 @@ Client-only Fabric mod (Minecraft 1.21.11, Mojang mappings, Loom
 `net.fabricmc.fabric-loom-remap`) that shows the PVC Trades route from the
 web app's device sync. The contract is the web repository's
 `docs/sync-protocol.md` (minecraft-works/pvc-trades); read it before changing
-anything that talks to the server. Unknown message types and fields must be
-ignored.
+anything that talks to the server (skill: `sync-protocol`). Unknown message
+types and fields must be ignored.
 
 ## Commands
 
 | Command | What it does |
 |---------|--------------|
-| `gradlew build` | Compile, unit tests, remapped jar in `build/libs` |
-| `gradlew test` | Unit tests (JUnit 5) |
+| `gradlew build` | Everything CI's build job checks: Spotless, Error Prone + NullAway, `-Xlint -Werror`, unit tests, coverage floor; remapped jar in `build/libs` |
+| `gradlew spotlessApply` | Format the code (Palantir Java Format, import order, LF) |
+| `gradlew test` | Unit tests (JUnit), with the JaCoCo report |
+| `gradlew runProductionClientGameTest` | The client game test against the remapped jar, as CI runs it; screenshots in `build/run/productionClientGameTest/screenshots/` |
+| `gradlew runClientGameTest` | The same test in the development environment (faster to debug) |
 | `gradlew runClient` | Development client |
+| `gradlew publishMods` | Dry run of a release without `GITHUB_TOKEN`; CI publishes (see Releases) |
 
-The project sits in OneDrive, which can lock `build/`: if Gradle cannot
-delete a directory there, delete it and run again.
+**Before you finish a change**: `gradlew build`, plus
+`gradlew runProductionClientGameTest` when anything the player sees or the
+game wiring changed, and look at the screenshots.
+
+The project may sit in OneDrive, which locks `build/` while Gradle writes to
+it. A machine can move the build output with
+`pvcTradesModBuildDir=<absolute path>` in `~/.gradle/gradle.properties`
+(the dev runs' `build/run` stays in the project).
 
 ## Where code goes
 
@@ -33,6 +44,8 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── ModConfig.java        config/pvctrades.json: sync URL, servers, HUD toggle, token
 ├── sync/                 Pure protocol (SyncSession, SyncStore, Entry) and network (SyncConnection, SyncApi)
 └── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
+src/test/                 JUnit tests of sync/ and route/; protocol examples in resources
+src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
 ```
 
 - `sync/` and `route/` never import Minecraft classes, so they are unit
@@ -40,17 +53,55 @@ src/main/java/com/minecraftworks/pvctrades/
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
 - JSON is Gson (bundled with Minecraft); HTTP and WebSocket are
-  `java.net.http`. No other dependencies.
+  `java.net.http` (HTTP/1.1). No runtime dependencies beyond Fabric API.
 - Texts follow the web app's wording (`2× Elytra from Ann`,
   `-40, 70, 15 in the Nether`).
+- The mod acts only on the servers in `ModConfig.servers`: never tick off
+  stops or connect elsewhere.
+
+## Coding conventions
+
+- Every package is `@NullMarked` (JSpecify, `package-info.java`): types are
+  non-null unless annotated `@Nullable`, and NullAway fails the build on a
+  possible null dereference. Copy a nullable field to a local before
+  checking it.
+- Error Prone runs on every compilation, as errors with `-Werror`. Don't
+  ignore a returned `Future`: handle its failure and assign it to a variable
+  named `unused`. Suppress a check only with a comment saying why.
+- Formatting is Spotless's job (Palantir Java Format, 120 columns, imports
+  `java`, `javax`, others, `net.minecraft`, `net.fabricmc`,
+  `com.minecraftworks`); run `gradlew spotlessApply`, don't format by hand.
+- Constants for numbers that mean something (`ARRIVAL_DISTANCE`), Javadoc on
+  public types and methods that are not obvious, comments only for why.
+- Versions: build tooling in `gradle/libs.versions.toml` (Dependabot updates
+  it); Minecraft, Loader and Fabric API in `gradle.properties` (by hand,
+  skill: `minecraft-update`).
 
 ## Testing
 
-- Pure logic gets JUnit tests next to it under `src/test/java`.
-- Protocol tests read the examples in `src/test/resources/sync-protocol/examples/`
-  (copies of the web repository's `docs/sync-protocol/examples/`).
+| Code | Test |
+|------|------|
+| Pure logic (`sync/`, `route/`) | JUnit test next to it in `src/test/java`; coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
+| Protocol messages | Tests read the examples in `src/test/resources/sync-protocol/examples/` (copies of the web repository's) |
+| Game wiring, HUD, tick-off | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world |
+
+- The game test never reaches the real sync server: it hands messages to
+  `SyncController.message` and sets `syncUrl` to a closed port. It reaches
+  the running mod through `PvcTradesClient.running`.
+- Check that a new game test can fail (break its expectation once) before
+  trusting it.
+
+## Releases
+
+CI (`.github/workflows/ci.yml`) builds and tests every push and pull
+request. On `main`, when `mod_version` in `gradle.properties` has no `v<version>`
+tag yet, it publishes the tested jar as a GitHub release (tag `v<version>`,
+changelog from the commit subjects) and to Modrinth when `modrinth_project` is
+set and the `MODRINTH_TOKEN` secret exists. Releasing is raising
+`mod_version` (semantic versioning; the jar version is
+`<mod_version>+<minecraft_version>`).
 
 ## Git
 
-Conventional commits (`feat`, `fix`, `refactor`, `test`, `docs`, `chore`, …);
-explain why, not what.
+Conventional commits (`feat`, `fix`, `perf`, `refactor`, `test`, `docs`,
+`chore`, `ci`); explain why, not what. CodeQL and Dependabot run on GitHub.

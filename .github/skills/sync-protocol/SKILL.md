@@ -1,0 +1,39 @@
+---
+name: sync-protocol
+description: Use when changing anything in the mod that talks to the PVC Trades sync server or reads synced data (src/main/java/.../sync, the collections cart, route, progress, prefs, presence, pairing), or when the web app's sync protocol changes, so the mod stays compatible with docs/sync-protocol.md in minecraft-works/pvc-trades.
+---
+
+# Sync protocol
+
+The contract is `docs/sync-protocol.md` in the web repository
+(minecraft-works/pvc-trades), with its schemas in `src/sync/sync-protocol.ts`
+and an example of every message in `docs/sync-protocol/examples/`. The mod
+must never break a version 1 server or client.
+
+## Checklist
+
+1. **Read the contract first**: the doc and the schema for the message or
+   collection you touch. Field names are not obvious (`watchers` sends
+   `count`, not `watchers`): take them from the schema, never from memory.
+2. **Ignore what you don't know**: unknown message types and fields are
+   skipped, never an error (`SyncSession.receive`).
+3. **Values are absolute**: send the whole new value; a deletion is an entry
+   without `v`. Never reuse an `ops` id for different operations.
+4. **Keep the examples in step**: when the web repository changes them, copy
+   `docs/sync-protocol/examples/*.json` into
+   `src/test/resources/sync-protocol/examples/` and run `gradlew test`.
+   Tests read the examples (`Examples.json(...)`) instead of inventing JSON.
+5. **Pure first**: protocol logic goes in `sync/` (no Minecraft imports) with
+   a unit test; `SyncController` only wires it to the game.
+6. **Rate and budget** (ADR-045 in the web repo): presence at most once a
+   second and only while `watchers > 0`; ping every 50 s; reconnect with
+   backoff. Every message costs the account-wide Workers budget.
+7. **Try it against the real Worker** before merging a protocol change: in
+   the web repository run `npm run dev:sync` (the Worker on Node, data in
+   memory), make an account with `POST /pvc-trades/api/sync/accounts`, then
+   point a client at `http://[::1]:<port>/pvc-trades/api/sync/`. Use `[::1]`,
+   not `localhost`: the dev server listens on IPv6 only and Java does not fall
+   back. HTTP calls must stay HTTP/1.1 (`SyncApi`): Java's default h2c upgrade
+   stalls Node.
+8. **Never touch the real server from tests**: the game test hands messages
+   to `SyncController.message` and points `syncUrl` at a closed port.
