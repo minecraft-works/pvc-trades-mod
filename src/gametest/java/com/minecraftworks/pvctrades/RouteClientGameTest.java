@@ -9,12 +9,14 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.Stop;
 
@@ -41,9 +43,10 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             Position near = new Position(
                     Math.floor(start.x()) + 20, Math.floor(start.y()), Math.floor(start.z()), Position.OVERWORLD);
             Position far = new Position(
-                    Math.floor(start.x()) - 300,
+                    // Far beyond the view's far plane, where a projection mirrors the point
+                    Math.floor(start.x()) - 4000,
                     Math.floor(start.y()),
-                    Math.floor(start.z()) + 120,
+                    Math.floor(start.z()) + 1600,
                     Position.OVERWORLD);
 
             context.runOnClient(client -> {
@@ -75,6 +78,26 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.waitFor(client -> mod.controller().route().size() == 1);
             assertRoute(context, mod, List.of(FAR));
             context.takeScreenshot("pvctrades-route-after-arrival");
+
+            // Facing the stop 4.3 km away: its marker is in the middle of the screen, not mirrored
+            Position arrived = context.computeOnClient(client -> PvcTradesClient.position(player(client)));
+            float yaw = (float) Math.toDegrees(Math.atan2(-(far.x() + 0.5 - arrived.x()), far.z() + 0.5 - arrived.z()));
+            singleplayer
+                    .getServer()
+                    .runCommand(String.format(
+                            Locale.ROOT, "tp @a %.1f %.1f %.1f %.1f 0", arrived.x(), arrived.y(), arrived.z(), yaw));
+            context.waitTicks(3);
+            ScreenPlacement farMarker = context.computeOnClient(client ->
+                    WorldMarkerHud.place(client, 400, 200, new Vec3(far.x() + 0.5, far.y() + 1.2, far.z() + 0.5)));
+            if (!farMarker.onScreen() || Math.abs(farMarker.x() - 200) > 20) {
+                throw new AssertionError("The far stop's marker is not ahead: " + farMarker);
+            }
+            context.takeScreenshot("pvctrades-route-far-ahead");
+            singleplayer
+                    .getServer()
+                    .runCommand(String.format(
+                            Locale.ROOT, "tp @a %.1f %.1f %.1f -90 0", arrived.x(), arrived.y(), arrived.z()));
+            context.waitTicks(3);
 
             // A shop 6 blocks ahead: its deals show next to it
             Position here = context.computeOnClient(client -> PvcTradesClient.position(player(client)));

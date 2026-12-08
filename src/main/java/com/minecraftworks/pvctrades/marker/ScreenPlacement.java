@@ -38,6 +38,19 @@ public record ScreenPlacement(double x, double y, boolean onScreen, double angle
         return new ScreenPlacement(width / 2.0 + dx * scale, height / 2.0 + dy * scale, false, Math.atan2(dy, dx));
     }
 
+    /**
+     * A point in the same direction from the camera, at most {@code reach} blocks away. It is
+     * on the same spot of the screen, but inside the view's far plane: a point beyond it (a
+     * stop a kilometre away) projects as if it were behind the camera.
+     *
+     * @return the offset from the camera, {x, y, z}
+     */
+    public static double[] withinReach(double dx, double dy, double dz, double reach) {
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double scale = length > reach ? reach / length : 1;
+        return new double[] {dx * scale, dy * scale, dz * scale};
+    }
+
     /** An arrow for an edge marker's direction, e.g. "←". */
     public String arrow() {
         int index = (int) Math.round(angle / (Math.PI / 4));

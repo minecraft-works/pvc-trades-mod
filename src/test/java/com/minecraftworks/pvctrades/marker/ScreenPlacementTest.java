@@ -52,6 +52,18 @@ class ScreenPlacementTest {
     }
 
     @Test
+    void farPointsComeWithinReachInTheSameDirection() {
+        double[] far = ScreenPlacement.withinReach(1200, -26, 500, 32);
+        double[] near = ScreenPlacement.withinReach(3, 1, 4, 32);
+
+        assertEquals(32, Math.sqrt(far[0] * far[0] + far[1] * far[1] + far[2] * far[2]), 1e-9);
+        assertEquals(1200 / 500.0, far[0] / far[2], 1e-9);
+        assertEquals(-26 / 500.0, far[1] / far[2], 1e-9);
+        assertEquals(3, near[0], 1e-9);
+        assertEquals(4, near[2], 1e-9);
+    }
+
+    @Test
     void edgeArrowsPointDiagonallyToo() {
         assertEquals("↗", ScreenPlacement.place(2, 2, 0.5, WIDTH, WIDTH, MARGIN).arrow());
         assertEquals(
