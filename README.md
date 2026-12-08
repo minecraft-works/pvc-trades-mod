@@ -23,13 +23,16 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades pair <code>` | Join your sync account with a code from the web app |
 | `/pvctrades unpair` | Remove this game from the account and forget its token |
 | `/pvctrades hud` | Show or hide the route |
+| `/pvctrades singleplayer` | Test mode: also show the route in single-player worlds (off by default) |
 
 These are client commands: they never reach the game server.
 
 The mod only connects, shows the route and ticks off stops on the servers in
 `config/pvctrades.json` (`servers`, default `peacefulvanilla.club` and its
 subdomains), so a shop at the same coordinates in a single-player world is
-never ticked off. The file also holds the device token, the only credential
+never ticked off, unless you turn on the test mode with
+`/pvctrades singleplayer`: then a single-player world counts as the trade server,
+and reaching a stop's coordinates there ticks it off in your account. The file also holds the device token, the only credential
 of the sync account: don't share it.
 
 ## What it does

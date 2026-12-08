@@ -50,7 +50,7 @@ public final class PvcTradesClient implements ClientModInitializer {
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             ServerData server = client.getCurrentServer();
-            controller.joined(server == null ? null : server.ip);
+            controller.joined(server == null ? null : server.ip, client.isSingleplayer());
         }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(controller::left));
         ClientTickEvents.END_CLIENT_TICK.register(client -> controller.tick(
@@ -99,6 +99,16 @@ public final class PvcTradesClient implements ClientModInitializer {
                     config.hud = !config.hud;
                     config.save();
                     say(config.hud ? "Route shown." : "Route hidden.");
+                    return 1;
+                }))
+                .then(literal("singleplayer").executes(context -> {
+                    controller.setSingleplayer(!config.singleplayer);
+                    say(
+                            config.singleplayer
+                                    ? "Test mode on: the route also shows in single-player worlds. Reaching a stop's"
+                                            + " coordinates there ticks it off in your account."
+                                    : "Test mode off: the route only shows on " + String.join(" or ", config.servers)
+                                            + ".");
                     return 1;
                 })));
     }

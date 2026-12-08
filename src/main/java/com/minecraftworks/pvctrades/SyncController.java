@@ -43,6 +43,7 @@ public final class SyncController implements SyncConnection.Events {
     private final SyncConnection connection;
 
     private boolean onTradeServer;
+    private boolean inSingleplayer;
     private List<Stop> route = List.of();
     private Set<String> reached = Set.of();
     private boolean playerNameChecked;
@@ -59,17 +60,49 @@ public final class SyncController implements SyncConnection.Events {
         this.connection = new SyncConnection(clientThread, this);
     }
 
-    /** The player joined a server. */
-    public void joined(@Nullable String serverAddress) {
-        onTradeServer = config.isTradeServer(serverAddress);
+    /**
+     * The player joined a server or opened a single-player world.
+     *
+     * @param serverAddress the server's address, {@code null} in a single-player world
+     * @param singleplayer  whether it is a single-player world (also when opened to LAN)
+     */
+    public void joined(@Nullable String serverAddress, boolean singleplayer) {
+        inSingleplayer = singleplayer;
+        onTradeServer = singleplayer ? config.singleplayer : config.isTradeServer(serverAddress);
         if (onTradeServer && config.isPaired()) {
             connect();
+        }
+    }
+
+    /**
+     * Turns the single-player test mode on or off (saved), and applies it at once when
+     * in a single-player world: the route shows there and reaching a stop ticks it off
+     * in the account, as on the trade server.
+     */
+    public void setSingleplayer(boolean enabled) {
+        config.singleplayer = enabled;
+        config.save();
+        if (!inSingleplayer) {
+            return;
+        }
+        if (enabled && !onTradeServer) {
+            onTradeServer = true;
+            if (config.isPaired()) {
+                connect();
+            }
+        } else if (!enabled && onTradeServer) {
+            connection.stop();
+            session.disconnected();
+            onTradeServer = false;
+            route = List.of();
+            reached = Set.of();
         }
     }
 
     /** The player left the server. */
     public void left() {
         onTradeServer = false;
+        inSingleplayer = false;
         connection.stop();
         session.disconnected();
         route = List.of();
@@ -173,7 +206,9 @@ public final class SyncController implements SyncConnection.Events {
             return "Not paired. In the web app: Sync → Add a device, then /pvctrades pair <code>.";
         }
         if (!onTradeServer) {
-            return "Paired. Sync starts when you join " + String.join(" or ", config.servers) + ".";
+            return inSingleplayer
+                    ? "Paired. Not active in single-player worlds: /pvctrades singleplayer turns it on for testing."
+                    : "Paired. Sync starts when you join " + String.join(" or ", config.servers) + ".";
         }
         if (!session.isReady()) {
             return "Paired, connecting…";

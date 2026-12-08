@@ -47,8 +47,13 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 // A port nothing listens on: even a reconnect could never reach the real server
                 mod.config().syncUrl = "http://127.0.0.1:9/";
-                // On the trade server, not yet paired: joining starts no connection
-                mod.controller().joined("play.peacefulvanilla.club");
+                // Single-player test mode, as the player turns it on (not paired yet: no connection)
+                player(client).connection.sendCommand("pvctrades singleplayer");
+            });
+            if (!context.computeOnClient(client -> mod.config().singleplayer)) {
+                throw new AssertionError("/pvctrades singleplayer did not turn the test mode on");
+            }
+            context.runOnClient(client -> {
                 mod.config().token = "AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
                 mod.controller().message(welcome(near, far));
             });
@@ -63,10 +68,12 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             assertRoute(context, mod, List.of(FAR));
             context.takeScreenshot("pvctrades-route-after-arrival");
 
-            context.runOnClient(client -> {
-                mod.controller().left();
-                mod.config().unpair();
-            });
+            // Test mode off: nothing shows in a single-player world
+            context.runOnClient(client -> player(client).connection.sendCommand("pvctrades singleplayer"));
+            context.waitTicks(2);
+            assertRoute(context, mod, List.of());
+
+            context.runOnClient(client -> mod.config().unpair());
         }
     }
 

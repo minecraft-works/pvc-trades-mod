@@ -56,8 +56,9 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   `java.net.http` (HTTP/1.1). No runtime dependencies beyond Fabric API.
 - Texts follow the web app's wording (`2× Elytra from Ann`,
   `-40, 70, 15 in the Nether`).
-- The mod acts only on the servers in `ModConfig.servers`: never tick off
-  stops or connect elsewhere.
+- The mod acts only on the servers in `ModConfig.servers`, and in single-player
+  worlds only in the opt-in test mode (`ModConfig.singleplayer`,
+  `/pvctrades singleplayer`): never tick off stops or connect elsewhere.
 
 ## Coding conventions
 
