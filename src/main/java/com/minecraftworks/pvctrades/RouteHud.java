@@ -25,10 +25,10 @@ final class RouteHud implements HudElement {
     private static final int MARGIN = 4;
     private static final int PADDING = 3;
 
-    /** A line: a square in a world's colour (none when 0), then text. */
-    private record Line(int square, String text, int color) {
+    /** A line: a square in a world's colour (none when 0), text, and a count after it (may be empty). */
+    private record Line(int square, String text, int color, String count) {
         static Line text(String text, int color) {
-            return new Line(0, text, color);
+            return new Line(0, text, color, "");
         }
 
         int indent() {
@@ -36,7 +36,7 @@ final class RouteHud implements HudElement {
         }
 
         int width(Font font) {
-            return indent() + font.width(text);
+            return indent() + font.width(text) + font.width(count);
         }
     }
 
@@ -68,7 +68,9 @@ final class RouteHud implements HudElement {
             if (line.square() != 0) {
                 Swatch.draw(graphics, PADDING, y + (font.lineHeight - 1 - Swatch.SIZE) / 2, Swatch.SIZE, line.square());
             }
-            graphics.drawString(font, line.text(), PADDING + line.indent(), y, line.color(), true);
+            int x = PADDING + line.indent();
+            graphics.drawString(font, line.text(), x, y, line.color(), true);
+            graphics.drawString(font, line.count(), x + font.width(line.text()), y, Palette.ACCENT, true);
             y += font.lineHeight + 1;
         }
         graphics.pose().popMatrix();
@@ -120,7 +122,9 @@ final class RouteHud implements HudElement {
             lines.add(new Line(
                     Palette.world(stop.place().world()),
                     RouteText.compact(stop),
-                    i == 0 ? Palette.TEXT : Palette.SECONDARY));
+                    i == 0 ? Palette.TEXT : Palette.SECONDARY,
+                    // Bought more than once: how many times, as the web cart's stepper says
+                    stop.quantity() > 1 ? "  " + RouteText.count(stop) : ""));
         }
         if (route.size() > MAX_STOPS) {
             lines.add(Line.text("+" + (route.size() - MAX_STOPS) + " more", Palette.SECONDARY));
