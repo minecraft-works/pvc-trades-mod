@@ -50,12 +50,12 @@ of the sync account: don't share it.
   (bought at least once) and not collected. Without a published route, or
   when the cart has trades the route lacks, the mod orders them itself,
   nearest first from the player (Nether × 8 = overworld).
-- **Display**: a ◆ on the next stop with its distance (and ▲/▼ when it is more than
-  8 blocks higher or lower); out of view, an arrow at the screen's edge. Colours show
-  the world, as in the web app: green the overworld, orange the Nether. A stop in
-  another world is marked at its place in yours (the portal side), named: "◆ 433 m ·
-  Overworld". The panel on the left lists the next stops, each with its world's ◆.
-  No coordinates: the marker shows the way. Hidden with F1 and the debug screen.
+- **Display**: a square on the next stop with its distance (and ▲/▼ when it is more
+  than 8 blocks higher or lower); out of view, an arrow at the screen's edge. The
+  square's colour is the stop's world, as on the website: green the overworld, orange
+  the Nether. A stop in the other world is marked at its place in yours (the portal
+  side). The panel lists the next stops, each with its world's square. No coordinates:
+  the marker shows the way. Hidden with F1 and the debug screen.
 - **Shop deals**: the shops within 24 blocks (`dealsDistance`) that you can see get a
   label: the seller and the best deal; the one you look at lists its offers with price,
   Deal % (green good, orange bad, ≈ an estimate) and stock. The deals come from the web

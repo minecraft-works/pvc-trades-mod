@@ -1,0 +1,21 @@
+package com.minecraftworks.pvctrades;
+
+import net.minecraft.client.gui.GuiGraphics;
+
+/** A small square in a world's colour: the route marker, and the panel's bullets. */
+final class Swatch {
+    /** Side of the square, in GUI pixels at 100 %. */
+    static final int SIZE = 7;
+    /** Room between the square and the text after it. */
+    static final int GAP = 3;
+    /** A dark edge, so the square shows on snow and sky as on stone. */
+    private static final int EDGE = 0xC0000000;
+
+    private Swatch() {}
+
+    /** Draws the square with its top left corner at x, y. */
+    static void draw(GuiGraphics graphics, int x, int y, int size, int colour) {
+        graphics.fill(x, y, x + size, y + size, EDGE);
+        graphics.fill(x + 1, y + 1, x + size - 1, y + size - 1, colour);
+    }
+}
