@@ -12,22 +12,25 @@ public final class RouteText {
         return stop.quantity() + "× " + stop.result() + (seller == null ? "" : " from " + seller);
     }
 
-    /** e.g. "100, 64, 200", "-40, 70, 15 in the Nether" */
-    public static String location(Position place) {
-        String coordinates = whole(place.x()) + ", " + whole(place.y()) + ", " + whole(place.z());
-        return switch (place.world()) {
-            case Position.NETHER -> coordinates + " in the Nether";
-            case Position.END -> coordinates + " in the End";
-            default -> coordinates;
+    /** e.g. "Red mushroom · nestor_kiwi", "2× Elytra · Ann": the panel's short form. */
+    public static String compact(Stop stop) {
+        String seller = stop.seller();
+        return (stop.quantity() == 1 ? "" : stop.quantity() + "× ")
+                + stop.result()
+                + (seller == null ? "" : " · " + seller);
+    }
+
+    /** e.g. "Overworld", "Nether", "End" */
+    public static String worldName(String world) {
+        return switch (world) {
+            case Position.NETHER -> "Nether";
+            case Position.END -> "End";
+            default -> "Overworld";
         };
     }
 
     /** e.g. "350 m", "1.2 km" */
     public static String distance(double blocks) {
         return blocks < 1000 ? Math.round(blocks) + " m" : String.format(Locale.ROOT, "%.1f km", blocks / 1000);
-    }
-
-    private static String whole(double value) {
-        return Long.toString((long) Math.floor(value));
     }
 }

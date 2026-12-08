@@ -102,10 +102,17 @@ final class WorldMarkerHud implements HudElement {
         double distance = Math.hypot(here.x() + 0.5 - player.x(), here.z() + 0.5 - player.z());
         ScreenPlacement placement =
                 place(graphics, minecraft, here.x() + 0.5, here.y() + MARKER_HEIGHT, here.z() + 0.5);
-        // Only the way: what the stop is and where, is in the panel
-        Line line = new Line(List.of(
-                new Segment((placement.onScreen() ? "◆" : placement.arrow()) + " ", Palette.ACCENT),
-                new Segment(RouteText.distance(distance) + height(here.y() - player.y()), Palette.TEXT)));
+        // Only the way: what the stop is, is in the panel. In its world's colour, and named when it is
+        // another world than the player's: this place is the portal side, the stop is beyond
+        boolean otherWorld = !stop.place().world().equals(player.world());
+        int worldColour = Palette.world(stop.place().world());
+        List<Segment> segments = new ArrayList<>();
+        segments.add(new Segment((placement.onScreen() ? "◆" : placement.arrow()) + " ", worldColour));
+        segments.add(new Segment(RouteText.distance(distance) + height(here.y() - player.y()), Palette.TEXT));
+        if (otherWorld) {
+            segments.add(new Segment(" · " + RouteText.worldName(stop.place().world()), worldColour));
+        }
+        Line line = new Line(segments);
         Font font = minecraft.font;
         int width = line.width(font);
         // In view, the ◆ is on the spot and the distance beside it, clear of the crosshair

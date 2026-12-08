@@ -13,20 +13,28 @@ import net.minecraft.client.player.LocalPlayer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
-import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 
 /**
- * The open stops of the route, on the left of the screen, with the next stop's place.
- * The way to it is on its marker in the world ({@link WorldMarkerHud}).
+ * The open stops of the route, on the left of the screen: each with a ◆ in its world's
+ * colour, the next one bright. The way to it is on its marker ({@link WorldMarkerHud}).
  */
 final class RouteHud implements HudElement {
-    private static final int MAX_STOPS = 5;
+    private static final int MAX_STOPS = 4;
     private static final int MARGIN = 4;
     private static final int PADDING = 3;
 
-    private record Line(String text, int color) {}
+    /** A line: an optional ◆ in a world's colour, then text. */
+    private record Line(String bullet, int bulletColor, String text, int color) {
+        static Line text(String text, int color) {
+            return new Line("", 0, text, color);
+        }
+
+        int width(Font font) {
+            return font.width(bullet) + font.width(text);
+        }
+    }
 
     private final SyncController controller;
     private final ModConfig config;
@@ -49,7 +57,10 @@ final class RouteHud implements HudElement {
         graphics.fill(box.left(), box.top(), box.right(), box.bottom(), Palette.BACKGROUND);
         int y = box.top() + PADDING;
         for (Line line : layout.lines()) {
-            graphics.drawString(minecraft.font, line.text(), box.left() + PADDING, y, line.color(), true);
+            int x = box.left() + PADDING;
+            graphics.drawString(minecraft.font, line.bullet(), x, y, line.bulletColor(), true);
+            x += minecraft.font.width(line.bullet());
+            graphics.drawString(minecraft.font, line.text(), x, y, line.color(), true);
             y += minecraft.font.lineHeight + 1;
         }
     }
@@ -74,7 +85,7 @@ final class RouteHud implements HudElement {
         Font font = minecraft.font;
         int width = 0;
         for (Line line : lines) {
-            width = Math.max(width, font.width(line.text()));
+            width = Math.max(width, line.width(font));
         }
         int height = lines.size() * (font.lineHeight + 1) - 1;
         int top = Math.max(MARGIN, (graphics.guiHeight() - height) / 3 - PADDING);
@@ -83,20 +94,18 @@ final class RouteHud implements HudElement {
 
     private List<Line> lines(List<Stop> route) {
         List<Line> lines = new ArrayList<>();
-        String header = "PVC Trades route · " + route.size() + (route.size() == 1 ? " stop" : " stops");
-        lines.add(new Line(controller.isConnected() ? header : header + " · offline", Palette.ACCENT));
-        Stop next = route.getFirst();
-        lines.add(new Line("1) " + RouteText.describe(next), Palette.TEXT));
-        Position place = next.place();
-        // Where the next stop is; the marker in the world shows only the way
-        lines.add(new Line(
-                "   " + RouteText.location(place),
-                Position.NETHER.equals(place.world()) ? Palette.NETHER : Palette.SECONDARY));
-        for (int i = 1; i < Math.min(route.size(), MAX_STOPS); i++) {
-            lines.add(new Line((i + 1) + ") " + RouteText.describe(route.get(i)), Palette.SECONDARY));
+        String header = "Route · " + route.size() + (route.size() == 1 ? " stop" : " stops");
+        lines.add(Line.text(controller.isConnected() ? header : header + " · offline", Palette.ACCENT));
+        for (int i = 0; i < Math.min(route.size(), MAX_STOPS); i++) {
+            Stop stop = route.get(i);
+            lines.add(new Line(
+                    "◆ ",
+                    Palette.world(stop.place().world()),
+                    RouteText.compact(stop),
+                    i == 0 ? Palette.TEXT : Palette.SECONDARY));
         }
         if (route.size() > MAX_STOPS) {
-            lines.add(new Line("+" + (route.size() - MAX_STOPS) + " more", Palette.SECONDARY));
+            lines.add(Line.text("+" + (route.size() - MAX_STOPS) + " more", Palette.SECONDARY));
         }
         return lines;
     }

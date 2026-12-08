@@ -173,9 +173,11 @@ public final class SyncController implements SyncConnection.Events {
             return;
         }
         if (previous.isEmpty() && !route.isEmpty()) {
+            Stop first = route.getFirst();
+            String world = first.place().world();
             say.accept("Route: " + route.size() + (route.size() == 1 ? " stop" : " stops") + ". First: "
-                    + RouteText.describe(route.getFirst()) + " at "
-                    + RouteText.location(route.getFirst().place()));
+                    + RouteText.describe(first)
+                    + (Position.OVERWORLD.equals(world) ? "" : " in the " + RouteText.worldName(world)));
         }
         tickOff(cart, collected, player);
         if (!playerNameChecked) {
