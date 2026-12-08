@@ -1,6 +1,7 @@
 package com.minecraftworks.pvctrades.route;
 
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /** The words of the route display, in the web app's wording. */
 public final class RouteText {
@@ -12,12 +13,24 @@ public final class RouteText {
         return stop.quantity() + "× " + stop.result() + (seller == null ? "" : " from " + seller);
     }
 
-    /** e.g. "Red mushroom · nestor_kiwi", "2× Elytra · Ann": the panel's short form. */
+    /**
+     * The panel's short form, with what the stop costs in all: e.g. "Emerald block for 9 Diamond ·
+     * .xEndKnightx", "2× Elytra for 64 Diamond · Ann".
+     */
     public static String compact(Stop stop) {
         String seller = stop.seller();
+        String cost = cost(stop);
         return (stop.quantity() == 1 ? "" : stop.quantity() + "× ")
                 + stop.result()
+                + (cost.isEmpty() ? "" : " for " + cost)
                 + (seller == null ? "" : " · " + seller);
+    }
+
+    /** What to bring for all the stop's trades, e.g. "64 Diamond", "2 Emerald + 1 Book"; empty when unknown. */
+    public static String cost(Stop stop) {
+        return stop.costs().stream()
+                .map(cost -> cost.amount() * stop.quantity() + " " + cost.name())
+                .collect(Collectors.joining(" + "));
     }
 
     /** e.g. "Overworld", "Nether", "End" */
