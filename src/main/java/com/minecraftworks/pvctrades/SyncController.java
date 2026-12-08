@@ -1,0 +1,255 @@
+package com.minecraftworks.pvctrades;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
+import com.minecraftworks.pvctrades.route.Position;
+import com.minecraftworks.pvctrades.route.RoutePlanner;
+import com.minecraftworks.pvctrades.route.RouteText;
+import com.minecraftworks.pvctrades.route.Stop;
+import com.minecraftworks.pvctrades.sync.Entry;
+import com.minecraftworks.pvctrades.sync.SyncApi;
+import com.minecraftworks.pvctrades.sync.SyncConnection;
+import com.minecraftworks.pvctrades.sync.SyncSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+
+/**
+ * Keeps the route in step with the sync account while the player is on the
+ * trade server, and ticks off the stops the player reaches. Used on the client thread.
+ */
+public final class SyncController implements SyncConnection.Events {
+    private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
+    private static final long MAX_MESSAGE_ID = 1L << 53;
+
+    private final ModConfig config;
+    private final Executor clientThread;
+    private final Consumer<String> say;
+    private final String userAgent;
+    private final SyncSession session = new SyncSession(() -> ThreadLocalRandom.current().nextLong(1, MAX_MESSAGE_ID));
+    private final SyncConnection connection;
+
+    private boolean onTradeServer;
+    private List<Stop> route = List.of();
+    private Set<String> reached = Set.of();
+    private boolean playerNameChecked;
+
+    /**
+     * @param clientThread runs tasks on the client thread
+     * @param say          shows a line in the chat
+     */
+    public SyncController(ModConfig config, Executor clientThread, Consumer<String> say, String userAgent) {
+        this.config = config;
+        this.clientThread = clientThread;
+        this.say = say;
+        this.userAgent = userAgent;
+        this.connection = new SyncConnection(clientThread, this);
+    }
+
+    /** The player joined a server. */
+    public void joined(String serverAddress) {
+        onTradeServer = config.isTradeServer(serverAddress);
+        if (onTradeServer && config.isPaired()) {
+            connect();
+        }
+    }
+
+    /** The player left the server. */
+    public void left() {
+        onTradeServer = false;
+        connection.stop();
+        session.disconnected();
+        route = List.of();
+        reached = Set.of();
+    }
+
+    /** Joins the sync account of a pairing code made in the web app. */
+    public void pair(String code, String deviceName) {
+        say.accept("Pairing…");
+        api().claim(code.trim(), deviceName).whenCompleteAsync((credentials, error) -> {
+            if (error != null) {
+                say.accept(pairingError(SyncApi.cause(error)));
+                return;
+            }
+            connection.stop();
+            session.reset();
+            config.token = credentials.token();
+            config.deviceId = credentials.deviceId();
+            config.save();
+            say.accept("Paired. Your cart's route shows on the screen while you play on the trade server.");
+            if (onTradeServer) {
+                connect();
+            }
+        }, clientThread);
+    }
+
+    /** Removes this device from the account and forgets its token. */
+    public void unpair() {
+        if (!config.isPaired()) {
+            say.accept("This game is not paired.");
+            return;
+        }
+        if (config.deviceId != null) {
+            api().removeDevice(config.token, config.deviceId).exceptionally(error -> {
+                LOG.warn("Could not remove the device from the sync account", error);
+                return null;
+            });
+        }
+        forget("Unpaired: this game no longer syncs.");
+    }
+
+    /**
+     * Updates the route and ticks off the stops the player reached.
+     *
+     * @param player     where the player is, or {@code null} when not in a world
+     * @param playerName the player's name
+     */
+    public void tick(Position player, String playerName) {
+        if (!onTradeServer || player == null || !config.isPaired()) {
+            route = List.of();
+            return;
+        }
+        Map<String, JsonElement> cart = session.collection("cart");
+        Set<String> collected = session.collection("progress").keySet();
+        List<Stop> previous = route;
+        route = RoutePlanner.openStops(cart, session.collection("route").get("plan"), collected, player);
+        if (!session.isReady()) {
+            return;
+        }
+        if (previous.isEmpty() && !route.isEmpty()) {
+            say.accept("Route: " + route.size() + (route.size() == 1 ? " stop" : " stops")
+                    + ". First: " + RouteText.describe(route.getFirst()) + " at " + RouteText.location(route.getFirst().place()));
+        }
+        tickOff(cart, collected, player);
+        if (!playerNameChecked) {
+            playerNameChecked = true;
+            JsonElement known = session.collection("prefs").get("player");
+            if (known == null || !playerName.equals(known.getAsString())) {
+                change(List.of(new Entry("prefs", "player", new JsonPrimitive(playerName))));
+            }
+        }
+    }
+
+    /** The open stops in visiting order. */
+    public List<Stop> route() {
+        return route;
+    }
+
+    public boolean isActive() {
+        return onTradeServer && config.isPaired();
+    }
+
+    public boolean isConnected() {
+        return session.isReady();
+    }
+
+    /** A line about the sync state, for {@code /pvctrades status}. */
+    public String status() {
+        if (!config.isPaired()) {
+            return "Not paired. In the web app: Sync → Add a device, then /pvctrades pair <code>.";
+        }
+        if (!onTradeServer) {
+            return "Paired. Sync starts when you join " + String.join(" or ", config.servers) + ".";
+        }
+        if (!session.isReady()) {
+            return "Paired, connecting…";
+        }
+        return "Synced: " + route.size() + " open stops, " + session.watchers() + " other devices online.";
+    }
+
+    @Override
+    public void opened() {
+        if (config.isPaired()) {
+            connection.send(session.hello(config.token));
+        }
+    }
+
+    @Override
+    public void message(String text) {
+        SyncSession.Reaction reaction = session.receive(text);
+        reaction.replies().forEach(connection::send);
+        if (reaction.welcomed()) {
+            connection.resetBackoff();
+            playerNameChecked = false;
+        }
+        if (reaction.error() != null) {
+            LOG.warn("Sync refused a message: {}", reaction.error());
+        }
+        if (reaction.revoked()) {
+            forget("This game was removed from your PVC Trades sync.");
+        }
+    }
+
+    @Override
+    public void closed(int code) {
+        session.disconnected();
+        boolean invalid = code == SyncConnection.CLOSE_UNAUTHORIZED || code == SyncConnection.CLOSE_REVOKED;
+        // After a "revoked" message the token is already forgotten
+        if (invalid && config.isPaired()) {
+            forget("Sync stopped: this game's pairing is no longer valid.");
+        }
+    }
+
+    private void tickOff(Map<String, JsonElement> cart, Set<String> collected, Position player) {
+        Set<String> now = new HashSet<>();
+        List<Entry> ops = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> entry : cart.entrySet()) {
+            Stop stop = Stop.fromCart(entry.getKey(), entry.getValue());
+            if (stop == null || stop.quantity() <= 0 || !RoutePlanner.hasArrived(stop, player)) {
+                continue;
+            }
+            now.add(stop.key());
+            // Only on arrival: a stop unticked elsewhere while the player stands there stays open
+            if (!reached.contains(stop.key()) && !collected.contains(stop.key())) {
+                ops.add(new Entry("progress", stop.key(), new JsonPrimitive(true)));
+                say.accept("✔ " + RouteText.describe(stop));
+            }
+        }
+        reached = now;
+        change(ops);
+    }
+
+    private void change(List<Entry> ops) {
+        session.change(ops).ifPresent(connection::send);
+    }
+
+    private void connect() {
+        connection.start(SyncConnection.socketUri(URI.create(config.syncUrl), config.token));
+    }
+
+    private void forget(String message) {
+        connection.stop();
+        session.reset();
+        config.token = null;
+        config.deviceId = null;
+        config.save();
+        route = List.of();
+        say.accept(message + " To pair again: /pvctrades pair <code>");
+    }
+
+    private SyncApi api() {
+        return new SyncApi(URI.create(config.syncUrl), userAgent);
+    }
+
+    private static String pairingError(Throwable error) {
+        if (error instanceof SyncApi.SyncApiException refused) {
+            return switch (refused.status()) {
+                case 404 -> "That code is wrong, used or expired. Make a new one in the web app: Sync → Add a device.";
+                case 409 -> "Your account already has 10 devices. Remove one in the web app first.";
+                case 429 -> "Too many tries. Wait a minute and try again.";
+                default -> "Pairing failed (" + refused.getMessage() + ").";
+            };
+        }
+        LOG.warn("Pairing failed", error);
+        return "Pairing failed: could not reach the sync server.";
+    }
+}

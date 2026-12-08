@@ -1,0 +1,36 @@
+package com.minecraftworks.pvctrades.sync;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+
+/**
+ * One entry of the account: a value in a collection, or its deletion.
+ *
+ * @param c collection, e.g. {@code cart}
+ * @param k key within the collection
+ * @param v value; {@code null} deletes the entry
+ */
+public record Entry(String c, String k, JsonElement v) {
+
+    /** Reads an entry; a missing or JSON {@code null} value is a deletion. */
+    public static Entry fromJson(JsonObject json) {
+        JsonElement value = json.get("v");
+        return new Entry(json.get("c").getAsString(), json.get("k").getAsString(),
+                value == null || value instanceof JsonNull ? null : value);
+    }
+
+    public boolean isDeletion() {
+        return v == null;
+    }
+
+    public JsonObject toJson() {
+        JsonObject json = new JsonObject();
+        json.addProperty("c", c);
+        json.addProperty("k", k);
+        if (v != null) {
+            json.add("v", v);
+        }
+        return json;
+    }
+}

@@ -1,0 +1,19 @@
+{
+  "self": "dGhpcyBpcyBhbg",
+  "devices": [
+    {
+      "id": "dGhpcyBpcyBhbg",
+      "name": "Firefox on Windows",
+      "kind": "web",
+      "created": 1796700000000,
+      "seen": 1796735000000
+    },
+    {
+      "id": "bW9kIGRldmljZQ",
+      "name": "PVC Trades mod",
+      "kind": "mod",
+      "created": 1796734000000,
+      "seen": 1796735000000
+    }
+  ]
+}
