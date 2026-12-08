@@ -8,10 +8,10 @@ same change.
 
 Client-only Fabric mod (Minecraft 1.21.11, Mojang mappings, Loom
 `net.fabricmc.fabric-loom-remap`) that shows the PVC Trades route from the
-web app's device sync. The contract is the web repository's
-`docs/sync-protocol.md` (minecraft-works/pvc-trades); read it before changing
-anything that talks to the server (skill: `sync-protocol`). Unknown message
-types and fields must be ignored.
+web app's device sync, and the deals of the shops around the player. The contracts
+are the web repository's `docs/sync-protocol.md` and `docs/shop-deals.md`
+(minecraft-works/pvc-trades); read them before changing anything that talks to a
+server (skill: `sync-protocol`). Unknown message types and fields must be ignored.
 
 ## Commands
 
@@ -41,15 +41,23 @@ it. A machine can move the build output with
 src/main/java/com/minecraftworks/pvctrades/
 ├── PvcTradesClient.java  Entrypoint: events, /pvctrades commands, HUD registration
 ├── SyncController.java   Glue on the client thread: connection lifecycle, route, tick-off, pairing
-├── RouteHud.java         The route on screen (HudElementRegistry)
+├── RouteHud.java         The route panel: the open stops (HudElementRegistry)
+├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
+├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
+├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
 ├── ModConfig.java        config/pvctrades.json: sync URL, servers, HUD toggle, token
 ├── sync/                 Pure protocol (SyncSession, SyncStore, Entry) and network (SyncConnection, SyncApi)
-└── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
+├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
+├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
+└── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow)
 src/test/                 JUnit tests of sync/ and route/; protocol examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
 ```
 
-- `sync/` and `route/` never import Minecraft classes, so they are unit
+- World markers are drawn on the HUD at `GameRenderer.projectPointToScreen`,
+  not with world rendering, whose API changes every few versions. They keep
+  clear of each other and of the panel (`HudBox`).
+- `sync/`, `route/`, `deals/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
@@ -85,10 +93,12 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 |------|------|
 | Pure logic (`sync/`, `route/`) | JUnit test next to it in `src/test/java`; coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
 | Protocol messages | Tests read the examples in `src/test/resources/sync-protocol/examples/` (copies of the web repository's) |
-| Game wiring, HUD, tick-off | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world |
+| Shop deals | Tests read `src/test/resources/shop-deals/example.json` (a copy of the web repository's `docs/shop-deals/example.json`) |
+| Game wiring, HUD, tick-off, deals | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world, a fresh game directory each run |
 
 - The game test never reaches the real sync server: it hands messages to
-  `SyncController.message` and sets `syncUrl` to a closed port. It reaches
+  `SyncController.message` / `DealsController.accept` and sets `syncUrl` and
+  `historyUrl` to a closed port. It reaches
   the running mod through `PvcTradesClient.running`.
 - Check that a new game test can fail (break its expectation once) before
   trusting it.

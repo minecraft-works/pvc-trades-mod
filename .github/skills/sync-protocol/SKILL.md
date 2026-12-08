@@ -1,6 +1,6 @@
 ---
 name: sync-protocol
-description: Use when changing anything in the mod that talks to the PVC Trades sync server or reads synced data (src/main/java/.../sync, the collections cart, route, progress, prefs, presence, pairing), or when the web app's sync protocol changes, so the mod stays compatible with docs/sync-protocol.md in minecraft-works/pvc-trades.
+description: Use when changing anything in the mod that talks to the PVC Trades servers or reads their data (src/main/java/.../sync and .../deals: the sync collections cart, route, progress, prefs, presence, pairing, or the shop deals), or when the web app's sync protocol or shop deals format changes, so the mod stays compatible with docs/sync-protocol.md and docs/shop-deals.md in minecraft-works/pvc-trades.
 ---
 
 # Sync protocol
@@ -37,3 +37,7 @@ must never break a version 1 server or client.
    stalls Node.
 8. **Never touch the real server from tests**: the game test hands messages
    to `SyncController.message` and points `syncUrl` at a closed port.
+9. **Shop deals** (`GET /shop-deals` of the history Worker, docs/shop-deals.md):
+   ask with `If-None-Match` at most every 10 minutes (`DealsController.REFRESH_MS`),
+   only while on the trade server; it changes once an hour. Copy
+   `docs/shop-deals/example.json` to `src/test/resources/shop-deals/` when it changes.

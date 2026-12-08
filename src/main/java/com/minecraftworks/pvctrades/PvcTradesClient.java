@@ -3,6 +3,8 @@ package com.minecraftworks.pvctrades;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
+import java.util.concurrent.Executor;
+
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import org.jspecify.annotations.Nullable;
@@ -31,7 +33,7 @@ public final class PvcTradesClient implements ClientModInitializer {
     private static final int DEVICE_NAME_MAX = 40;
 
     /** The mod as it runs, for the client game test (src/gametest). */
-    record Running(SyncController controller, ModConfig config) {}
+    record Running(SyncController controller, DealsController deals, ModConfig config) {}
 
     static @Nullable Running running;
 
@@ -42,24 +44,31 @@ public final class PvcTradesClient implements ClientModInitializer {
         String version = loader.getModContainer(MOD_ID)
                 .map(mod -> mod.getMetadata().getVersion().getFriendlyString())
                 .orElse("dev");
-        SyncController controller = new SyncController(
-                config,
-                task -> Minecraft.getInstance().execute(task),
-                PvcTradesClient::say,
-                "PVC-Trades-Mod/" + version);
+        String userAgent = "PVC-Trades-Mod/" + version;
+        Executor clientThread = task -> Minecraft.getInstance().execute(task);
+        SyncController controller = new SyncController(config, clientThread, PvcTradesClient::say, userAgent);
+        DealsController deals = new DealsController(config, clientThread, userAgent, System::currentTimeMillis);
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             ServerData server = client.getCurrentServer();
             controller.joined(server == null ? null : server.ip, client.isSingleplayer());
         }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(controller::left));
-        ClientTickEvents.END_CLIENT_TICK.register(client -> controller.tick(
-                client.player == null ? null : position(client.player),
-                client.getUser().getName()));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            controller.tick(
+                    client.player == null ? null : position(client.player),
+                    client.getUser().getName());
+            deals.tick(controller.isInTradeWorld(), client.player);
+        });
         ClientCommandRegistrationCallback.EVENT.register(
                 (dispatcher, context) -> registerCommands(dispatcher, controller, config));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "route"), new RouteHud(controller, config));
-        running = new Running(controller, config);
+        RouteHud panel = new RouteHud(controller, config);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "route"), panel);
+        // Above the panel: the marker looked at may be moved over it
+        HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath(MOD_ID, "markers"),
+                new WorldMarkerHud(controller, panel, deals, config));
+        running = new Running(controller, deals, config);
     }
 
     /** The player's place, in the protocol's world names. */
@@ -99,6 +108,12 @@ public final class PvcTradesClient implements ClientModInitializer {
                     config.hud = !config.hud;
                     config.save();
                     say(config.hud ? "Route shown." : "Route hidden.");
+                    return 1;
+                }))
+                .then(literal("deals").executes(context -> {
+                    config.deals = !config.deals;
+                    config.save();
+                    say(config.deals ? "Shop deals shown next to the shops." : "Shop deals hidden.");
                     return 1;
                 }))
                 .then(literal("singleplayer").executes(context -> {

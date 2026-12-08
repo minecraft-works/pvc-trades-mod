@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -13,6 +14,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
+import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.Stop;
 
@@ -45,8 +47,9 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                     Position.OVERWORLD);
 
             context.runOnClient(client -> {
-                // A port nothing listens on: even a reconnect could never reach the real server
+                // Ports nothing listens on: the real servers are never reached
                 mod.config().syncUrl = "http://127.0.0.1:9/";
+                mod.config().historyUrl = "http://127.0.0.1:9/";
                 // Single-player test mode, as the player turns it on (not paired yet: no connection)
                 player(client).connection.sendCommand("pvctrades singleplayer");
             });
@@ -57,6 +60,11 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                 mod.config().token = "AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
                 mod.controller().message(welcome(near, far));
             });
+            // Facing east, towards the first stop: its marker is in view
+            singleplayer
+                    .getServer()
+                    .runCommand(
+                            String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f -90 0", start.x(), start.y(), start.z()));
             context.waitTicks(5);
             assertRoute(context, mod, List.of(NEAR, FAR));
             context.takeScreenshot("pvctrades-route");
@@ -68,12 +76,23 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             assertRoute(context, mod, List.of(FAR));
             context.takeScreenshot("pvctrades-route-after-arrival");
 
+            // A shop 6 blocks ahead: its deals show next to it
+            Position here = context.computeOnClient(client -> PvcTradesClient.position(player(client)));
+            Position shop = new Position(
+                    Math.floor(here.x()) + 6, Math.floor(here.y()), Math.floor(here.z()), Position.OVERWORLD);
+            context.runOnClient(client -> mod.deals().accept(ShopDeals.parse(shopDeals(shop))));
+            context.waitFor(client -> !mod.deals().visible().isEmpty());
+            context.takeScreenshot("pvctrades-deals");
+
             // Test mode off: nothing shows in a single-player world
             context.runOnClient(client -> player(client).connection.sendCommand("pvctrades singleplayer"));
             context.waitTicks(2);
             assertRoute(context, mod, List.of());
 
-            context.runOnClient(client -> mod.config().unpair());
+            context.runOnClient(client -> {
+                mod.config().unpair();
+                mod.config().save();
+            });
         }
     }
 
@@ -91,6 +110,49 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         if (!keys.equals(expected)) {
             throw new AssertionError("Route " + keys + ", expected " + expected);
         }
+    }
+
+    /** A shop deals document (docs/shop-deals.md in the web app) with one shop of three offers. */
+    private static String shopDeals(Position place) {
+        JsonArray offers = new JsonArray();
+        offers.add(offer("Elytra", 1, "Diamond block", 12, -18, true));
+        offers.add(offer("Mending book", 1, "Emerald", 40, 35, false));
+        offers.add(offer("Phantom membrane", 16, "Diamond", 1, null, null));
+        JsonObject shop = new JsonObject();
+        shop.addProperty("x", (int) place.x());
+        shop.addProperty("y", (int) place.y());
+        shop.addProperty("z", (int) place.z());
+        shop.addProperty("world", place.world());
+        shop.addProperty("owner", "Ann");
+        shop.add("offers", offers);
+        JsonArray shops = new JsonArray();
+        shops.add(shop);
+        JsonObject document = new JsonObject();
+        document.addProperty("v", 1);
+        document.addProperty("at", 1);
+        document.add("shops", shops);
+        return document.toString();
+    }
+
+    private static JsonObject offer(
+            String item, int amount, String cost, int price, @Nullable Integer deal, @Nullable Boolean good) {
+        JsonObject costItem = new JsonObject();
+        costItem.addProperty("name", cost);
+        costItem.addProperty("amount", price);
+        JsonArray costs = new JsonArray();
+        costs.add(costItem);
+        JsonObject offer = new JsonObject();
+        offer.addProperty("item", item);
+        offer.addProperty("amount", amount);
+        offer.add("costs", costs);
+        offer.addProperty("stock", 5);
+        if (deal != null) {
+            offer.addProperty("deal", deal);
+        }
+        if (good != null) {
+            offer.addProperty("good", good);
+        }
+        return offer;
     }
 
     /** The server's welcome with a cart of two trades and the route through them (docs/sync-protocol.md). */

@@ -4,8 +4,6 @@ import java.util.Locale;
 
 /** The words of the route display, in the web app's wording. */
 public final class RouteText {
-    private static final String[] ARROWS = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
-
     private RouteText() {}
 
     /** e.g. "2× Elytra from Ann" */
@@ -22,18 +20,6 @@ public final class RouteText {
             case Position.END -> coordinates + " in the End";
             default -> coordinates;
         };
-    }
-
-    /**
-     * The way to a place relative to where the player looks.
-     *
-     * @param yaw the player's yaw in degrees (Minecraft: 0 is south, 90 is west)
-     * @return an arrow, "↑" for straight ahead
-     */
-    public static String arrow(Position player, Position target, float yaw) {
-        double bearing = Math.toDegrees(Math.atan2(-(target.x() - player.x()), target.z() - player.z()));
-        double relative = ((bearing - yaw) % 360 + 360) % 360;
-        return ARROWS[(int) Math.round(relative / 45) % ARROWS.length];
     }
 
     /** e.g. "350 m", "1.2 km" */

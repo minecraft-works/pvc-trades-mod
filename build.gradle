@@ -66,9 +66,15 @@ def remapGametestJar = tasks.register('remapGametestJar', RemapJarTask) {
 }
 
 // The client game test against the remapped jar, as players run it; CI runs it under XVFB
+def productionGameTestRun = layout.buildDirectory.dir('run/productionClientGameTest')
+// A fresh game directory each run: the mod's config from an earlier run must not change the test
+def cleanProductionGameTestRun = tasks.register('cleanProductionGameTestRun', Delete) {
+	delete productionGameTestRun
+}
 tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
+	dependsOn cleanProductionGameTestRun
 	mods.from(remapGametestJar)
-	runDir = layout.buildDirectory.dir('run/productionClientGameTest')
+	runDir = productionGameTestRun
 	jvmArgs.add('-Dfabric.client.gametest')
 	jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
 	outputs.upToDateWhen { false }
@@ -149,8 +155,11 @@ test {
 def covered = { tree -> tree.matching {
 	include 'com/minecraftworks/pvctrades/route/**'
 	include 'com/minecraftworks/pvctrades/sync/**'
+	include 'com/minecraftworks/pvctrades/deals/**'
+	include 'com/minecraftworks/pvctrades/marker/**'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncConnection*'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncApi*'
+	exclude 'com/minecraftworks/pvctrades/deals/ShopDealsFetcher*'
 } }
 
 jacocoTestReport {
