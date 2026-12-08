@@ -1,0 +1,87 @@
+package com.minecraftworks.pvctrades.deals;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.jspecify.annotations.Nullable;
+
+import com.minecraftworks.pvctrades.route.Position;
+import com.minecraftworks.pvctrades.route.Stop;
+
+/** Which shops' deals show around the player, and their words (in the web app's wording). */
+public final class DealText {
+    /** Shops further up or down than this are on another floor: not shown. */
+    private static final double MAX_HEIGHT_DIFFERENCE = 12;
+
+    private DealText() {}
+
+    /** A shop near the player, with its horizontal distance in blocks. */
+    public record Nearby(ShopDeals.Shop shop, double distance) {}
+
+    /**
+     * The shops in the player's world within {@code radius} blocks, nearest first.
+     *
+     * @param max at most this many
+     */
+    public static List<Nearby> nearby(List<ShopDeals.Shop> shops, Position player, double radius, int max) {
+        List<Nearby> near = new ArrayList<>();
+        for (ShopDeals.Shop shop : shops) {
+            Position place = shop.place();
+            if (!place.world().equals(player.world()) || Math.abs(place.y() - player.y()) > MAX_HEIGHT_DIFFERENCE) {
+                continue;
+            }
+            double distance = Math.hypot(place.x() + 0.5 - player.x(), place.z() + 0.5 - player.z());
+            if (distance <= radius) {
+                near.add(new Nearby(shop, distance));
+            }
+        }
+        near.sort(Comparator.comparingDouble(Nearby::distance));
+        return near.size() > max ? List.copyOf(near.subList(0, max)) : near;
+    }
+
+    /** The shop's offer worth showing first: its best good deal, else its first offer. */
+    public static ShopDeals.Offer highlight(ShopDeals.Shop shop) {
+        return shop.offers().stream()
+                .filter(offer -> Boolean.TRUE.equals(offer.good()) && !offer.estimate() && offer.deal() != null)
+                .min(Comparator.comparingInt(offer -> offer.deal() == null ? 0 : offer.deal()))
+                .orElse(shop.offers().getFirst());
+    }
+
+    /** e.g. "16× Phantom membrane" */
+    public static String item(ShopDeals.Offer offer) {
+        return offer.amount() + "× " + offer.item();
+    }
+
+    /** e.g. "1 Diamond + 8 Emerald" */
+    public static String price(ShopDeals.Offer offer) {
+        return offer.costs().stream().map(DealText::cost).collect(Collectors.joining(" + "));
+    }
+
+    /** e.g. "−18%", "+42%", "≈−40%" for an estimate; empty without a Deal %. */
+    public static String deal(ShopDeals.Offer offer) {
+        Integer deal = offer.deal();
+        if (deal == null) {
+            return "";
+        }
+        String sign = deal < 0 ? "−" : deal > 0 ? "+" : "±";
+        return (offer.estimate() ? "≈" : "") + sign + Math.abs(deal) + "%";
+    }
+
+    /** e.g. "4 left"; empty for unlimited stock. */
+    public static String stock(ShopDeals.Offer offer) {
+        Integer stock = offer.stock();
+        return stock == null ? "" : stock + " left";
+    }
+
+    /** The header of a shop's label, e.g. "Ann's shop · 6 m"; the seller may be unknown. */
+    public static String header(ShopDeals.Shop shop, double distance) {
+        @Nullable String seller = shop.seller();
+        return (seller == null ? "Shop" : seller) + " · " + Math.round(distance) + " m";
+    }
+
+    private static String cost(Stop.Cost cost) {
+        return cost.amount() + " " + cost.name();
+    }
+}

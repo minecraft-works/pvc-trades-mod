@@ -196,6 +196,11 @@ public final class SyncController implements SyncConnection.Events {
         return onTradeServer && config.isPaired();
     }
 
+    /** Whether the player is on the trade server, or in a single-player world in the test mode (paired or not). */
+    public boolean isInTradeWorld() {
+        return onTradeServer;
+    }
+
     public boolean isConnected() {
         return session.isReady();
     }

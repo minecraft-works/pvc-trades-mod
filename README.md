@@ -5,8 +5,10 @@
 A small client-side Fabric mod for Minecraft 1.21.11 that shows your
 [PVC Trades](https://github.com/minecraft-works/pvc-trades) shopping route in the game.
 Fill a cart in the web app and the route appears on your screen on PeacefulVanilla:
-the next stop with its coordinates, distance and direction, and the stops after it.
-Walk up to a shop and the stop is ticked off on every device.
+a marker over the next stop in the world, with its distance (at the screen's edge
+when it is out of view), and the stops after it in a list. Walk up to a shop and the
+stop is ticked off on every device. The shops around you show their deals next to
+them: the one you look at lists every offer with its price, Deal % and stock.
 
 It uses the web app's device sync (ADR-045 there) and implements
 [protocol version 1](https://github.com/minecraft-works/pvc-trades/blob/main/docs/sync-protocol.md).
@@ -23,6 +25,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades pair <code>` | Join your sync account with a code from the web app |
 | `/pvctrades unpair` | Remove this game from the account and forget its token |
 | `/pvctrades hud` | Show or hide the route |
+| `/pvctrades deals` | Show or hide the shops' deals |
 | `/pvctrades singleplayer` | Test mode: also show the route in single-player worlds (off by default) |
 
 These are client commands: they never reach the game server.
@@ -41,10 +44,15 @@ of the sync account: don't share it.
   (bought at least once) and not collected. Without a published route, or
   when the cart has trades the route lacks, the mod orders them itself,
   nearest first from the player (Nether × 8 = overworld).
-- **Display**: the first stop with its coordinates, distance and an arrow
-  relative to where you look (for a stop in the other world, the way to its
-  place in yours: the portal side); then up to four more. Hidden with F1 and
-  the debug screen.
+- **Display**: a marker over the next stop in the world (its distance, and ▲/▼ when it
+  is more than 8 blocks higher or lower), at the screen's edge with an arrow when it is
+  out of view; for a stop in the other world, at its place in yours (the portal side).
+  The panel on the left lists the open stops. Hidden with F1 and the debug screen.
+- **Shop deals**: the shops within 24 blocks (`dealsDistance`) that you can see get a
+  label: the seller and the best deal; the one you look at lists its offers with price,
+  Deal % (green good, orange bad, ≈ an estimate) and stock. The deals come from the web
+  app's hourly snapshot (`GET /shop-deals` of the history Worker, docs/shop-deals.md
+  there), fetched at most every 10 minutes while on the server: stock can be an hour old.
 - **Tick off**: entering 8 blocks of a stop (horizontally and vertically, as
   on the web) sends `progress` for it; it is only ticked on arrival, so a
   stop unticked elsewhere while you stand there stays open.
@@ -54,7 +62,7 @@ of the sync account: don't share it.
   pings every 50 s. A removed device (4003) or bad token (4001) is forgotten.
 
 Not yet: `presence` (live position for the web's navigation), changing the
-cart from the game, waypoints in map mods.
+cart from the game.
 
 ## Install
 

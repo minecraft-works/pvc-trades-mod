@@ -1,0 +1,78 @@
+{
+  "v": 1,
+  "at": 1796749200,
+  "shops": [
+    {
+      "x": 100,
+      "y": 64,
+      "z": 200,
+      "world": "overworld",
+      "shop": "Wings",
+      "owner": "Ann",
+      "offers": [
+        {
+          "item": "Elytra",
+          "amount": 1,
+          "costs": [
+            {
+              "name": "Diamond block",
+              "amount": 12
+            }
+          ],
+          "stock": 4,
+          "deal": -18,
+          "good": true
+        },
+        {
+          "item": "Elytra",
+          "amount": 1,
+          "costs": [
+            {
+              "name": "Ancient debris",
+              "amount": 4
+            }
+          ],
+          "stock": 4,
+          "deal": 3,
+          "good": false,
+          "estimate": true
+        },
+        {
+          "item": "Phantom membrane",
+          "amount": 16,
+          "costs": [
+            {
+              "name": "Diamond",
+              "amount": 1
+            },
+            {
+              "name": "Emerald",
+              "amount": 8
+            }
+          ],
+          "stock": 9
+        }
+      ]
+    },
+    {
+      "x": 12,
+      "y": 70,
+      "z": -30,
+      "world": "the_nether",
+      "owner": "Server Admins",
+      "offers": [
+        {
+          "item": "Blaze rod",
+          "amount": 8,
+          "costs": [
+            {
+              "name": "Emerald",
+              "amount": 3
+            }
+          ],
+          "deal": 0
+        }
+      ]
+    }
+  ]
+}

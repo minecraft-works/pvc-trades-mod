@@ -19,10 +19,19 @@ public final class ModConfig {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String DEFAULT_SYNC_URL = "https://pvc-sync.minecraft-works.workers.dev/";
+    private static final String DEFAULT_HISTORY_URL = "https://pvc-history.minecraft-works.workers.dev/";
+    private static final int DEFAULT_DEALS_DISTANCE = 24;
+    private static final int MAX_DEALS_DISTANCE = 64;
     private static final List<String> DEFAULT_SERVERS = List.of("peacefulvanilla.club");
 
     /** The sync Worker. */
     public String syncUrl = DEFAULT_SYNC_URL;
+    /** The history Worker, which serves the shop deals. */
+    public String historyUrl = DEFAULT_HISTORY_URL;
+    /** Whether the deals of the shops around the player show next to them. */
+    public boolean deals = true;
+    /** Shops within this many blocks get a label. */
+    public int dealsDistance = DEFAULT_DEALS_DISTANCE;
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the route shows on the screen. */
@@ -55,6 +64,12 @@ public final class ModConfig {
         }
         if (config.syncUrl == null || config.syncUrl.isBlank()) {
             config.syncUrl = DEFAULT_SYNC_URL;
+        }
+        if (config.historyUrl == null || config.historyUrl.isBlank()) {
+            config.historyUrl = DEFAULT_HISTORY_URL;
+        }
+        if (config.dealsDistance < 1 || config.dealsDistance > MAX_DEALS_DISTANCE) {
+            config.dealsDistance = DEFAULT_DEALS_DISTANCE;
         }
         if (config.servers == null) {
             config.servers = DEFAULT_SERVERS;

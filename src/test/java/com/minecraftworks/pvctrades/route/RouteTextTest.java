@@ -19,18 +19,6 @@ class RouteTextTest {
     }
 
     @Test
-    void pointsRelativeToWhereThePlayerLooks() {
-        Position south = new Position(0, 64, 10, Position.OVERWORLD);
-        Position east = new Position(10, 64, 0, Position.OVERWORLD);
-        // Yaw 0 looks south; east is then on the left
-        assertEquals("↑", RouteText.arrow(ORIGIN, south, 0));
-        assertEquals("←", RouteText.arrow(ORIGIN, east, 0));
-        // Yaw -90 looks east
-        assertEquals("↑", RouteText.arrow(ORIGIN, east, -90));
-        assertEquals("→", RouteText.arrow(ORIGIN, south, -90));
-    }
-
-    @Test
     void distances() {
         assertEquals("350 m", RouteText.distance(349.6));
         assertEquals("1.2 km", RouteText.distance(1234));
