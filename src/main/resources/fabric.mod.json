@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "pvctrades",
+	"version": "${version}",
+	"name": "PVC Trades",
+	"description": "Shows your PVC Trades shopping route in the game, synced with the web app.",
+	"authors": ["minecraft-works"],
+	"contact": {
+		"sources": "https://github.com/minecraft-works/pvc-trades"
+	},
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["com.minecraftworks.pvctrades.PvcTradesClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.17.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
