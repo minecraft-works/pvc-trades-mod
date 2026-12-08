@@ -17,7 +17,7 @@ import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 
 /**
- * The open stops of the route, on the left of the screen: each with a ◆ in its world's
+ * The open stops of the route, on the left of the screen: each with a square in its world's
  * colour, the next one bright. The way to it is on its marker ({@link WorldMarkerHud}).
  */
 final class RouteHud implements HudElement {
@@ -25,14 +25,18 @@ final class RouteHud implements HudElement {
     private static final int MARGIN = 4;
     private static final int PADDING = 3;
 
-    /** A line: an optional ◆ in a world's colour, then text. */
-    private record Line(String bullet, int bulletColor, String text, int color) {
+    /** A line: a square in a world's colour (none when 0), then text. */
+    private record Line(int square, String text, int color) {
         static Line text(String text, int color) {
-            return new Line("", 0, text, color);
+            return new Line(0, text, color);
+        }
+
+        int indent() {
+            return square == 0 ? 0 : Swatch.SIZE + Swatch.GAP;
         }
 
         int width(Font font) {
-            return font.width(bullet) + font.width(text);
+            return indent() + font.width(text);
         }
     }
 
@@ -61,8 +65,10 @@ final class RouteHud implements HudElement {
         graphics.fill(0, 0, layout.width(), layout.height(), Palette.BACKGROUND);
         int y = PADDING;
         for (Line line : layout.lines()) {
-            graphics.drawString(font, line.bullet(), PADDING, y, line.bulletColor(), true);
-            graphics.drawString(font, line.text(), PADDING + font.width(line.bullet()), y, line.color(), true);
+            if (line.square() != 0) {
+                Swatch.draw(graphics, PADDING, y + (font.lineHeight - 1 - Swatch.SIZE) / 2, Swatch.SIZE, line.square());
+            }
+            graphics.drawString(font, line.text(), PADDING + line.indent(), y, line.color(), true);
             y += font.lineHeight + 1;
         }
         graphics.pose().popMatrix();
@@ -112,7 +118,6 @@ final class RouteHud implements HudElement {
         for (int i = 0; i < Math.min(route.size(), MAX_STOPS); i++) {
             Stop stop = route.get(i);
             lines.add(new Line(
-                    "◆ ",
                     Palette.world(stop.place().world()),
                     RouteText.compact(stop),
                     i == 0 ? Palette.TEXT : Palette.SECONDARY));

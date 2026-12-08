@@ -102,25 +102,18 @@ final class WorldMarkerHud implements HudElement {
         double distance = Math.hypot(here.x() + 0.5 - player.x(), here.z() + 0.5 - player.z());
         ScreenPlacement placement =
                 place(graphics, minecraft, here.x() + 0.5, here.y() + MARKER_HEIGHT, here.z() + 0.5);
-        // Only the way: what the stop is, is in the panel. In its world's colour, and named when it is
-        // another world than the player's: this place is the portal side, the stop is beyond
-        boolean otherWorld = !stop.place().world().equals(player.world());
+        // Only the way: what the stop is, is in the panel. The square (or the edge arrow) has the
+        // colour of the stop's world, as on the website: in another world, this place is the portal side
         int worldColour = Palette.world(stop.place().world());
-        List<Segment> segments = new ArrayList<>();
-        segments.add(new Segment((placement.onScreen() ? "◆" : placement.arrow()) + " ", worldColour));
-        segments.add(new Segment(RouteText.distance(distance) + height(here.y() - player.y()), Palette.TEXT));
-        if (otherWorld) {
-            segments.add(new Segment(" · " + RouteText.worldName(stop.place().world()), worldColour));
-        }
-        Line line = new Line(segments);
+        String way = RouteText.distance(distance) + height(here.y() - player.y());
+        String arrow = placement.onScreen() ? "" : placement.arrow() + " ";
         Font font = minecraft.font;
         float scale = scale();
-        double width = line.width(font) * scale;
+        int lead = placement.onScreen() ? Swatch.SIZE + Swatch.GAP : font.width(arrow);
+        double width = (lead + font.width(way)) * scale;
         double height = font.lineHeight * scale;
-        // In view, the ◆ is on the spot and the distance beside it, clear of the crosshair
-        double left = placement.onScreen()
-                ? placement.x() - font.width(line.segments().getFirst().text()) * scale / 2.0
-                : placement.x() - width / 2.0;
+        // In view, the square is on the spot and the distance beside it, clear of the crosshair
+        double left = placement.onScreen() ? placement.x() - Swatch.SIZE * scale / 2.0 : placement.x() - width / 2.0;
         int top = (int) Math.round(placement.y() - height / 2.0);
         HudBox box =
                 new HudBox((int) Math.round(left), top, (int) Math.round(left + width), (int) Math.round(top + height));
@@ -130,11 +123,12 @@ final class WorldMarkerHud implements HudElement {
         graphics.pose().pushMatrix();
         graphics.pose().translate(box.left(), box.top());
         graphics.pose().scale(scale, scale);
-        int x = 0;
-        for (Segment segment : line.segments()) {
-            graphics.drawString(font, segment.text(), x, 0, segment.color(), true);
-            x += font.width(segment.text());
+        if (placement.onScreen()) {
+            Swatch.draw(graphics, 0, (font.lineHeight - Swatch.SIZE) / 2, Swatch.SIZE, worldColour);
+        } else {
+            graphics.drawString(font, arrow, 0, 0, worldColour, true);
         }
+        graphics.drawString(font, way, lead, 0, Palette.TEXT, true);
         graphics.pose().popMatrix();
         taken.add(box);
     }
