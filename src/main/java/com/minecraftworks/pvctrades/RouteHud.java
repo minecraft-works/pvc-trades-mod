@@ -18,8 +18,8 @@ import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 
 /**
- * The open stops of the route, on the left of the screen. The next stop's way and
- * distance are on its marker in the world ({@link WorldMarkerHud}).
+ * The open stops of the route, on the left of the screen, with the next stop's place.
+ * The way to it is on its marker in the world ({@link WorldMarkerHud}).
  */
 final class RouteHud implements HudElement {
     private static final int MAX_STOPS = 5;
@@ -70,7 +70,7 @@ final class RouteHud implements HudElement {
                 || minecraft.getDebugOverlay().showDebugScreen()) {
             return null;
         }
-        List<Line> lines = lines(route, PvcTradesClient.position(player).world());
+        List<Line> lines = lines(route);
         Font font = minecraft.font;
         int width = 0;
         for (Line line : lines) {
@@ -81,17 +81,17 @@ final class RouteHud implements HudElement {
         return new Layout(lines, new HudBox(MARGIN, top, MARGIN + width + 2 * PADDING, top + height + 2 * PADDING));
     }
 
-    private List<Line> lines(List<Stop> route, String world) {
+    private List<Line> lines(List<Stop> route) {
         List<Line> lines = new ArrayList<>();
         String header = "PVC Trades route · " + route.size() + (route.size() == 1 ? " stop" : " stops");
         lines.add(new Line(controller.isConnected() ? header : header + " · offline", Palette.ACCENT));
         Stop next = route.getFirst();
         lines.add(new Line("1) " + RouteText.describe(next), Palette.TEXT));
         Position place = next.place();
-        if (place.in(world) == null) {
-            // No marker from this world (the End): the place, for the way there
-            lines.add(new Line("   " + RouteText.location(place), Palette.SECONDARY));
-        }
+        // Where the next stop is; the marker in the world shows only the way
+        lines.add(new Line(
+                "   " + RouteText.location(place),
+                Position.NETHER.equals(place.world()) ? Palette.NETHER : Palette.SECONDARY));
         for (int i = 1; i < Math.min(route.size(), MAX_STOPS); i++) {
             lines.add(new Line((i + 1) + ") " + RouteText.describe(route.get(i)), Palette.SECONDARY));
         }

@@ -38,6 +38,8 @@ final class WorldMarkerHud implements HudElement {
     private static final int MAX_OFFERS = 6;
     /** Height of the route marker's point above the stop's block. */
     private static final double MARKER_HEIGHT = 1.2;
+    /** Places further away are projected at this distance in their direction (inside the far plane). */
+    private static final double PROJECTION_REACH = 32;
 
     private record Segment(String text, int color) {}
 
@@ -100,21 +102,27 @@ final class WorldMarkerHud implements HudElement {
         double distance = Math.hypot(here.x() + 0.5 - player.x(), here.z() + 0.5 - player.z());
         ScreenPlacement placement =
                 place(graphics, minecraft, here.x() + 0.5, here.y() + MARKER_HEIGHT, here.z() + 0.5);
-        boolean otherWorld = !stop.place().world().equals(player.world());
-        String way = RouteText.distance(distance)
-                + height(here.y() - player.y())
-                + (otherWorld ? " · " + RouteText.location(stop.place()) : "");
-        List<Line> lines = placement.onScreen()
-                ? List.of(Line.of("◆ " + RouteText.describe(stop), Palette.ACCENT), Line.of(way, Palette.TEXT))
-                : List.of(
-                        Line.of(placement.arrow() + " " + RouteText.describe(stop), Palette.ACCENT),
-                        Line.of(way, Palette.TEXT));
+        // Only the way: what the stop is and where, is in the panel
+        Line line = new Line(List.of(
+                new Segment((placement.onScreen() ? "◆" : placement.arrow()) + " ", Palette.ACCENT),
+                new Segment(RouteText.distance(distance) + height(here.y() - player.y()), Palette.TEXT)));
         Font font = minecraft.font;
-        HudBox box = placement.onScreen()
-                ? box(font, lines, placement.x(), placement.y(), true)
-                : box(font, lines, placement.x(), placement.y() - height(font, lines) / 2.0, false);
-        box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
-        draw(graphics, font, lines, box);
+        int width = line.width(font);
+        // In view, the ◆ is on the spot and the distance beside it, clear of the crosshair
+        int left = placement.onScreen()
+                ? (int) Math.round(
+                        placement.x() - font.width(line.segments().getFirst().text()) / 2.0)
+                : (int) Math.round(placement.x() - width / 2.0);
+        int top = (int) Math.round(placement.y() - font.lineHeight / 2.0);
+        HudBox box = new HudBox(left, top, left + width, top + font.lineHeight);
+        if (!placement.onScreen()) {
+            box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
+        }
+        int x = box.left();
+        for (Segment segment : line.segments()) {
+            graphics.drawString(font, segment.text(), x, box.top(), segment.color(), true);
+            x += font.width(segment.text());
+        }
         taken.add(box);
     }
 
@@ -243,8 +251,16 @@ final class WorldMarkerHud implements HudElement {
     }
 
     private static ScreenPlacement place(GuiGraphics graphics, Minecraft minecraft, double x, double y, double z) {
-        Vec3 ndc = minecraft.gameRenderer.projectPointToScreen(new Vec3(x, y, z));
-        return ScreenPlacement.place(ndc.x, ndc.y, ndc.z, graphics.guiWidth(), graphics.guiHeight(), EDGE_MARGIN);
+        return place(minecraft, graphics.guiWidth(), graphics.guiHeight(), new Vec3(x, y, z));
+    }
+
+    /** Where a place in the world is on a GUI of the given size (package-private for the game test). */
+    static ScreenPlacement place(Minecraft minecraft, int width, int height, Vec3 point) {
+        Vec3 camera = minecraft.gameRenderer.getMainCamera().position();
+        Vec3 offset = point.subtract(camera);
+        double[] near = ScreenPlacement.withinReach(offset.x, offset.y, offset.z, PROJECTION_REACH);
+        Vec3 ndc = minecraft.gameRenderer.projectPointToScreen(camera.add(near[0], near[1], near[2]));
+        return ScreenPlacement.place(ndc.x, ndc.y, ndc.z, width, height, EDGE_MARGIN);
     }
 
     private static int height(Font font, List<Line> lines) {
