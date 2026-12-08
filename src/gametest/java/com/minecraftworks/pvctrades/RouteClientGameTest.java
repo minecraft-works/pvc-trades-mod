@@ -2,6 +2,7 @@ package com.minecraftworks.pvctrades;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -42,12 +43,14 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             Position start = context.computeOnClient(client -> PvcTradesClient.position(player(client)));
             Position near = new Position(
                     Math.floor(start.x()) + 20, Math.floor(start.y()), Math.floor(start.z()), Position.OVERWORLD);
+            // A Nether stop whose overworld side is far beyond the view's far plane, where a projection
+            // mirrors the point: the marker shows its overworld place and names the Nether
             Position far = new Position(
-                    // Far beyond the view's far plane, where a projection mirrors the point
-                    Math.floor(start.x()) - 4000,
+                    Math.floor((start.x() - 4000) / 8),
                     Math.floor(start.y()),
-                    Math.floor(start.z()) + 1600,
-                    Position.OVERWORLD);
+                    Math.floor((start.z() + 1600) / 8),
+                    Position.NETHER);
+            Position farHere = Objects.requireNonNull(far.in(Position.OVERWORLD));
 
             context.runOnClient(client -> {
                 // Ports nothing listens on: the real servers are never reached
@@ -81,14 +84,15 @@ public final class RouteClientGameTest implements FabricClientGameTest {
 
             // Facing the stop 4.3 km away: its marker is in the middle of the screen, not mirrored
             Position arrived = context.computeOnClient(client -> PvcTradesClient.position(player(client)));
-            float yaw = (float) Math.toDegrees(Math.atan2(-(far.x() + 0.5 - arrived.x()), far.z() + 0.5 - arrived.z()));
+            float yaw = (float)
+                    Math.toDegrees(Math.atan2(-(farHere.x() + 0.5 - arrived.x()), farHere.z() + 0.5 - arrived.z()));
             singleplayer
                     .getServer()
                     .runCommand(String.format(
                             Locale.ROOT, "tp @a %.1f %.1f %.1f %.1f 0", arrived.x(), arrived.y(), arrived.z(), yaw));
             context.waitTicks(3);
-            ScreenPlacement farMarker = context.computeOnClient(client ->
-                    WorldMarkerHud.place(client, 400, 200, new Vec3(far.x() + 0.5, far.y() + 1.2, far.z() + 0.5)));
+            ScreenPlacement farMarker = context.computeOnClient(client -> WorldMarkerHud.place(
+                    client, 400, 200, new Vec3(farHere.x() + 0.5, farHere.y() + 1.2, farHere.z() + 0.5)));
             if (!farMarker.onScreen() || Math.abs(farMarker.x() - 200) > 20) {
                 throw new AssertionError("The far stop's marker is not ahead: " + farMarker);
             }
