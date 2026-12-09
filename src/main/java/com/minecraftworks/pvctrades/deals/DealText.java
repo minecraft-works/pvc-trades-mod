@@ -54,7 +54,7 @@ public final class DealText {
         return offer.amount() + "× " + offer.item();
     }
 
-    /** e.g. "1 Diamond + 8 Emerald" */
+    /** What the offer costs, e.g. "1× Diamond + 8× Emerald"; empty when unknown. */
     public static String price(ShopDeals.Offer offer) {
         return offer.costs().stream().map(DealText::cost).collect(Collectors.joining(" + "));
     }
@@ -82,6 +82,6 @@ public final class DealText {
     }
 
     private static String cost(Stop.Cost cost) {
-        return cost.amount() + " " + cost.name();
+        return cost.amount() + "× " + cost.name();
     }
 }

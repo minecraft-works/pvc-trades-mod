@@ -44,6 +44,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── RouteHud.java         The route panel: the open stops (HudElementRegistry)
 ├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
+├── TextTable.java        Lines on a translucent box with their cells in columns: the panel and the shop labels
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
 ├── SettingsScreen.java   The settings, built from vanilla OptionInstance widgets (no config library)
 ├── ModMenuIntegration.java  Mod Menu's settings button (`modmenu` entrypoint; Mod Menu is compile-only)
@@ -51,11 +52,13 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── sync/                 Pure protocol (SyncSession, SyncStore, Entry) and network (SyncConnection, SyncApi)
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
-└── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow)
+└── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of sync/ and route/; protocol examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
 ```
 
+- A trade reads as the web's trade line, give → get (get bold), with amounts as N×;
+  chat sentences keep players' words ("✔ 2× Elytra from Ann").
 - World markers are drawn on the HUD at `GameRenderer.projectPointToScreen`,
   not with world rendering, whose API changes every few versions. They keep
   clear of each other and of the panel (`HudBox`).
