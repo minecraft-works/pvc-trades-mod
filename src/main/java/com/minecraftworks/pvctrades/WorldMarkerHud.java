@@ -17,6 +17,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
 import com.minecraftworks.pvctrades.deals.DealText;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlanner;
@@ -142,12 +143,28 @@ final class WorldMarkerHud implements HudElement {
         }
         Font font = minecraft.font;
         if (focus != null) {
-            // The shop looked at always shows, moved aside when something is in its way
             TextTable table = new TextTable(shopLines(focus, offers(focus, font)), font);
-            HudBox box = box(table, focus.placement().x(), focus.placement().y(), scale());
-            box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
-            draw(graphics, font, table, box, scale());
+            HudBox box;
+            float scale = scale();
+            if (config.dealsFixed) {
+                // Where the player put it; the shop keeps its small label so it shows which shop this is
+                scale = table.fitScale(scale, graphics.guiWidth(), RouteHud.MARGIN);
+                box = fixedBox(table, config.dealsPosition(), graphics, scale);
+            } else {
+                // The shop looked at always shows, moved aside when something is in its way
+                box = box(table, focus.placement().x(), focus.placement().y(), scale);
+                box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
+            }
+            draw(graphics, font, table, box, scale);
             taken.add(box);
+            if (config.dealsFixed) {
+                // Its small label shows which shop the box is about: always, moved aside when in the way
+                TextTable small = new TextTable(shopLines(focus, List.of(summary(focus.shop()))), font);
+                HudBox at = box(small, focus.placement().x(), focus.placement().y(), scale());
+                at = clear(at.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
+                draw(graphics, font, small, at, scale());
+                taken.add(at);
+            }
         }
         for (Placed label : placed) {
             if (label.equals(focus)) {
@@ -264,6 +281,14 @@ final class WorldMarkerHud implements HudElement {
         int left = (int) Math.round(x - width / 2.0);
         int top = (int) Math.round(y - height);
         return new HudBox(left, top, left + width, top + height);
+    }
+
+    /** The open label's box at its fixed place on the screen. */
+    private static HudBox fixedBox(TextTable table, PanelPosition position, GuiGraphics graphics, float scale) {
+        int width = Math.round(table.width() * scale);
+        int height = Math.round(table.height() * scale);
+        int[] corner = position.place(graphics.guiWidth(), graphics.guiHeight(), width, height, RouteHud.MARGIN);
+        return new HudBox(corner[0], corner[1], corner[0] + width, corner[1] + height);
     }
 
     /** A label in its box, drawn at the box's size. */

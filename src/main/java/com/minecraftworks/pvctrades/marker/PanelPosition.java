@@ -5,7 +5,7 @@ import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Where the route panel goes on the screen: how far across and down, in percent of the room
+ * Where a box goes on the screen (the route panel, the fixed deals box): how far across and down, in percent of the room
  * the screen leaves around it. 0 puts it against the left or top edge, 100 against the right
  * or bottom edge, 50 in the middle; every place in between works too.
  *

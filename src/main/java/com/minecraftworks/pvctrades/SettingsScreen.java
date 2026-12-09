@@ -21,6 +21,8 @@ import com.minecraftworks.pvctrades.marker.PanelPosition;
  */
 final class SettingsScreen extends OptionsSubScreen {
     private static final String KEY = "pvctrades.options.";
+    private static final String ACROSS = "across";
+    private static final String DOWN = "down";
 
     private final ModConfig config;
     private final SyncController controller;
@@ -41,8 +43,8 @@ final class SettingsScreen extends OptionsSubScreen {
         list.addSmall(
                 OptionInstance.createBoolean(KEY + "panel", config.hud, value -> config.hud = value),
                 percent("panelScale", config.panelScale, value -> config.panelScale = value),
-                place("panelX", config.panelX, value -> config.panelX = value),
-                place("panelY", config.panelY, value -> config.panelY = value),
+                place("panelX", ACROSS, config.panelX, value -> config.panelX = value),
+                place("panelY", DOWN, config.panelY, value -> config.panelY = value),
                 percent("markerScale", config.markerScale, value -> config.markerScale = value));
         list.addHeader(Component.translatable(KEY + "shops"));
         list.addSmall(
@@ -54,7 +56,16 @@ final class SettingsScreen extends OptionsSubScreen {
                                 Options.genericValueLabel(caption, Component.translatable(KEY + "blocks", value)),
                         new OptionInstance.IntRange(ModConfig.MIN_DEALS_DISTANCE, ModConfig.MAX_DEALS_DISTANCE),
                         config.dealsDistance,
-                        value -> config.dealsDistance = value));
+                        value -> config.dealsDistance = value),
+                OptionInstance.createBoolean(
+                        KEY + "dealsFixed",
+                        OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "dealsFixed.tooltip")),
+                        // The cycle button adds the caption itself: only the value's label here
+                        (caption, fixed) -> Component.translatable(KEY + (fixed ? "dealsFixed.on" : "dealsFixed.off")),
+                        config.dealsFixed,
+                        value -> config.dealsFixed = value),
+                place("dealsX", ACROSS, config.dealsX, value -> config.dealsX = value),
+                place("dealsY", DOWN, config.dealsY, value -> config.dealsY = value));
         list.addHeader(Component.translatable(KEY + "testing"));
         list.addSmall(OptionInstance.createBoolean(
                 KEY + "singleplayer",
@@ -70,28 +81,29 @@ final class SettingsScreen extends OptionsSubScreen {
     }
 
     /**
-     * A slider for the panel's place from one edge (0%) to the other (100%): the ends and the
-     * middle by name ({@code .start}, {@code .middle}, {@code .end}), the rest in percent.
+     * A slider for a box's place from one edge (0%) to the other (100%): the ends and the middle by
+     * name ({@code across.start}, {@code across.middle}, {@code across.end}; the same for {@code down}),
+     * the rest in percent.
      */
-    private static OptionInstance<Integer> place(String name, int value, Consumer<Integer> set) {
+    private static OptionInstance<Integer> place(String name, String axis, int value, Consumer<Integer> set) {
         return new OptionInstance<>(
                 KEY + name,
                 OptionInstance.noTooltip(),
-                (caption, percent) -> Options.genericValueLabel(caption, placeLabel(name, percent)),
+                (caption, percent) -> Options.genericValueLabel(caption, placeLabel(axis, percent)),
                 new OptionInstance.IntRange(0, PanelPosition.MAX),
                 value,
                 set);
     }
 
-    private static Component placeLabel(String name, int percent) {
+    private static Component placeLabel(String axis, int percent) {
         if (percent == 0) {
-            return Component.translatable(KEY + name + ".start");
+            return Component.translatable(KEY + axis + ".start");
         }
         if (percent == PanelPosition.MAX) {
-            return Component.translatable(KEY + name + ".end");
+            return Component.translatable(KEY + axis + ".end");
         }
         return percent == PanelPosition.MAX / 2
-                ? Component.translatable(KEY + name + ".middle")
+                ? Component.translatable(KEY + axis + ".middle")
                 : Component.literal(percent + "%");
     }
 

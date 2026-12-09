@@ -119,6 +119,9 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> {
                 client.setScreen(null);
                 mod.config().setPanel(new PanelPosition(PanelPosition.MAX, PanelPosition.MAX));
+                mod.config().dealsFixed = true;
+                mod.config().dealsX = 0;
+                mod.config().dealsY = 0;
                 mod.config().panelScale = 150;
                 mod.config().markerScale = 150;
             });
@@ -126,6 +129,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.takeScreenshot("pvctrades-settings-applied");
             context.runOnClient(client -> {
                 mod.config().setPanel(PanelPosition.DEFAULT);
+                mod.config().dealsFixed = false;
                 mod.config().panelScale = 100;
                 mod.config().markerScale = 100;
             });
@@ -163,20 +167,24 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         offers.add(offer("Elytra", 1, "Diamond block", 12, -18, true));
         offers.add(offer("Mending book", 1, "Emerald", 40, 35, false));
         offers.add(offer("Phantom membrane", 16, "Diamond", 1, null, null));
-        JsonObject shop = new JsonObject();
-        shop.addProperty("x", (int) place.x());
-        shop.addProperty("y", (int) place.y());
-        shop.addProperty("z", (int) place.z());
-        shop.addProperty("world", place.world());
-        shop.addProperty("owner", "Ann");
-        shop.add("offers", offers);
         JsonArray shops = new JsonArray();
-        shops.add(shop);
+        shops.add(shop(place, "Ann", offers));
         JsonObject document = new JsonObject();
         document.addProperty("v", 1);
         document.addProperty("at", 1);
         document.add("shops", shops);
         return document.toString();
+    }
+
+    private static JsonObject shop(Position place, String owner, JsonArray offers) {
+        JsonObject shop = new JsonObject();
+        shop.addProperty("x", (int) place.x());
+        shop.addProperty("y", (int) place.y());
+        shop.addProperty("z", (int) place.z());
+        shop.addProperty("world", place.world());
+        shop.addProperty("owner", owner);
+        shop.add("offers", offers);
+        return shop;
     }
 
     private static JsonObject offer(

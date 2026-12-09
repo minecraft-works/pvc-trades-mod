@@ -22,7 +22,7 @@ import com.minecraftworks.pvctrades.route.Stop;
  */
 final class RouteHud implements HudElement {
     private static final int MAX_STOPS = 4;
-    private static final int MARGIN = 4;
+    static final int MARGIN = 4;
     /** The widest an item (what you hand over, what you get) or a shop may be, unscaled; longer ends in "…". */
     static final int MAX_ITEM_WIDTH = 150;
 
@@ -87,7 +87,7 @@ final class RouteHud implements HudElement {
         TextTable table = new TextTable(rows(route, minecraft.font), minecraft.font);
         int width = table.width();
         int height = table.height();
-        float scale = config.panelScale / 100f;
+        float scale = table.fitScale(config.panelScale / 100f, graphics.guiWidth(), MARGIN);
         int screenWidth = Math.round(width * scale);
         int screenHeight = Math.round(height * scale);
         int[] corner =
