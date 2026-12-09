@@ -1,11 +1,8 @@
 package com.minecraftworks.pvctrades;
 
-import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-import com.mojang.serialization.Codec;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
@@ -43,8 +40,9 @@ final class SettingsScreen extends OptionsSubScreen {
         list.addHeader(Component.translatable(KEY + "route"));
         list.addSmall(
                 OptionInstance.createBoolean(KEY + "panel", config.hud, value -> config.hud = value),
-                panelPosition(),
                 percent("panelScale", config.panelScale, value -> config.panelScale = value),
+                place("panelX", config.panelX, value -> config.panelX = value),
+                place("panelY", config.panelY, value -> config.panelY = value),
                 percent("markerScale", config.markerScale, value -> config.markerScale = value));
         list.addHeader(Component.translatable(KEY + "shops"));
         list.addSmall(
@@ -71,17 +69,30 @@ final class SettingsScreen extends OptionsSubScreen {
         config.save();
     }
 
-    private OptionInstance<PanelPosition> panelPosition() {
-        List<PanelPosition> positions = List.of(PanelPosition.values());
+    /**
+     * A slider for the panel's place from one edge (0%) to the other (100%): the ends and the
+     * middle by name ({@code .start}, {@code .middle}, {@code .end}), the rest in percent.
+     */
+    private static OptionInstance<Integer> place(String name, int value, Consumer<Integer> set) {
         return new OptionInstance<>(
-                KEY + "panelPosition",
+                KEY + name,
                 OptionInstance.noTooltip(),
-                // The cycle button adds the caption itself: only the value's label here
-                (caption, value) -> Component.translatable(
-                        KEY + "panelPosition." + value.name().toLowerCase(Locale.ROOT)),
-                new OptionInstance.Enum<>(positions, Codec.INT.xmap(positions::get, PanelPosition::ordinal)),
-                config.panelPosition,
-                value -> config.panelPosition = value);
+                (caption, percent) -> Options.genericValueLabel(caption, placeLabel(name, percent)),
+                new OptionInstance.IntRange(0, PanelPosition.MAX),
+                value,
+                set);
+    }
+
+    private static Component placeLabel(String name, int percent) {
+        if (percent == 0) {
+            return Component.translatable(KEY + name + ".start");
+        }
+        if (percent == PanelPosition.MAX) {
+            return Component.translatable(KEY + name + ".end");
+        }
+        return percent == PanelPosition.MAX / 2
+                ? Component.translatable(KEY + name + ".middle")
+                : Component.literal(percent + "%");
     }
 
     /** A slider from {@link ModConfig#MIN_SCALE} to {@link ModConfig#MAX_SCALE} percent. */
