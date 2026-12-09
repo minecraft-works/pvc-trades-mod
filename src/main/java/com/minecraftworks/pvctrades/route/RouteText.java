@@ -3,6 +3,8 @@ package com.minecraftworks.pvctrades.route;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 /** The words of the route display, in the web app's wording. */
 public final class RouteText {
     private RouteText() {}
@@ -14,14 +16,37 @@ public final class RouteText {
     }
 
     /**
-     * A stop on the shopping list: what it gives and what it costs for all the times it is bought (where the
-     * cart came from does not matter), with the shop as the web cart names it, e.g.
-     * "108× Diamond ← 1728× Emerald block · Money Talks".
+     * A stop as the web's trade line, in the order it happens: what you hand over, then what you get, each for
+     * all the times it is bought (where the cart came from does not matter), and the shop as the web cart names it.
+     *
+     * @param give e.g. "1728× Emerald block"; empty when unknown
+     * @param get  e.g. "108× Diamond": the side to make stronger
+     * @param shop e.g. "Money Talks", or {@code null}
      */
-    public static String compact(Stop stop) {
-        String shop = stop.shop() != null ? stop.shop() : stop.owner();
-        String cost = cost(stop);
-        return item(stop) + (cost.isEmpty() ? "" : " ← " + cost) + (shop == null ? "" : " · " + shop);
+    public record TradeLine(
+            String give, String get, @Nullable String shop) {
+        /** What comes before the get side, e.g. "1728× Emerald block → ". */
+        public String lead() {
+            return give.isEmpty() ? "" : give + " " + ARROW + " ";
+        }
+
+        /** What comes after the get side, e.g. " · Money Talks". */
+        public String tail() {
+            return shop == null ? "" : " · " + shop;
+        }
+
+        /** e.g. "1728× Emerald block → 108× Diamond · Money Talks" */
+        public String text() {
+            return lead() + get + tail();
+        }
+    }
+
+    /** Between what a trade takes and what it gives, as on the web. */
+    public static final String ARROW = "→";
+
+    /** A stop on the shopping list, give → get, e.g. "1728× Emerald block → 108× Diamond · Money Talks". */
+    public static TradeLine line(Stop stop) {
+        return new TradeLine(cost(stop), item(stop), stop.shop() != null ? stop.shop() : stop.owner());
     }
 
     /** What the stop gives in all, e.g. "108× Diamond" for 108 trades of 1 Diamond. */

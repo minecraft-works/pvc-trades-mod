@@ -54,7 +54,8 @@ of the sync account: don't share it.
   than 8 blocks higher or lower); out of view, an arrow at the screen's edge. The
   square's colour is the stop's world, as on the website: green the overworld, orange
   the Nether. A stop in the other world is marked at its place in yours (the portal
-  side). The panel lists the next stops, each with its world's square. No coordinates:
+  side). The panel lists the next stops, each with its world's square, as the website's
+  trade line: what you hand over → what you get (bold), in all, then the shop. No coordinates:
   the marker shows the way. Hidden with F1 and the debug screen.
 - **Shop deals**: the shops within 24 blocks (`dealsDistance`) that you can see get a
   label: the seller and the best deal; the one you look at lists its offers with price,

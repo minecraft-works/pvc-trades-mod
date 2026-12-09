@@ -5,11 +5,13 @@ import java.util.List;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
@@ -26,9 +28,27 @@ final class RouteHud implements HudElement {
     private static final int PADDING = 3;
 
     /** A line: a square in a world's colour (none when 0), then text. */
-    private record Line(int square, String text, int color) {
+    private record Line(int square, Component text) {
         static Line text(String text, int color) {
-            return new Line(0, text, color);
+            return new Line(0, Component.literal(text).withColor(rgb(color)));
+        }
+
+        /** A stop, give → get: the get side bold in the row's colour, the rest muted. */
+        static Line stop(Stop stop, int color) {
+            RouteText.TradeLine line = RouteText.line(stop);
+            return new Line(
+                    Palette.world(stop.place().world()),
+                    Component.literal(line.lead())
+                            .withColor(rgb(Palette.SECONDARY))
+                            .append(Component.literal(line.get())
+                                    .withColor(rgb(color))
+                                    .withStyle(ChatFormatting.BOLD))
+                            .append(Component.literal(line.tail()).withColor(rgb(Palette.SECONDARY))));
+        }
+
+        /** A style's colour has no alpha: the panel's text takes it from the line. */
+        private static int rgb(int argb) {
+            return argb & 0xFFFFFF;
         }
 
         int indent() {
@@ -68,7 +88,7 @@ final class RouteHud implements HudElement {
             if (line.square() != 0) {
                 Swatch.draw(graphics, PADDING, y + (font.lineHeight - 1 - Swatch.SIZE) / 2, Swatch.SIZE, line.square());
             }
-            graphics.drawString(font, line.text(), PADDING + line.indent(), y, line.color(), true);
+            graphics.drawString(font, line.text(), PADDING + line.indent(), y, Palette.TEXT, true);
             y += font.lineHeight + 1;
         }
         graphics.pose().popMatrix();
@@ -116,11 +136,7 @@ final class RouteHud implements HudElement {
         String header = "Route · " + route.size() + (route.size() == 1 ? " stop" : " stops");
         lines.add(Line.text(controller.isConnected() ? header : header + " · offline", Palette.ACCENT));
         for (int i = 0; i < Math.min(route.size(), MAX_STOPS); i++) {
-            Stop stop = route.get(i);
-            lines.add(new Line(
-                    Palette.world(stop.place().world()),
-                    RouteText.compact(stop),
-                    i == 0 ? Palette.TEXT : Palette.SECONDARY));
+            lines.add(Line.stop(route.get(i), i == 0 ? Palette.TEXT : Palette.SECONDARY));
         }
         if (route.size() > MAX_STOPS) {
             lines.add(Line.text("+" + (route.size() - MAX_STOPS) + " more", Palette.SECONDARY));
