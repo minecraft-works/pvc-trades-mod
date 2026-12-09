@@ -30,8 +30,8 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades singleplayer` | Test mode: also show the route in single-player worlds (off by default) |
 
 **Settings** (`/pvctrades settings`, or the settings button in Mod Menu when it is
-installed): the route panel on or off, its position (left, top left, top right,
-right) and size, the markers' size, the shop deals and how far away, and the
+installed): the route panel on or off, its place (two sliders, left to right and
+top to bottom, so any spot such as bottom right) and size, the markers' size, the shop deals and how far away, and the
 single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.

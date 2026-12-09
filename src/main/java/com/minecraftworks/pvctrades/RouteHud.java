@@ -101,8 +101,8 @@ final class RouteHud implements HudElement {
         float scale = config.panelScale / 100f;
         int screenWidth = Math.round(width * scale);
         int screenHeight = Math.round(height * scale);
-        int[] corner = config.panelPosition.place(
-                graphics.guiWidth(), graphics.guiHeight(), screenWidth, screenHeight, MARGIN);
+        int[] corner =
+                config.panel().place(graphics.guiWidth(), graphics.guiHeight(), screenWidth, screenHeight, MARGIN);
         return new Layout(
                 lines,
                 width,

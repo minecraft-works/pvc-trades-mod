@@ -44,8 +44,12 @@ public final class ModConfig {
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the route shows on the screen. */
     public boolean hud = true;
-    /** Where the route panel is. */
-    public PanelPosition panelPosition = PanelPosition.LEFT;
+    /** How far across the route panel is, in percent: 0 at the left edge, 100 at the right. */
+    public int panelX = PanelPosition.DEFAULT.x();
+    /** How far down the route panel is, in percent: 0 at the top edge, 100 at the bottom. */
+    public int panelY = PanelPosition.DEFAULT.y();
+    /** The named position of version 0.3.0: read once into {@link #panelX} and {@link #panelY}. */
+    private @Nullable String panelPosition;
     /** The route panel's size, in percent. */
     public int panelScale = DEFAULT_SCALE;
     /** The size of the markers in the world (the route's and the shops'), in percent. */
@@ -82,9 +86,9 @@ public final class ModConfig {
         if (config.historyUrl == null || config.historyUrl.isBlank()) {
             config.historyUrl = DEFAULT_HISTORY_URL;
         }
-        if (config.panelPosition == null) {
-            config.panelPosition = PanelPosition.LEFT;
-        }
+        PanelPosition named = config.panelPosition == null ? null : PanelPosition.named(config.panelPosition);
+        config.panelPosition = null;
+        config.setPanel(named == null ? new PanelPosition(config.panelX, config.panelY) : named);
         config.panelScale = withinScale(config.panelScale);
         config.markerScale = withinScale(config.markerScale);
         if (config.dealsDistance < MIN_DEALS_DISTANCE || config.dealsDistance > MAX_DEALS_DISTANCE) {
@@ -95,6 +99,16 @@ public final class ModConfig {
         }
         config.path = path;
         return config;
+    }
+
+    /** Where the route panel is. */
+    public PanelPosition panel() {
+        return new PanelPosition(panelX, panelY);
+    }
+
+    public void setPanel(PanelPosition position) {
+        panelX = position.x();
+        panelY = position.y();
     }
 
     private static int withinScale(int percent) {

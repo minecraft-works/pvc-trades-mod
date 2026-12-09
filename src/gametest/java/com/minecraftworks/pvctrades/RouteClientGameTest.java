@@ -118,14 +118,14 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.takeScreenshot("pvctrades-settings");
             context.runOnClient(client -> {
                 client.setScreen(null);
-                mod.config().panelPosition = PanelPosition.TOP_RIGHT;
+                mod.config().setPanel(new PanelPosition(PanelPosition.MAX, PanelPosition.MAX));
                 mod.config().panelScale = 150;
                 mod.config().markerScale = 150;
             });
             context.waitTicks(2);
             context.takeScreenshot("pvctrades-settings-applied");
             context.runOnClient(client -> {
-                mod.config().panelPosition = PanelPosition.LEFT;
+                mod.config().setPanel(PanelPosition.DEFAULT);
                 mod.config().panelScale = 100;
                 mod.config().markerScale = 100;
             });
