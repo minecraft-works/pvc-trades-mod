@@ -25,19 +25,9 @@ public final class RouteText {
      */
     public record TradeLine(
             String give, String get, @Nullable String shop) {
-        /** What comes before the get side, e.g. "1728× Emerald block → ". */
-        public String lead() {
-            return give.isEmpty() ? "" : give + " " + ARROW + " ";
-        }
-
-        /** What comes after the get side, e.g. " · Money Talks". */
-        public String tail() {
-            return shop == null ? "" : " · " + shop;
-        }
-
         /** e.g. "1728× Emerald block → 108× Diamond · Money Talks" */
         public String text() {
-            return lead() + get + tail();
+            return (give.isEmpty() ? "" : give + " " + ARROW + " ") + get + (shop == null ? "" : " · " + shop);
         }
     }
 

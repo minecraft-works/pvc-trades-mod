@@ -203,8 +203,9 @@ public final class RouteClientGameTest implements FabricClientGameTest {
     /** The server's welcome with a cart of two trades and the route through them (docs/sync-protocol.md). */
     private static String welcome(Position near, Position far) {
         JsonArray entries = new JsonArray();
-        entries.add(entry("cart", NEAR, cart(near, "Elytra", "Ann")));
-        entries.add(entry("cart", FAR, cart(far, "Blaze Rod", "Bob")));
+        entries.add(entry("cart", NEAR, cart(near, "Elytra", "Ann", "Diamond", 3)));
+        entries.add(
+                entry("cart", FAR, cart(far, "Blaze Rod", "Bob the Very Long Shop Owner Name", "Emerald block", 864)));
         JsonObject plan = new JsonObject();
         JsonArray order = new JsonArray();
         order.add(NEAR);
@@ -232,10 +233,10 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         return entry;
     }
 
-    private static JsonObject cart(Position place, String result, String owner) {
+    private static JsonObject cart(Position place, String result, String owner, String costName, int costAmount) {
         JsonObject cost = new JsonObject();
-        cost.addProperty("name", "Diamond");
-        cost.addProperty("amount", 3);
+        cost.addProperty("name", costName);
+        cost.addProperty("amount", costAmount);
         JsonArray costs = new JsonArray();
         costs.add(cost);
         JsonObject trade = new JsonObject();
