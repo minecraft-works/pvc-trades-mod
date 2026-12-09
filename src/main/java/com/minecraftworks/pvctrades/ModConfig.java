@@ -31,6 +31,8 @@ public final class ModConfig {
     static final int MAX_SCALE = 200;
     private static final int DEFAULT_SCALE = 100;
     private static final List<String> DEFAULT_SERVERS = List.of("peacefulvanilla.club");
+    /** Right, a third down: across from the route panel. */
+    private static final PanelPosition DEFAULT_DEALS_POSITION = new PanelPosition(PanelPosition.MAX, 33);
 
     /** The sync Worker. */
     public String syncUrl = DEFAULT_SYNC_URL;
@@ -40,6 +42,12 @@ public final class ModConfig {
     public boolean deals = true;
     /** Shops within this many blocks get a label. */
     public int dealsDistance = DEFAULT_DEALS_DISTANCE;
+    /** Whether the offers of the shop looked at show at a fixed place on the screen, not next to the shop. */
+    public boolean dealsFixed;
+    /** Where the fixed deals box is across, in percent: 0 at the left edge, 100 at the right. */
+    public int dealsX = DEFAULT_DEALS_POSITION.x();
+    /** Where the fixed deals box is down, in percent: 0 at the top edge, 100 at the bottom. */
+    public int dealsY = DEFAULT_DEALS_POSITION.y();
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the route shows on the screen. */
@@ -89,6 +97,9 @@ public final class ModConfig {
         PanelPosition named = config.panelPosition == null ? null : PanelPosition.named(config.panelPosition);
         config.panelPosition = null;
         config.setPanel(named == null ? new PanelPosition(config.panelX, config.panelY) : named);
+        PanelPosition deals = new PanelPosition(config.dealsX, config.dealsY);
+        config.dealsX = deals.x();
+        config.dealsY = deals.y();
         config.panelScale = withinScale(config.panelScale);
         config.markerScale = withinScale(config.markerScale);
         if (config.dealsDistance < MIN_DEALS_DISTANCE || config.dealsDistance > MAX_DEALS_DISTANCE) {
@@ -109,6 +120,11 @@ public final class ModConfig {
     public void setPanel(PanelPosition position) {
         panelX = position.x();
         panelY = position.y();
+    }
+
+    /** Where the fixed deals box is ({@link #dealsFixed}). */
+    public PanelPosition dealsPosition() {
+        return new PanelPosition(dealsX, dealsY);
     }
 
     private static int withinScale(int percent) {
