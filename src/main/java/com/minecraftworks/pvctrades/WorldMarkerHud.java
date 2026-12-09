@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -31,7 +32,6 @@ final class WorldMarkerHud implements HudElement {
     /** How far from the screen's edge an edge marker stays. */
     private static final int EDGE_MARGIN = 16;
 
-    private static final int PADDING = 3;
     /** A shop label this close to the crosshair (GUI pixels) opens its offers. */
     private static final int FOCUS_RADIUS = 60;
     /** Most offers an open label lists. */
@@ -40,20 +40,6 @@ final class WorldMarkerHud implements HudElement {
     private static final double MARKER_HEIGHT = 1.2;
     /** Places further away are projected at this distance in their direction (inside the far plane). */
     private static final double PROJECTION_REACH = 32;
-
-    private record Segment(String text, int color) {}
-
-    private record Line(List<Segment> segments) {
-        static Line of(String text, int color) {
-            return new Line(List.of(new Segment(text, color)));
-        }
-
-        int width(Font font) {
-            return segments.stream()
-                    .mapToInt(segment -> font.width(segment.text()))
-                    .sum();
-        }
-    }
 
     private record Placed(ShopDeals.Shop shop, double distance, ScreenPlacement placement) {}
 
@@ -157,31 +143,29 @@ final class WorldMarkerHud implements HudElement {
         Font font = minecraft.font;
         if (focus != null) {
             // The shop looked at always shows, moved aside when something is in its way
-            List<Line> lines = shopLines(focus, offers(focus));
-            HudBox box =
-                    box(font, lines, focus.placement().x(), focus.placement().y(), scale());
+            TextTable table = new TextTable(shopLines(focus, offers(focus, font)), font);
+            HudBox box = box(table, focus.placement().x(), focus.placement().y(), scale());
             box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
-            draw(graphics, font, lines, box, scale());
+            draw(graphics, font, table, box, scale());
             taken.add(box);
         }
         for (Placed label : placed) {
             if (label.equals(focus)) {
                 continue;
             }
-            List<Line> lines = shopLines(label, List.of(summary(label.shop())));
-            HudBox box =
-                    box(font, lines, label.placement().x(), label.placement().y(), scale());
+            TextTable table = new TextTable(shopLines(label, List.of(summary(label.shop()))), font);
+            HudBox box = box(table, label.placement().x(), label.placement().y(), scale());
             // Other shops only where there is room: the route and the shop looked at come first
             if (taken.stream().noneMatch(box::overlaps)) {
-                draw(graphics, font, lines, box, scale());
+                draw(graphics, font, table, box, scale());
                 taken.add(box);
             }
         }
     }
 
-    private static List<Line> shopLines(Placed label, List<Line> body) {
-        List<Line> lines = new ArrayList<>();
-        lines.add(Line.of(DealText.header(label.shop(), label.distance()), Palette.SECONDARY));
+    private static List<TextTable.Row> shopLines(Placed label, List<TextTable.Row> body) {
+        List<TextTable.Row> lines = new ArrayList<>();
+        lines.add(TextTable.Row.text(DealText.header(label.shop(), label.distance()), Palette.SECONDARY));
         lines.addAll(body);
         return lines;
     }
@@ -202,43 +186,46 @@ final class WorldMarkerHud implements HudElement {
         return moved;
     }
 
-    /** The open label's lines: each offer with its price, Deal % and stock. */
-    private static List<Line> offers(Placed label) {
+    /**
+     * The open label's lines: each offer as a trade line, give → get, then its Deal % and stock, in
+     * columns lined up across the offers.
+     */
+    private static List<TextTable.Row> offers(Placed label, Font font) {
         List<ShopDeals.Offer> offers = label.shop().offers();
-        List<Line> lines = new ArrayList<>();
+        List<TextTable.Row> lines = new ArrayList<>();
         for (ShopDeals.Offer offer : offers.subList(0, Math.min(offers.size(), MAX_OFFERS))) {
-            List<Segment> segments = new ArrayList<>();
-            segments.add(new Segment(DealText.item(offer) + " for " + DealText.price(offer), Palette.TEXT));
-            String deal = DealText.deal(offer);
-            if (!deal.isEmpty()) {
-                segments.add(new Segment(" " + deal, dealColour(offer)));
-            }
-            String stock = DealText.stock(offer);
-            if (!stock.isEmpty()) {
-                segments.add(new Segment(" · " + stock, Palette.SECONDARY));
-            }
-            lines.add(new Line(segments));
+            String price = DealText.price(offer);
+            lines.add(new TextTable.Row(
+                    0,
+                    List.of(
+                            TextTable.text(
+                                    TextTable.fit(price, RouteHud.MAX_ITEM_WIDTH, font, false), Palette.SECONDARY),
+                            TextTable.text(price.isEmpty() ? "" : RouteText.ARROW, Palette.SECONDARY),
+                            TextTable.bold(
+                                    TextTable.fit(DealText.item(offer), RouteHud.MAX_ITEM_WIDTH, font, true),
+                                    Palette.TEXT),
+                            TextTable.text(DealText.deal(offer), dealColour(offer)),
+                            TextTable.text(DealText.stock(offer), Palette.SECONDARY))));
         }
         if (offers.size() > MAX_OFFERS) {
-            lines.add(Line.of("+" + (offers.size() - MAX_OFFERS) + " more", Palette.SECONDARY));
+            lines.add(TextTable.Row.text("+" + (offers.size() - MAX_OFFERS) + " more", Palette.SECONDARY));
         }
         return lines;
     }
 
     /** The closed label's line, e.g. "Elytra −18% · +2 more" with the Deal % in its colour. */
-    private static Line summary(ShopDeals.Shop shop) {
+    private static TextTable.Row summary(ShopDeals.Shop shop) {
         ShopDeals.Offer offer = DealText.highlight(shop);
         String deal = DealText.deal(offer);
         int more = shop.offers().size() - 1;
-        List<Segment> segments = new ArrayList<>();
-        segments.add(new Segment(offer.item(), Palette.TEXT));
+        MutableComponent line = TextTable.bold(offer.item(), Palette.TEXT);
         if (!deal.isEmpty()) {
-            segments.add(new Segment(" " + deal, dealColour(offer)));
+            line.append(TextTable.text(" " + deal, dealColour(offer)));
         }
         if (more > 0) {
-            segments.add(new Segment(" · +" + more + " more", Palette.SECONDARY));
+            line.append(TextTable.text(" · +" + more + " more", Palette.SECONDARY));
         }
-        return new Line(segments);
+        return TextTable.Row.text(line);
     }
 
     private static int dealColour(ShopDeals.Offer offer) {
@@ -270,38 +257,21 @@ final class WorldMarkerHud implements HudElement {
         return ScreenPlacement.place(ndc.x, ndc.y, ndc.z, width, height, EDGE_MARGIN);
     }
 
-    private static int height(Font font, List<Line> lines) {
-        return lines.size() * (font.lineHeight + 1) - 1 + 2 * PADDING;
-    }
-
-    private static int width(Font font, List<Line> lines) {
-        return lines.stream().mapToInt(line -> line.width(font)).max().orElse(0) + 2 * PADDING;
-    }
-
     /** A label's box on the screen at a size: centred on x, its bottom at y. */
-    private static HudBox box(Font font, List<Line> lines, double x, double y, float scale) {
-        int width = Math.round(width(font, lines) * scale);
-        int height = Math.round(height(font, lines) * scale);
+    private static HudBox box(TextTable table, double x, double y, float scale) {
+        int width = Math.round(table.width() * scale);
+        int height = Math.round(table.height() * scale);
         int left = (int) Math.round(x - width / 2.0);
         int top = (int) Math.round(y - height);
         return new HudBox(left, top, left + width, top + height);
     }
 
     /** A label in its box, drawn at the box's size. */
-    private static void draw(GuiGraphics graphics, Font font, List<Line> lines, HudBox box, float scale) {
+    private static void draw(GuiGraphics graphics, Font font, TextTable table, HudBox box, float scale) {
         graphics.pose().pushMatrix();
         graphics.pose().translate(box.left(), box.top());
         graphics.pose().scale(scale, scale);
-        graphics.fill(0, 0, width(font, lines), height(font, lines), Palette.BACKGROUND);
-        int y = PADDING;
-        for (Line line : lines) {
-            int x = PADDING;
-            for (Segment segment : line.segments()) {
-                graphics.drawString(font, segment.text(), x, y, segment.color(), true);
-                x += font.width(segment.text());
-            }
-            y += font.lineHeight + 1;
-        }
+        table.draw(graphics, font);
         graphics.pose().popMatrix();
     }
 

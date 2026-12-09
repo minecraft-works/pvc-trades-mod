@@ -47,8 +47,8 @@ class DealTextTest {
         List<ShopDeals.Offer> offers = WINGS.offers();
 
         assertEquals("1× Elytra", DealText.item(offers.getFirst()));
-        assertEquals("12 Diamond block", DealText.price(offers.getFirst()));
-        assertEquals("1 Diamond + 8 Emerald", DealText.price(offers.get(2)));
+        assertEquals("12× Diamond block", DealText.price(offers.getFirst()));
+        assertEquals("1× Diamond + 8× Emerald", DealText.price(offers.get(2)));
         assertEquals("−18%", DealText.deal(offers.getFirst()));
         assertEquals("≈+3%", DealText.deal(offers.get(1)));
         assertEquals("", DealText.deal(offers.get(2)));

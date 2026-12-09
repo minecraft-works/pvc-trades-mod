@@ -59,8 +59,9 @@ of the sync account: don't share it.
   lined up across the stops (a long name ends in "…"). No coordinates:
   the marker shows the way. Hidden with F1 and the debug screen.
 - **Shop deals**: the shops within 24 blocks (`dealsDistance`) that you can see get a
-  label: the seller and the best deal; the one you look at lists its offers with price,
-  Deal % (green good, orange bad, ≈ an estimate) and stock. The deals come from the web
+  label: the seller and the best deal; the one you look at lists its offers as trade lines
+  (price → item, bold) with their Deal % (green good, orange bad, ≈ an estimate) and stock,
+  in columns like the panel's. The deals come from the web
   app's hourly snapshot (`GET /shop-deals` of the history Worker, docs/shop-deals.md
   there), fetched at most every 10 minutes while on the server: stock can be an hour old.
 - **Tick off**: entering 8 blocks of a stop (horizontally and vertically, as
