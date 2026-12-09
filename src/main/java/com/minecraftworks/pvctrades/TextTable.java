@@ -87,6 +87,11 @@ final class TextTable {
         return width;
     }
 
+    /** The scale, made smaller when the box would be wider than the screen at it. */
+    float fitScale(float scale, int screenWidth, int margin) {
+        return Math.min(scale, Math.max(1, screenWidth - 2 * margin) / (float) width);
+    }
+
     int height() {
         return height;
     }
@@ -100,11 +105,12 @@ final class TextTable {
                 Swatch.draw(graphics, PADDING, y + (font.lineHeight - 1 - Swatch.SIZE) / 2, Swatch.SIZE, row.square());
             }
             int x = PADDING + row.indent();
-            for (int i = 0; i < row.cells().size(); i++) {
-                graphics.drawString(font, row.cells().get(i), x + starts.get(i), y, Palette.TEXT, true);
-                if (!row.inColumns()) {
-                    break;
+            if (row.inColumns()) {
+                for (int i = 0; i < row.cells().size(); i++) {
+                    graphics.drawString(font, row.cells().get(i), x + starts.get(i), y, Palette.TEXT, true);
                 }
+            } else {
+                graphics.drawString(font, row.cells().getFirst(), x, y, Palette.TEXT, true);
             }
             y += font.lineHeight + 1;
         }
