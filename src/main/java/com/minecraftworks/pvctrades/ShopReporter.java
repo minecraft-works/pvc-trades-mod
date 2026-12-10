@@ -157,16 +157,20 @@ public final class ShopReporter {
         CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
                 .reportShop(token, report.toJson())
                 .whenCompleteAsync(
-                        (done, error) -> {
-                            if (error == null) {
-                                button.setMessage(Component.literal("Added ✔"));
-                                say.accept("Added " + report.describe()
-                                        + " to PVC Trades. The website lists it within a few minutes.");
-                            } else {
+                        (published, error) -> {
+                            if (error != null) {
                                 LOG.warn("Could not report the shop", error);
                                 button.active = true;
                                 button.setMessage(Component.literal("Add to PVC Trades"));
                                 say.accept("Could not add the shop: " + reason(SyncApi.cause(error)));
+                            } else if (Boolean.TRUE.equals(published)) {
+                                button.setMessage(Component.literal("Added ✔"));
+                                say.accept("Added " + report.describe()
+                                        + " to PVC Trades. The website lists it within a few minutes.");
+                            } else {
+                                button.setMessage(Component.literal("Sent for review ✔"));
+                                say.accept("Sent " + report.describe() + " for review: the website lists it once the"
+                                        + " site owner trusts your account.");
                             }
                         },
                         clientThread);

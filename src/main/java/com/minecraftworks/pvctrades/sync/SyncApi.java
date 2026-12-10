@@ -99,20 +99,23 @@ public final class SyncApi {
     }
 
     /**
-     * Reports a server shop seen in the game ({@code POST /shops}, game mods only); the website lists it among the
-     * admin shops within a few minutes.
+     * Reports a server shop seen in the game ({@code POST /shops}, game mods only).
+     *
+     * @return true when it is published (the website lists it within a few minutes), false when it waits for review
+     *     because the account is not trusted yet (202)
      */
-    public CompletableFuture<Void> reportShop(String token, JsonObject shop) {
+    public CompletableFuture<Boolean> reportShop(String token, JsonObject shop) {
         HttpRequest request = request("shops")
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(shop.toString()))
                 .build();
         return http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
-            if (response.statusCode() != 204) {
-                throw new CompletionException(refusal(response));
-            }
-            return null;
+            return switch (response.statusCode()) {
+                case 204 -> true;
+                case 202 -> false;
+                default -> throw new CompletionException(refusal(response));
+            };
         });
     }
 
