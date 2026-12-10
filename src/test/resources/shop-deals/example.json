@@ -12,6 +12,7 @@
       "offers": [
         {
           "item": "Elytra",
+          "type": "ELYTRA",
           "amount": 1,
           "costs": [
             {
@@ -25,6 +26,7 @@
         },
         {
           "item": "Elytra",
+          "type": "ELYTRA",
           "amount": 1,
           "costs": [
             {
@@ -39,6 +41,7 @@
         },
         {
           "item": "Phantom membrane",
+          "type": "PHANTOM_MEMBRANE",
           "amount": 16,
           "costs": [
             {
@@ -51,6 +54,19 @@
             }
           ],
           "stock": 9
+        },
+        {
+          "item": "Sunset",
+          "type": "FILLED_MAP",
+          "name": "Sunset",
+          "amount": 1,
+          "costs": [
+            {
+              "name": "Diamond",
+              "amount": 2
+            }
+          ],
+          "stock": 5
         }
       ]
     },
@@ -63,6 +79,7 @@
       "offers": [
         {
           "item": "Blaze rod",
+          "type": "BLAZE_ROD",
           "amount": 8,
           "costs": [
             {
