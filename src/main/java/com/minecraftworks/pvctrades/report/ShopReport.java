@@ -7,6 +7,7 @@ import java.util.Map;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import org.jspecify.annotations.Nullable;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.route.Position;
@@ -160,16 +161,27 @@ public record ShopReport(String name, int x, int y, int z, String world, List<Tr
      * @param place where the shopkeeper stands
      */
     public static boolean isListed(List<ShopDeals.Shop> shops, Position place) {
+        return listedShop(shops, place) != null;
+    }
+
+    /**
+     * The listed shop of a shopkeeper: the first shop of the shop deals within a block (two in height) of it.
+     *
+     * @param shops the shops of the shop deals
+     * @param place where the shopkeeper stands
+     * @return the shop, or {@code null} when the shop deals don't list it
+     */
+    public static ShopDeals.@Nullable Shop listedShop(List<ShopDeals.Shop> shops, Position place) {
         for (ShopDeals.Shop shop : shops) {
             Position other = shop.place();
             if (other.world().equals(place.world())
                     && Math.abs(Math.floor(other.x()) - Math.floor(place.x())) <= SAME_PLACE_XZ
                     && Math.abs(Math.floor(other.z()) - Math.floor(place.z())) <= SAME_PLACE_XZ
                     && Math.abs(Math.floor(other.y()) - Math.floor(place.y())) <= SAME_PLACE_Y) {
-                return true;
+                return shop;
             }
         }
-        return false;
+        return null;
     }
 
     private List<Trade> sent() {
