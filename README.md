@@ -81,8 +81,12 @@ of the sync account: don't share it.
   (1 s doubling to 60 s, jitter) and `since`, resends unacknowledged changes,
   pings every 50 s. A removed device (4003) or bad token (4001) is forgotten.
 
-Not yet: `presence` (live position for the web's navigation), changing the
-cart from the game.
+- **Live position**: while a website page is open (`watchers`), the mod sends where you are
+  and look (`presence`): up to four times a second while you move or turn, every 5 s while
+  you stand still. The website's live navigation and Nearby follow it instead of the map
+  server's delayed positions.
+
+Not yet: changing the cart from the game.
 
 ## Install
 

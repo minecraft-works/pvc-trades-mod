@@ -22,6 +22,7 @@ import com.minecraftworks.pvctrades.route.RoutePlanner;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 import com.minecraftworks.pvctrades.sync.Entry;
+import com.minecraftworks.pvctrades.sync.PresenceThrottle;
 import com.minecraftworks.pvctrades.sync.SyncApi;
 import com.minecraftworks.pvctrades.sync.SyncConnection;
 import com.minecraftworks.pvctrades.sync.SyncSession;
@@ -41,6 +42,7 @@ public final class SyncController implements SyncConnection.Events {
     private final SyncSession session =
             new SyncSession(() -> ThreadLocalRandom.current().nextLong(1, MAX_MESSAGE_ID));
     private final SyncConnection connection;
+    private final PresenceThrottle presence = new PresenceThrottle();
 
     private boolean onTradeServer;
     private boolean inSingleplayer;
@@ -155,12 +157,14 @@ public final class SyncController implements SyncConnection.Events {
     }
 
     /**
-     * Updates the route and ticks off the stops the player reached.
+     * Updates the route, ticks off the stops the player reached, and sends where the player is to the web pages
+     * that watch.
      *
      * @param player     where the player is, or {@code null} when not in a world
      * @param playerName the player's name
+     * @param yaw        where the player looks (Minecraft's yaw, degrees)
      */
-    public void tick(@Nullable Position player, String playerName) {
+    public void tick(@Nullable Position player, String playerName, double yaw) {
         if (!onTradeServer || player == null || !config.isPaired()) {
             route = List.of();
             return;
@@ -172,6 +176,8 @@ public final class SyncController implements SyncConnection.Events {
         if (!session.isReady()) {
             return;
         }
+        presence.next(playerName, player, yaw, session.watchers(), System.currentTimeMillis())
+                .ifPresent(connection::send);
         if (previous.isEmpty() && !route.isEmpty()) {
             Stop first = route.getFirst();
             String world = first.place().world();
@@ -238,6 +244,7 @@ public final class SyncController implements SyncConnection.Events {
         if (reaction.welcomed()) {
             connection.resetBackoff();
             playerNameChecked = false;
+            presence.reset();
         }
         String error = reaction.error();
         if (error != null) {
