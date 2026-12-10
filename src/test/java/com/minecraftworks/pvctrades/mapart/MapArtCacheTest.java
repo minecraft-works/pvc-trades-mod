@@ -102,7 +102,9 @@ class MapArtCacheTest {
         List<ShopDeals.Shop> shops = List.of(new ShopDeals.Shop(SHOP, null, "Ann", List.of(offer)));
 
         cache.see(sighting(shelf, 5, "Shelf", FRAME), shelf, 1_000);
-        assertEquals(1, cache.linkByName(shops, 1_000).size());
+        assertEquals(0, cache.linkByName(List.of(), 1_000).size());
+        assertEquals(0, cache.linkByName(shops, List.of("0".repeat(64)), 1_000).size());
+        assertEquals(1, cache.linkByName(shops, List.of(hash), 1_000).size());
         assertEquals(Link.Source.NAME, cache.picture(hash).link().source());
         assertEquals(0, cache.linkByName(shops, 1_000).size());
 
@@ -175,6 +177,40 @@ class MapArtCacheTest {
         assertEquals(
                 List.of(MapColors.hash(picture(14)), MapColors.hash(picture(13)), MapColors.hash(linked)),
                 kept.stream().map(Picture::hash).toList());
+    }
+
+    @Test
+    void keepsLinksBundlesAndForgottenPicturesAcrossSessions() {
+        MapArtCache cache = cache();
+        byte[] garden = picture(20);
+        byte[] gone = picture(21);
+        Link slot = Link.bundle(SHOP, "Garden", 1, 3, Link.Source.TRADE);
+        Picture.Bundle bundle = new Picture.Bundle("Garden", 1, 3);
+        Picture.Seen trade = new Picture.Seen(Picture.Kind.TRADE, 5, 64, 5, Position.NETHER);
+        cache.offer(7, slot, bundle, 0);
+        cache.see(sighting(garden, 7, "", BAG), garden, 0);
+        // A frame tells where it hangs; a trade window later doesn't take its place
+        cache.see(sighting(garden, 7, "", FRAME), garden, 1_000);
+        cache.see(sighting(garden, 7, "", trade), garden, 2_000);
+        cache.see(sighting(gone, 8, "", BAG), gone, 0);
+        cache.forget(MapColors.hash(gone), 0);
+        cache.save();
+
+        MapArtCache again = cache();
+        Picture kept = again.picture(MapColors.hash(garden));
+
+        assertEquals(slot, kept.link());
+        assertEquals(bundle, kept.bundle());
+        assertEquals(FRAME, kept.seen());
+        assertEquals(Picture.State.LINKED, kept.state());
+        assertEquals(slot, again.offered(7));
+        assertTrue(again.isForgotten(MapColors.hash(gone)));
+        assertEquals("item frame at -56 67 57", FRAME.describe());
+        assertEquals("in your inventory at 0 64 0", BAG.describe());
+        assertEquals("in a trade window at 5 64 5 in the Nether", trade.describe());
+        assertEquals(
+                "in your inventory at 1 2 3 in the End",
+                new Picture.Seen(Picture.Kind.INVENTORY, 1, 2, 3, Position.END).describe());
     }
 
     @Test
