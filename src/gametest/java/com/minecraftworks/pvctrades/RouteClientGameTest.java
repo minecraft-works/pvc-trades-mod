@@ -28,6 +28,7 @@ import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapArtNotice;
 import com.minecraftworks.pvctrades.mapart.Picture;
+import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.Position;
@@ -124,6 +125,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.takeScreenshot("pvctrades-deals");
 
             mapArt(context, singleplayer, mod, here);
+            mapArtWall(context, singleplayer, mod, here);
 
             // The settings screen opens by command, and its settings apply at once
             context.runOnClient(client -> player(client).connection.sendCommand("pvctrades settings"));
@@ -156,6 +158,82 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                 mod.config().save();
             });
         }
+    }
+
+    /**
+     * A larger picture: two locked maps side by side on a wall ahead, the right one turned a quarter in its frame,
+     * are one piece read from the left as the player sees it. The screenshot shows the wall and the gallery's
+     * thumbnail: the right map's yellow corner must be at its top right in both (turned clockwise).
+     */
+    private static void mapArtWall(
+            ClientGameTestContext context,
+            TestSingleplayerContext singleplayer,
+            PvcTradesClient.Running mod,
+            Position here) {
+        // Blue with a yellow top-left corner, and white with a red one
+        int[] ids = singleplayer.getServer().computeOnServer(server ->
+                new int[] {corneredMap(server.overworld(), 25, 18), corneredMap(server.overworld(), 8, 28)});
+        int x = (int) Math.floor(here.x()) + 3;
+        int y = (int) Math.floor(here.y()) + 3;
+        int z = (int) Math.floor(here.z());
+        // Facing west, seen by a player looking east: south (+z) is on the right
+        for (int i = 0; i < ids.length; i++) {
+            singleplayer
+                    .getServer()
+                    .runCommand(String.format(
+                            Locale.ROOT,
+                            "summon item_frame %d %d %d {Facing:4b,Fixed:1b,ItemRotation:%db,"
+                                    + "Item:{id:\"minecraft:filled_map\",count:1,components:{\"minecraft:map_id\":%d}}}",
+                            x,
+                            y,
+                            z + i,
+                            i,
+                            ids[i]));
+        }
+        context.waitFor(
+                client -> {
+                    MapArtCache cache = mod.mapArt().cache();
+                    return cache != null && !cache.pieces().isEmpty();
+                },
+                600);
+        List<Piece.Cell> expected = context.computeOnClient(client -> {
+            MapArtCache cache = Objects.requireNonNull(mod.mapArt().cache());
+            return List.of(
+                    new Piece.Cell(Objects.requireNonNull(cache.byMapId(ids[0])).hash(), 0),
+                    new Piece.Cell(Objects.requireNonNull(cache.byMapId(ids[1])).hash(), 1));
+        });
+        Piece piece = context.computeOnClient(
+                client -> Objects.requireNonNull(mod.mapArt().cache()).pieces().getFirst());
+        if (piece.layout().width() != 2
+                || piece.layout().height() != 1
+                || !piece.layout().cells().equals(expected)) {
+            throw new AssertionError("The wall is not read left to right with its rotation: " + piece.layout());
+        }
+        singleplayer
+                .getServer()
+                .runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f -90 -40", here.x(), here.y(), here.z()));
+        context.waitTicks(5);
+        context.takeScreenshot("pvctrades-map-art-wall");
+        context.runOnClient(client -> player(client).connection.sendCommand("pvctrades maps"));
+        context.waitForScreen(MapArtScreen.class);
+        context.waitTicks(2);
+        context.takeScreenshot("pvctrades-map-art-gallery-wall");
+        context.runOnClient(client -> client.setScreen(null));
+        singleplayer
+                .getServer()
+                .runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f -90 0", here.x(), here.y(), here.z()));
+    }
+
+    /** A locked map of one colour with its top-left quarter in another (map colour ids, normal shade). */
+    private static int corneredMap(ServerLevel level, int background, int corner) {
+        MapItemSavedData fresh = MapItemSavedData.createFresh(0, 0, (byte) 0, false, false, Level.OVERWORLD);
+        for (int pixel = 0; pixel < fresh.colors.length; pixel++) {
+            boolean topLeft = pixel % 128 < 64 && pixel / 128 < 64;
+            fresh.colors[pixel] = (byte) ((topLeft ? corner : background) * 4 + 2);
+        }
+        MapId id = level.getFreeMapId();
+        level.setMapData(id, fresh.locked());
+        return id.id();
     }
 
     private static LocalPlayer player(Minecraft client) {

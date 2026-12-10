@@ -47,7 +47,9 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
 ├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list
 ├── MapArtController.java Collects map art pictures once a second (inventory, item frames, trade window), the chat notice, the trade window's "Map art" button, sending
-├── MapArtScreen.java     The map art gallery (/pvctrades maps): thumbnails from DynamicTextures, the selected picture, Add / Link to… / Forget
+├── MapArtScreen.java     The map art gallery (/pvctrades maps): thumbnails (pictures and larger pictures), the selected one, Add / Link to… / Forget
+├── MapArtTextures.java   The gallery's DynamicTextures, one per picture and rotation, made with the game's map palette
+├── PieceUpload.java      Adds a larger picture: its missing maps, then POST /map-art/piece (409 retry, 429 waits)
 ├── MapArtLinkScreen.java "Link to…": the map and bundle trades of the listed shops nearby
 ├── TextTable.java        Lines on a translucent box with their cells in columns: the panel and the shop labels
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
@@ -58,7 +60,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
-├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), MapArtIndex; network: MapArtIndexFetcher
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls), MapArtPieceReport (POST /map-art/piece), MapArtIndex; network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -77,6 +79,11 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   link, `Picture.needsLink`); a listed shop's trade window gets the
   "Map art" button, an unlisted one ShopReporter's, never both. Thumbnails are
   textures made only for those in view and released when the gallery closes.
+- Larger pictures come from walls only: a wall's "right" as seen facing it is
+  the frame's facing turned counter-clockwise, a map's rotation is
+  `ItemFrame.getRotation() % 4` quarter turns clockwise (both checked by the
+  game test's screenshot `pvctrades-map-art-wall`). Floors and ceilings are
+  left out: their maps turn with the frame, which isn't modelled.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
 - A setting is a field of `ModConfig` (clamped in `load`), an `OptionInstance` in

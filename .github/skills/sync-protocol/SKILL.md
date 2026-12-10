@@ -56,7 +56,13 @@ must never break a version 1 server or client.
     `MapArtReportTest` compares with `http-map-art.json` and
     `http-map-art-unlinked.json` after inflating (any deflate level will do:
     only the inflated indices count). The index's `gallery` lists every
-    published picture, linked or not.
+    published picture, linked or not, and `pieces` the larger pictures by key.
+12. **Larger pictures** (`POST /map-art/piece`): send the maps first, then
+    `width`, `height`, `cells` row by row from the top left as seen facing the
+    wall (`{ hash, rotation }` or `null`), `seen` (top-left frame) and `name`.
+    The key is SHA-256 of `<w>x<h>:` + cells as `<hash>/<rotation>` or `-`
+    joined with `,` (`PieceTest` checks it against the example index). On 409
+    `missing-pictures` send those and retry once; on 429 wait a minute.
     Read the index with `If-None-Match` at most every 5 minutes, only while the
     gallery or a notice needs it. Copy `docs/map-art/example-index.json` to
     `src/test/resources/map-art/` when it changes.

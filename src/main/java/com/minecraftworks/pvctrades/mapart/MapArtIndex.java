@@ -18,10 +18,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @param shops every shop with published pictures linked to its items
  * @param gallery the hashes of every published picture, linked or not
+ * @param pieces the keys of the published larger pictures ({@link Piece.Layout#key()})
  */
-public record MapArtIndex(List<Shop> shops, Set<String> gallery) {
+public record MapArtIndex(List<Shop> shops, Set<String> gallery, Set<String> pieces) {
     public static final int VERSION = 1;
-    public static final MapArtIndex EMPTY = new MapArtIndex(List.of(), Set.of());
+    public static final MapArtIndex EMPTY = new MapArtIndex(List.of(), Set.of(), Set.of());
 
     /** A shop with pictures, at its place as the shop deals give it. */
     public record Shop(int x, int y, int z, String world, List<Item> items) {}
@@ -61,18 +62,28 @@ public record MapArtIndex(List<Shop> shops, Set<String> gallery) {
                 }
             }
         }
-        Set<String> gallery = new LinkedHashSet<>();
-        JsonElement pictures = root.get("gallery");
-        if (pictures != null && pictures.isJsonArray()) {
-            for (JsonElement picture : pictures.getAsJsonArray()) {
-                JsonElement hash =
-                        picture.isJsonObject() ? picture.getAsJsonObject().get("hash") : null;
-                if (hash != null && hash.isJsonPrimitive()) {
-                    gallery.add(hash.getAsString());
+        return new MapArtIndex(List.copyOf(shops), strings(root, "gallery", "hash"), strings(root, "pieces", "key"));
+    }
+
+    /** A text field of every object in a list, e.g. the hashes of {@code gallery}. */
+    private static Set<String> strings(JsonObject root, String list, String field) {
+        Set<String> values = new LinkedHashSet<>();
+        JsonElement entries = root.get(list);
+        if (entries != null && entries.isJsonArray()) {
+            for (JsonElement entry : entries.getAsJsonArray()) {
+                JsonElement value =
+                        entry.isJsonObject() ? entry.getAsJsonObject().get(field) : null;
+                if (value != null && value.isJsonPrimitive()) {
+                    values.add(value.getAsString());
                 }
             }
         }
-        return new MapArtIndex(List.copyOf(shops), Collections.unmodifiableSet(gallery));
+        return Collections.unmodifiableSet(values);
+    }
+
+    /** Whether the website shows the larger picture. */
+    public boolean hasPiece(String key) {
+        return pieces.contains(key);
     }
 
     /** Whether the website's gallery shows the picture. */

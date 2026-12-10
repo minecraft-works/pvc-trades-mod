@@ -7,10 +7,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
@@ -27,11 +30,19 @@ public final class SyncApi {
 
         private final int status;
         private final @Nullable String code;
+        // Not kept when serialised: it only matters to the request that got it
+        private final transient List<String> missing;
 
-        SyncApiException(int status, @Nullable String code) {
+        SyncApiException(int status, @Nullable String code, List<String> missing) {
             super("HTTP " + status + (code == null ? "" : " " + code));
             this.status = status;
             this.code = code;
+            this.missing = List.copyOf(missing);
+        }
+
+        /** The pictures a larger picture needs first ({@code 409 missing-pictures}); empty otherwise. */
+        public List<String> missing() {
+            return missing;
         }
 
         public int status() {
@@ -117,6 +128,16 @@ public final class SyncApi {
         return publish("map-art", token, picture);
     }
 
+    /**
+     * Adds a larger picture, after its maps ({@code POST /map-art/piece}, game mods only). A {@link SyncApiException}
+     * of 409 lists the pictures to send first ({@link SyncApiException#missing()}).
+     *
+     * @return true when it is published, false when it waits for review (202)
+     */
+    public CompletableFuture<Boolean> reportMapArtPiece(String token, JsonObject piece) {
+        return publish("map-art/piece", token, piece);
+    }
+
     /** A report that is published (204) or waits for review (202). */
     private CompletableFuture<Boolean> publish(String path, String token, JsonObject body) {
         HttpRequest request = request(path)
@@ -139,15 +160,21 @@ public final class SyncApi {
 
     private static SyncApiException refusal(HttpResponse<String> response) {
         @Nullable String code = null;
+        List<String> missing = new ArrayList<>();
         try {
             JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
             if (json.has("error")) {
                 code = json.get("error").getAsString();
             }
+            if (json.has("missing")) {
+                for (JsonElement hash : json.getAsJsonArray("missing")) {
+                    missing.add(hash.getAsString());
+                }
+            }
         } catch (RuntimeException ignored) {
             // Not JSON: the status says enough
         }
-        return new SyncApiException(response.statusCode(), code);
+        return new SyncApiException(response.statusCode(), code, missing);
     }
 
     /** The {@link SyncApiException} or other cause behind a failed future. */

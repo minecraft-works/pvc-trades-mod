@@ -249,13 +249,7 @@ public final class Picture {
         mapIds.forEach(ids::add);
         json.add("maps", ids);
         json.addProperty("name", name);
-        JsonObject where = new JsonObject();
-        where.addProperty("kind", seen.kind().name());
-        where.addProperty("x", seen.x());
-        where.addProperty("y", seen.y());
-        where.addProperty("z", seen.z());
-        where.addProperty("world", seen.world());
-        json.add("seen", where);
+        json.add("seen", seenJson(seen));
         json.addProperty("first", firstSeen);
         json.addProperty("last", lastSeen);
         Link current = link;
@@ -290,13 +284,8 @@ public final class Picture {
             if (!hash.matches("[0-9a-f]{64}")) {
                 return null;
             }
-            JsonObject where = json.getAsJsonObject("seen");
-            Seen seen = new Seen(
-                    Kind.valueOf(where.get("kind").getAsString()),
-                    where.get("x").getAsInt(),
-                    where.get("y").getAsInt(),
-                    where.get("z").getAsInt(),
-                    where.get("world").getAsString());
+            Seen seen = seenFromJson(json.getAsJsonObject("seen"));
+
             Picture picture = new Picture(hash, seen, json.get("first").getAsLong());
             picture.lastSeen = json.get("last").getAsLong();
             List<Integer> ids = new ArrayList<>();
@@ -329,12 +318,31 @@ public final class Picture {
     }
 
     /** A stored state; one this version doesn't know (an earlier "linked") is a picture not sent. */
-    private static State state(String stored) {
+    static State state(String stored) {
         for (State state : State.values()) {
             if (state.name().equalsIgnoreCase(stored)) {
                 return state;
             }
         }
         return State.NEW;
+    }
+
+    static JsonObject seenJson(Seen seen) {
+        JsonObject where = new JsonObject();
+        where.addProperty("kind", seen.kind().name());
+        where.addProperty("x", seen.x());
+        where.addProperty("y", seen.y());
+        where.addProperty("z", seen.z());
+        where.addProperty("world", seen.world());
+        return where;
+    }
+
+    static Seen seenFromJson(JsonObject where) {
+        return new Seen(
+                Kind.valueOf(where.get("kind").getAsString()),
+                where.get("x").getAsInt(),
+                where.get("y").getAsInt(),
+                where.get("z").getAsInt(),
+                where.get("world").getAsString());
     }
 }

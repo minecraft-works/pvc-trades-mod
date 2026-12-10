@@ -1,0 +1,26 @@
+{
+  "name": "Sunset",
+  "seen": {
+    "x": -55,
+    "y": 68,
+    "z": 52,
+    "world": "overworld"
+  },
+  "width": 2,
+  "height": 2,
+  "cells": [
+    {
+      "hash": "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+      "rotation": 0
+    },
+    {
+      "hash": "754c159b5fdda4c0c54aaac33846db852cf544e1c9b35c6868172434556e42db",
+      "rotation": 0
+    },
+    null,
+    {
+      "hash": "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+      "rotation": 1
+    }
+  ]
+}
