@@ -74,8 +74,8 @@ class MapArtCacheTest {
         MapArtCache cache = cache();
         byte[] garden = picture(2);
         String hash = MapColors.hash(garden);
-        Link slot = Link.bundle(SHOP, "Garden", 1, 3, Link.Source.TRADE);
-        Picture.Bundle bundle = new Picture.Bundle("Garden", 1, 3);
+        Link slot = Link.bundle(SHOP, Link.BUNDLE, "Garden", 1, 3, Link.Source.TRADE);
+        Picture.Bundle bundle = new Picture.Bundle(Link.BUNDLE, "Garden", 1, 3);
 
         // Offered before its picture came: linked once a frame shows it
         cache.offer(9, slot, bundle, 1_000);
@@ -184,8 +184,8 @@ class MapArtCacheTest {
         MapArtCache cache = cache();
         byte[] garden = picture(20);
         byte[] gone = picture(21);
-        Link slot = Link.bundle(SHOP, "Garden", 1, 3, Link.Source.TRADE);
-        Picture.Bundle bundle = new Picture.Bundle("Garden", 1, 3);
+        Link slot = Link.bundle(SHOP, "RED_BUNDLE", "Garden", 1, 3, Link.Source.TRADE);
+        Picture.Bundle bundle = new Picture.Bundle("RED_BUNDLE", "Garden", 1, 3);
         Picture.Seen trade = new Picture.Seen(Picture.Kind.TRADE, 5, 64, 5, Position.NETHER);
         cache.offer(7, slot, bundle, 0);
         cache.see(sighting(garden, 7, "", BAG), garden, 0);

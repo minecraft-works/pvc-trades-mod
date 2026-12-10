@@ -379,14 +379,15 @@ public final class MapArtController {
                 continue;
             }
             List<ItemStack> maps = bundled(result);
+            String type = itemType(result);
             for (int part = 0; part < maps.size(); part++) {
                 ItemStack map = maps.get(part);
                 MapId id = map.get(DataComponents.MAP_ID);
                 if (id == null) {
                     continue;
                 }
-                Link link = MapArtLinker.exact(shops, open.shopkeeper, Link.BUNDLE, name, part, maps.size());
-                cache.offer(id.id(), link, new Picture.Bundle(name, part, maps.size()), now);
+                Link link = MapArtLinker.exact(shops, open.shopkeeper, type, name, part, maps.size());
+                cache.offer(id.id(), link, new Picture.Bundle(type, name, part, maps.size()), now);
                 see(level, cache, map, seen, true, now, added);
             }
         }
@@ -425,10 +426,10 @@ public final class MapArtController {
         }
     }
 
-    /** The filled maps in a bundle ({@code BUNDLE}, as the feed's type), in its order. */
+    /** The filled maps in a bundle of any colour ({@code BUNDLE}, {@code RED_BUNDLE}…), in its order. */
     private static List<ItemStack> bundled(ItemStack stack) {
         BundleContents contents = stack.get(DataComponents.BUNDLE_CONTENTS);
-        if (contents == null || !stack.is(Items.BUNDLE)) {
+        if (contents == null || !Link.isBundleType(itemType(stack))) {
             return List.of();
         }
         return contents.itemCopyStream()
@@ -553,6 +554,11 @@ public final class MapArtController {
 
     private static Picture.Seen seen(Picture.Kind kind, BlockPos block, String world) {
         return new Picture.Seen(kind, block.getX(), block.getY(), block.getZ(), world);
+    }
+
+    /** An item's type as the feed writes it, e.g. {@code RED_BUNDLE}. */
+    private static String itemType(ItemStack stack) {
+        return ShopReport.itemType(stack.getItemHolder().getRegisteredName());
     }
 
     /** An item's custom name as plain text, empty for none. */

@@ -114,7 +114,9 @@ final class MapArtLinkScreen extends Screen {
         slot.setHint(Component.literal("1"));
         size.setHint(Component.literal(String.valueOf(Link.MAX_PARTS)));
         Picture.Bundle bundle = picture.bundle();
-        if (bundle != null && bundle.name().equals(choice.link().name())) {
+        if (bundle != null
+                && bundle.type().equals(choice.link().type())
+                && bundle.name().equals(choice.link().name())) {
             slot.setValue(String.valueOf(bundle.slot() + 1));
             size.setValue(String.valueOf(bundle.size()));
         }
@@ -129,7 +131,12 @@ final class MapArtLinkScreen extends Screen {
                     controller.link(
                             picture,
                             Link.bundle(
-                                    choice.shop().place(), choice.link().name(), part - 1, parts, Link.Source.HAND));
+                                    choice.shop().place(),
+                                    choice.link().type(),
+                                    choice.link().name(),
+                                    part - 1,
+                                    parts,
+                                    Link.Source.HAND));
                     onClose();
                 })
                 .bounds(x, below, SMALL, BUTTON_HEIGHT)

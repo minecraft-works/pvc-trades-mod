@@ -26,7 +26,7 @@ public record MapArtIndex(List<Shop> shops) {
     /**
      * Map art a shop sells.
      *
-     * @param type {@code FILLED_MAP} or {@code BUNDLE}
+     * @param type {@code FILLED_MAP} or a bundle of any colour ({@code BUNDLE}, {@code RED_BUNDLE}…)
      * @param name custom name as the feed writes it, empty for none
      * @param pictures hashes; a bundle's in slot order with {@code null} for a slot nobody sent
      */

@@ -50,7 +50,7 @@ public final class MapArtLinker {
      *
      * @param shops the shops of the shop deals
      * @param shopkeeper where the trade window's shopkeeper stands
-     * @param type {@link Link#FILLED_MAP} or {@link Link#BUNDLE}: what the offer gives
+     * @param type {@link Link#FILLED_MAP} or a bundle type ({@code BUNDLE}, {@code RED_BUNDLE}…): what the offer gives
      * @param name the offered item's custom name, empty for none
      * @param part for a bundle, the map's place among its maps (0 first); else {@code null}
      * @param parts for a bundle, how many maps it holds; else {@code null}
@@ -67,8 +67,8 @@ public final class MapArtLinker {
         if (shop == null) {
             return null;
         }
-        return Link.BUNDLE.equals(type) && part != null && parts != null
-                ? Link.bundle(shop.place(), name, part, parts, Link.Source.TRADE)
+        return Link.isBundleType(type) && part != null && parts != null
+                ? Link.bundle(shop.place(), type, name, part, parts, Link.Source.TRADE)
                 : Link.map(shop.place(), name, Link.Source.TRADE);
     }
 
@@ -124,8 +124,8 @@ public final class MapArtLinker {
                 }
                 if (Link.FILLED_MAP.equals(type)) {
                     choices.add(new Choice(shop, offer, Link.map(shop.place(), name, Link.Source.HAND), distance));
-                } else if (Link.BUNDLE.equals(type)) {
-                    choices.addAll(bundle(shop, offer, name, distance, known));
+                } else if (Link.isBundleType(type)) {
+                    choices.addAll(bundle(shop, offer, type, name, distance, known));
                 }
             }
         }
@@ -150,11 +150,11 @@ public final class MapArtLinker {
     }
 
     /** The size of a bundle of a shop, from the links the cache has; {@code null} when unknown. */
-    static @Nullable Integer bundleSize(Position shop, String name, Collection<Link> known) {
+    static @Nullable Integer bundleSize(Position shop, String type, String name, Collection<Link> known) {
         @Nullable Integer size = null;
         for (Link link : known) {
             Integer parts = link.parts();
-            if (link.isBundle() && link.isAt(shop) && link.name().equals(name) && parts != null) {
+            if (link.type().equals(type) && link.isAt(shop) && link.name().equals(name) && parts != null) {
                 size = size == null ? parts : Math.max(size, parts);
             }
         }
@@ -162,15 +162,21 @@ public final class MapArtLinker {
     }
 
     private static List<Choice> bundle(
-            ShopDeals.Shop shop, ShopDeals.Offer offer, String name, double distance, Collection<Link> known) {
-        Integer size = bundleSize(shop.place(), name, known);
+            ShopDeals.Shop shop,
+            ShopDeals.Offer offer,
+            String type,
+            String name,
+            double distance,
+            Collection<Link> known) {
+        Integer size = bundleSize(shop.place(), type, name, known);
         if (size == null) {
-            return List.of(
-                    new Choice(shop, offer, Link.bundle(shop.place(), name, null, null, Link.Source.HAND), distance));
+            return List.of(new Choice(
+                    shop, offer, Link.bundle(shop.place(), type, name, null, null, Link.Source.HAND), distance));
         }
         List<Choice> slots = new ArrayList<>();
         for (int part = 0; part < Math.min(size, Link.MAX_PARTS); part++) {
-            slots.add(new Choice(shop, offer, Link.bundle(shop.place(), name, part, size, Link.Source.HAND), distance));
+            slots.add(new Choice(
+                    shop, offer, Link.bundle(shop.place(), type, name, part, size, Link.Source.HAND), distance));
         }
         return slots;
     }

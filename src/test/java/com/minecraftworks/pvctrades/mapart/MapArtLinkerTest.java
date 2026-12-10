@@ -34,7 +34,8 @@ class MapArtLinkerTest {
                             offer("FILLED_MAP", "Shelf"),
                             offer("BUNDLE", "Garden"),
                             offer("ELYTRA", null))),
-            new ShopDeals.Shop(BOB, null, "Bob", List.of(offer("FILLED_MAP", "Shelf"), offer("BUNDLE", "Fish"))),
+            new ShopDeals.Shop(
+                    BOB, null, "Bob", List.of(offer("FILLED_MAP", "Shelf"), offer("LIGHT_BLUE_BUNDLE", "Fish"))),
             new ShopDeals.Shop(FAR, null, "Cy", List.of(offer("FILLED_MAP", "Shelf"))));
 
     @Test
@@ -47,6 +48,9 @@ class MapArtLinkerTest {
         assertEquals(
                 new Link(100, 64, 200, Position.OVERWORLD, "BUNDLE", "Garden", 1, 3, Link.Source.TRADE),
                 MapArtLinker.exact(SHOPS, shopkeeper, Link.BUNDLE, "Garden", 1, 3));
+        assertEquals(
+                new Link(100, 64, 200, Position.OVERWORLD, "RED_BUNDLE", "Garden", 0, 2, Link.Source.TRADE),
+                MapArtLinker.exact(SHOPS, shopkeeper, "RED_BUNDLE", "Garden", 0, 2));
         assertNull(MapArtLinker.exact(
                 SHOPS, new Position(105, 64, 200, Position.OVERWORLD), Link.FILLED_MAP, "Shelf", null, null));
     }
@@ -67,14 +71,15 @@ class MapArtLinkerTest {
     @Test
     void thePlayerChoosesAmongTheMapsAndBundleSlotsNearby() {
         List<Link> known = List.of(
-                Link.bundle(ANN, "Garden", 0, 3, Link.Source.TRADE),
-                Link.bundle(ANN, "Garden", 1, 2, Link.Source.TRADE),
+                Link.bundle(ANN, Link.BUNDLE, "Garden", 0, 3, Link.Source.TRADE),
+                Link.bundle(ANN, Link.BUNDLE, "Garden", 1, 2, Link.Source.TRADE),
                 Link.map(ANN, "Shelf", Link.Source.NAME));
 
         List<MapArtLinker.Choice> choices =
                 MapArtLinker.choices(SHOPS, new Position(104, 64, 200, Position.OVERWORLD), known);
 
-        // Ann: one Shelf (listed twice), three Garden slots; Bob: Shelf and a Fish bundle of unknown size; not Cy
+        // Ann: one Shelf (listed twice), three Garden slots; Bob: Shelf and a light blue Fish bundle of unknown
+        // size; not Cy
         assertEquals(6, choices.size());
         assertEquals("Shelf", choices.getFirst().link().describeItem());
         assertEquals(Link.Source.HAND, choices.getFirst().link().source());
@@ -82,7 +87,8 @@ class MapArtLinkerTest {
         assertFalse(choices.get(3).asksForSlot());
         MapArtLinker.Choice fish = choices.get(5);
         assertTrue(fish.asksForSlot());
-        assertEquals("Bundle “Fish”", fish.link().describeItem());
+        assertEquals("Light blue bundle “Fish”", fish.link().describeItem());
+        assertEquals("LIGHT_BLUE_BUNDLE", fish.link().type());
         assertEquals("Bob", fish.shop().seller());
     }
 
@@ -103,5 +109,19 @@ class MapArtLinkerTest {
         assertEquals(
                 "Bundle, map 1",
                 new Link(1, 2, 3, "overworld", "BUNDLE", "", 0, null, Link.Source.HAND).describeItem());
+        assertEquals(
+                "Red bundle “Garden”, map 2 of 4",
+                Link.bundle(ANN, "RED_BUNDLE", "Garden", 1, 4, Link.Source.HAND).describeItem());
+    }
+
+    @Test
+    void bundlesOfEveryColourAreBundles() {
+        for (String type : List.of("BUNDLE", "RED_BUNDLE", "LIGHT_BLUE_BUNDLE")) {
+            assertTrue(Link.isBundleType(type), type);
+        }
+        for (String type : List.of("FILLED_MAP", "BUNDLES", "_BUNDLE", "red_bundle", "RED BUNDLE")) {
+            assertFalse(Link.isBundleType(type), type);
+        }
+        assertFalse(Link.isBundleType(null));
     }
 }

@@ -43,12 +43,14 @@ class MapArtReportTest {
 
     @Test
     void aBundlesPictureSaysItsSlotAndSize() {
-        Link garden = Link.bundle(new Position(-56.5, 66, 55, Position.OVERWORLD), "Garden", 2, 4, Link.Source.HAND);
+        Link garden = Link.bundle(
+                new Position(-56.5, 66, 55, Position.OVERWORLD), "RED_BUNDLE", "Garden", 2, 4, Link.Source.HAND);
 
         JsonObject json = new MapArtReport(garden, 12, examplePicture()).toJson();
 
         assertEquals(-57, json.get("x").getAsInt());
-        assertEquals("BUNDLE", json.getAsJsonObject("item").get("type").getAsString());
+        // A coloured bundle goes as the feed writes it
+        assertEquals("RED_BUNDLE", json.getAsJsonObject("item").get("type").getAsString());
         assertEquals(2, json.get("part").getAsInt());
         assertEquals(4, json.get("parts").getAsInt());
         assertEquals(12, json.getAsJsonObject("map").get("id").getAsInt());

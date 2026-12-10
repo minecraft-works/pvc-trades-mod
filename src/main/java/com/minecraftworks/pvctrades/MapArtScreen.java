@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -391,7 +392,8 @@ final class MapArtScreen extends Screen {
         if (bundle != null && (link == null || !link.isBundle())) {
             y = text(
                     graphics,
-                    "Offered in bundle " + (bundle.name().isEmpty() ? "" : "“" + bundle.name() + "”, ") + "map "
+                    "Offered in " + Link.bundleName(bundle.type()).toLowerCase(Locale.ROOT)
+                            + (bundle.name().isEmpty() ? ", " : " “" + bundle.name() + "”, ") + "map "
                             + (bundle.slot() + 1) + " of " + bundle.size(),
                     y,
                     GREY);

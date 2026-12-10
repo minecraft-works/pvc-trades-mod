@@ -48,10 +48,12 @@ must never break a version 1 server or client.
 11. **Map art** (`POST /map-art` of the sync Worker, `GET /map-art` of the
     history Worker, ADR-049 and docs/map-art.md in the web repo): one picture
     per request, only when the player presses Add, only for a picture linked
-    to a listed shop's `FILLED_MAP` or `BUNDLE` offer, at the **shop deals'**
+    to a listed shop's `FILLED_MAP` or bundle offer of any colour (`BUNDLE`,
+    `RED_BUNDLE`…, sent as the feed writes it), at the **shop deals'**
     place of that shop; `part`/`parts` only for bundles; `map.colors` is base64
     of the 16,384 indices as raw deflate. `MapArtReportTest` compares with
-    `http-map-art.json` after inflating (another compressor's bytes differ).
+    `http-map-art.json` after inflating (any deflate level will do: only the
+    inflated indices count).
     Read the index with `If-None-Match` at most every 5 minutes, only while the
     gallery or a notice needs it. Copy `docs/map-art/example-index.json` to
     `src/test/resources/map-art/` when it changes.
