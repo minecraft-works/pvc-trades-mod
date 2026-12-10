@@ -105,10 +105,24 @@ public final class SyncApi {
      *     because the account is not trusted yet (202)
      */
     public CompletableFuture<Boolean> reportShop(String token, JsonObject shop) {
-        HttpRequest request = request("shops")
+        return publish("shops", token, shop);
+    }
+
+    /**
+     * Adds a map art picture to a listed shop's item ({@code POST /map-art}, game mods only).
+     *
+     * @return true when it is published, false when it waits for review because the account is not trusted yet (202)
+     */
+    public CompletableFuture<Boolean> reportMapArt(String token, JsonObject picture) {
+        return publish("map-art", token, picture);
+    }
+
+    /** A report that is published (204) or waits for review (202). */
+    private CompletableFuture<Boolean> publish(String path, String token, JsonObject body) {
+        HttpRequest request = request(path)
                 .header("Authorization", "Bearer " + token)
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(shop.toString()))
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
         return http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
             return switch (response.statusCode()) {

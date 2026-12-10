@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "shops": [
+    {
+      "x": -56,
+      "y": 66,
+      "z": 55,
+      "world": "overworld",
+      "items": [
+        {
+          "type": "FILLED_MAP",
+          "name": "Sunset",
+          "pictures": [
+            "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7"
+          ]
+        },
+        {
+          "type": "BUNDLE",
+          "name": "Garden",
+          "pictures": [
+            "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+            null,
+            "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+            "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7"
+          ]
+        }
+      ]
+    }
+  ]
+}
