@@ -54,6 +54,8 @@ final class MapArtScreen extends Screen {
     private static final int TEXT_LINES = 7;
     /** Textures made in one frame at most, so scrolling never stalls. */
     private static final int TEXTURES_PER_FRAME = 6;
+    /** Textures kept at most (64 kB each): past it those out of view are freed. */
+    private static final int MAX_TEXTURES = 256;
 
     private static final int WHITE = 0xFFFFFFFF;
     private static final int GREY = 0xFFAAAAAA;
@@ -97,6 +99,9 @@ final class MapArtScreen extends Screen {
 
     private String failure = "";
     private final Map<String, Identifier> textures = new HashMap<>();
+    /** The thumbnails the last frame drew. */
+    private final Set<String> drawn = new HashSet<>();
+
     private final Set<String> unreadable = new HashSet<>();
 
     private int columns = 1;
@@ -306,6 +311,7 @@ final class MapArtScreen extends Screen {
             return;
         }
         graphics.enableScissor(MARGIN, GRID_TOP, MARGIN + gridWidth, bottom);
+        drawn.clear();
         int made = 0;
         for (int i = scroll * columns; i < shown.size(); i++) {
             int row = i / columns - scroll;
@@ -315,6 +321,7 @@ final class MapArtScreen extends Screen {
                 break;
             }
             Picture picture = shown.get(i);
+            drawn.add(picture.hash());
             graphics.fill(x, y, x + THUMB, y + THUMB, BACKDROP);
             Identifier texture = textures.get(picture.hash());
             if (texture == null && made < TEXTURES_PER_FRAME) {
@@ -534,6 +541,21 @@ final class MapArtScreen extends Screen {
         } else {
             updateButtons();
         }
+        releaseUnseen();
+    }
+
+    /** Past {@link #MAX_TEXTURES}, frees the textures out of view: between frames, never while one is drawn. */
+    private void releaseUnseen() {
+        if (textures.size() <= MAX_TEXTURES) {
+            return;
+        }
+        textures.entrySet().removeIf(entry -> {
+            if (drawn.contains(entry.getKey()) || entry.getKey().equals(selected)) {
+                return false;
+            }
+            minecraft.getTextureManager().release(entry.getValue());
+            return true;
+        });
     }
 
     @Override
