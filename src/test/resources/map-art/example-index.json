@@ -26,5 +26,29 @@
         }
       ]
     }
+  ],
+  "gallery": [
+    {
+      "hash": "754c159b5fdda4c0c54aaac33846db852cf544e1c9b35c6868172434556e42db",
+      "name": "Chess",
+      "seen": {
+        "x": 812,
+        "y": 70,
+        "z": -1204,
+        "world": "overworld"
+      },
+      "at": 1796940000
+    },
+    {
+      "hash": "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+      "name": "Sunset",
+      "seen": {
+        "x": -54,
+        "y": 67,
+        "z": 52,
+        "world": "overworld"
+      },
+      "at": 1796936400
+    }
   ]
 }

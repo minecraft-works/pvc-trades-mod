@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +45,10 @@ class MapArtIndexTest {
         assertEquals("Garden", garden.name());
         assertEquals(4, garden.pictures().size());
         assertNull(garden.pictures().get(1));
+        assertTrue(index.inGallery("754c159b5fdda4c0c54aaac33846db852cf544e1c9b35c6868172434556e42db"));
+        assertTrue(index.inGallery(SUNSET));
+        assertEquals(2, index.gallery().size());
+        assertFalse(index.inGallery("0".repeat(64)));
     }
 
     @Test
@@ -68,12 +73,15 @@ class MapArtIndexTest {
                 {"v":1,"new":1,"shops":[
                   {"x":1,"y":2,"z":3,"world":"overworld","items":[
                     {"type":"FILLED_MAP","pictures":["a"]},{"name":"broken"}]},
-                  {"x":"nowhere"}]}
+                  {"x":"nowhere"}],
+                 "gallery":[{"hash":"b","name":""},{"name":"no hash"},"c",{"hash":{}}]}
                 """);
 
         assertEquals(1, index.shops().size());
         assertEquals("", index.shops().getFirst().items().getFirst().name());
         assertEquals(1, index.shops().getFirst().items().size());
+        assertEquals(Set.of("b"), index.gallery());
+        assertTrue(MapArtIndex.parse("{\"v\":1}").gallery().isEmpty());
         assertThrows(IllegalArgumentException.class, () -> MapArtIndex.parse("{\"v\":2,\"shops\":[]}"));
         assertThrows(IllegalArgumentException.class, () -> MapArtIndex.parse("<html>"));
     }

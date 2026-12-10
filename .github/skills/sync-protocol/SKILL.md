@@ -47,13 +47,16 @@ must never break a version 1 server or client.
     them). The example is `http-shop.json`; `ShopReportTest` must write it exactly.
 11. **Map art** (`POST /map-art` of the sync Worker, `GET /map-art` of the
     history Worker, ADR-049 and docs/map-art.md in the web repo): one picture
-    per request, only when the player presses Add, only for a picture linked
-    to a listed shop's `FILLED_MAP` or bundle offer of any colour (`BUNDLE`,
-    `RED_BUNDLE`…, sent as the feed writes it), at the **shop deals'**
-    place of that shop; `part`/`parts` only for bundles; `map.colors` is base64
-    of the 16,384 indices as raw deflate. `MapArtReportTest` compares with
-    `http-map-art.json` after inflating (any deflate level will do: only the
-    inflated indices count).
+    per request, only when the player presses Add. Always `map`, `name` (the
+    map's own) and `seen`; the link is optional, all or none: the **shop
+    deals'** place of the shop and `item` for a `FILLED_MAP` or bundle offer
+    of any colour (`BUNDLE`, `RED_BUNDLE`…, as the feed writes it),
+    `part`/`parts` only for bundles. Sending a picture again with a link adds
+    the link. `map.colors` is base64 of the 16,384 indices as raw deflate.
+    `MapArtReportTest` compares with `http-map-art.json` and
+    `http-map-art-unlinked.json` after inflating (any deflate level will do:
+    only the inflated indices count). The index's `gallery` lists every
+    published picture, linked or not.
     Read the index with `If-None-Match` at most every 5 minutes, only while the
     gallery or a notice needs it. Copy `docs/map-art/example-index.json` to
     `src/test/resources/map-art/` when it changes.

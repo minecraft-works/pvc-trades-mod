@@ -244,38 +244,33 @@ public final class MapArtCache {
     }
 
     /**
-     * The website took a picture for its link.
+     * The website took a picture.
      *
-     * @param link the link it was sent for: a picture linked elsewhere since is left as it is
+     * @param link the link the request carried, {@code null} when it went on its own
      * @param published true when published (204), false when it waits for review (202)
      */
-    public void sent(String hash, Link link, boolean published, long now) {
+    public void sent(String hash, @Nullable Link link, boolean published, long now) {
         Picture picture = picture(hash);
-        Link current = picture == null ? null : picture.link();
-        if (picture == null || current == null || !current.sameItem(link)) {
+        if (picture == null) {
             return;
         }
-        picture.setState(published ? Picture.State.SENT : Picture.State.PENDING);
+        picture.sent(link, published);
         changed(now);
     }
 
     /**
-     * Marks the pictures the website shows for their linked item as on the website, and those it no longer
-     * shows as linked again.
+     * Marks the pictures the website's gallery (or their linked item) shows as on the website, those it no longer
+     * shows as not sent, and whether it has each one's link.
      */
     public void markOnSite(MapArtIndex index, long now) {
         load();
         for (Picture picture : pictures.values()) {
-            Link link = picture.link();
-            if (link == null || picture.state() == Picture.State.FORGOTTEN) {
+            if (picture.state() == Picture.State.FORGOTTEN) {
                 continue;
             }
-            boolean listed = index.lists(link, picture.hash());
-            if (listed && picture.state() != Picture.State.ON_SITE) {
-                picture.setState(Picture.State.ON_SITE);
-                changed(now);
-            } else if (!listed && picture.state() == Picture.State.ON_SITE) {
-                picture.setState(Picture.State.LINKED);
+            Link link = picture.link();
+            boolean withLink = link != null && index.lists(link, picture.hash());
+            if (picture.markOnSite(index.inGallery(picture.hash()), withLink)) {
                 changed(now);
             }
         }

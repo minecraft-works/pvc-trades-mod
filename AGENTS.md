@@ -72,7 +72,9 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 - `sync/`, `route/`, `deals/`, `report/`, `mapart/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
 - Map art (ADR-049 in the web repo) is collected only on the trade server and
-  sent only when the player presses Add; a listed shop's trade window gets the
+  sent only when the player presses Add, linked or on its own (linking is
+  optional; a picture sent before it was linked can be sent again to add the
+  link, `Picture.needsLink`); a listed shop's trade window gets the
   "Map art" button, an unlisted one ShopReporter's, never both. Thumbnails are
   textures made only for those in view and released when the gallery closes.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);

@@ -82,7 +82,8 @@ class MapArtCacheTest {
         assertEquals(slot, cache.offered(9));
         cache.see(sighting(garden, 9, "", FRAME), garden, 2_000);
         assertEquals(slot, cache.picture(hash).link());
-        assertEquals(Picture.State.LINKED, cache.picture(hash).state());
+        assertEquals(Picture.State.NEW, cache.picture(hash).state());
+        assertTrue(cache.picture(hash).isLinked());
 
         byte[] shelf = picture(3);
         cache.see(sighting(shelf, 10, "Shelf", FRAME), shelf, 3_000);
@@ -123,23 +124,60 @@ class MapArtCacheTest {
         String hash = MapColors.hash(sunset);
         Link link = Link.map(SHOP, "Sunset", Link.Source.HAND);
         cache.see(sighting(sunset, 4711, "Sunset", FRAME), sunset, 1_000);
+        assertTrue(cache.picture(hash).canAdd());
 
-        cache.sent(hash, link, false, 2_000);
-        assertEquals(Picture.State.NEW, cache.picture(hash).state());
-        cache.link(hash, link, 2_000);
-        cache.sent(hash, link, false, 2_000);
+        // On its own, waiting for review: nothing to add until it is linked
+        cache.sent(hash, null, false, 2_000);
         assertEquals(Picture.State.PENDING, cache.picture(hash).state());
+        assertFalse(cache.picture(hash).canAdd());
+        cache.link(hash, link, 2_000);
+        assertTrue(cache.picture(hash).needsLink());
+        cache.sent(hash, link, true, 2_500);
+        assertFalse(cache.picture(hash).canAdd());
+
+        // The index lists it in the gallery and for the item
         cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 3_000);
         assertEquals(Picture.State.ON_SITE, cache.picture(hash).state());
-        // Linked to the same item again: still on the website
+        assertTrue(cache.picture(hash).isLinkOnSite());
+        // Linked to the same item again: still there; to another, its link can be added
         cache.link(hash, Link.map(SHOP, "Sunset", Link.Source.TRADE), 4_000);
+        assertTrue(cache.picture(hash).isLinkOnSite());
+        cache.link(hash, Link.map(SHOP, "Elsewhere", Link.Source.HAND), 4_500);
+        assertTrue(cache.picture(hash).needsLink());
+        cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 4_600);
+        assertTrue(cache.picture(hash).needsLink());
         assertEquals(Picture.State.ON_SITE, cache.picture(hash).state());
+
+        // Gone from the website: it may be sent again
         cache.markOnSite(MapArtIndex.EMPTY, 5_000);
-        assertEquals(Picture.State.LINKED, cache.picture(hash).state());
-        cache.sent(hash, link, true, 6_000);
+        assertEquals(Picture.State.NEW, cache.picture(hash).state());
+        assertNull(cache.picture(hash).sentLink());
+        assertTrue(cache.picture(hash).canAdd());
+        assertFalse(cache.picture(hash).needsLink());
+    }
+
+    @Test
+    void aPictureSentOnItsOwnIsOnTheWebsiteFromTheGallery() {
+        MapArtCache cache = cache();
+        byte[] chess = MapArtReportTest.unlinkedPicture();
+        String hash = MapColors.hash(chess);
+        cache.see(sighting(chess, 902, "Chess", FRAME), chess, 1_000);
+        cache.sent(hash, null, true, 2_000);
         assertEquals(Picture.State.SENT, cache.picture(hash).state());
-        cache.link(hash, Link.map(SHOP, "Elsewhere", Link.Source.HAND), 7_000);
-        assertEquals(Picture.State.LINKED, cache.picture(hash).state());
+        cache.save();
+
+        cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 3_000);
+
+        assertEquals(Picture.State.ON_SITE, cache.picture(hash).state());
+        assertFalse(cache.picture(hash).canAdd());
+        cache.link(hash, Link.map(SHOP, "Chess", Link.Source.HAND), 4_000);
+        assertTrue(cache.picture(hash).needsLink());
+        cache.sent(hash, Link.map(SHOP, "Chess", Link.Source.HAND), false, 5_000);
+        assertFalse(cache.picture(hash).canAdd());
+        cache.save();
+        Picture kept = cache().picture(hash);
+        assertEquals(Picture.State.ON_SITE, kept.state());
+        assertEquals("Chess", kept.sentLink().name());
     }
 
     @Test
@@ -202,7 +240,7 @@ class MapArtCacheTest {
         assertEquals(slot, kept.link());
         assertEquals(bundle, kept.bundle());
         assertEquals(FRAME, kept.seen());
-        assertEquals(Picture.State.LINKED, kept.state());
+        assertEquals(Picture.State.NEW, kept.state());
         assertEquals(slot, again.offered(7));
         assertTrue(again.isForgotten(MapColors.hash(gone)));
         assertEquals("item frame at -56 67 57", FRAME.describe());

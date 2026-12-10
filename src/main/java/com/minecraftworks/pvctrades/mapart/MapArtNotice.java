@@ -57,8 +57,8 @@ public final class MapArtNotice {
     }
 
     /**
-     * The words for pictures as the cache has them now: forgotten ones left out, "for sale here" those linked to
-     * a listed shop's item and neither sent nor on the website.
+     * The words for pictures as the cache has them now: forgotten ones and those the website shows already left
+     * out, "for sale here" those linked to a listed shop's item.
      *
      * @return the words, or {@code null} when none of them is left
      */
@@ -67,11 +67,11 @@ public final class MapArtNotice {
         int forSale = 0;
         for (String hash : hashes) {
             Picture picture = cache.picture(hash);
-            if (picture == null) {
+            if (picture == null || picture.state() == Picture.State.ON_SITE) {
                 continue;
             }
             total++;
-            if (picture.state() == Picture.State.LINKED) {
+            if (picture.isLinked()) {
                 forSale++;
             }
         }
@@ -79,16 +79,13 @@ public final class MapArtNotice {
     }
 
     /**
-     * The notice's words, e.g. "6 new map art pictures, 4 for sale here and not on the website yet."
+     * The notice's words, e.g. "6 new map art pictures (4 for sale here)."
      *
-     * @param total the new pictures
-     * @param forSale those of them linked to a listed shop's item and not on the website
+     * @param total the new pictures the website doesn't show
+     * @param forSale those of them linked to a listed shop's item
      */
     public static String text(int total, int forSale) {
         String pictures = total + " new map art " + (total == 1 ? "picture" : "pictures");
-        if (forSale == 0) {
-            return pictures + ".";
-        }
-        return pictures + ", " + forSale + " for sale here and not on the website yet.";
+        return forSale == 0 ? pictures + "." : pictures + " (" + forSale + " for sale here).";
     }
 }

@@ -2,8 +2,10 @@ package com.minecraftworks.pvctrades.mapart;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -14,11 +16,12 @@ import org.jspecify.annotations.Nullable;
  * The website's map art, version 1: the history Worker's {@code GET /map-art} (docs/map-art.md in the web
  * repository). Unknown fields are ignored; an invalid shop or item is skipped.
  *
- * @param shops every shop with published pictures
+ * @param shops every shop with published pictures linked to its items
+ * @param gallery the hashes of every published picture, linked or not
  */
-public record MapArtIndex(List<Shop> shops) {
+public record MapArtIndex(List<Shop> shops, Set<String> gallery) {
     public static final int VERSION = 1;
-    public static final MapArtIndex EMPTY = new MapArtIndex(List.of());
+    public static final MapArtIndex EMPTY = new MapArtIndex(List.of(), Set.of());
 
     /** A shop with pictures, at its place as the shop deals give it. */
     public record Shop(int x, int y, int z, String world, List<Item> items) {}
@@ -58,7 +61,23 @@ public record MapArtIndex(List<Shop> shops) {
                 }
             }
         }
-        return new MapArtIndex(List.copyOf(shops));
+        Set<String> gallery = new LinkedHashSet<>();
+        JsonElement pictures = root.get("gallery");
+        if (pictures != null && pictures.isJsonArray()) {
+            for (JsonElement picture : pictures.getAsJsonArray()) {
+                JsonElement hash =
+                        picture.isJsonObject() ? picture.getAsJsonObject().get("hash") : null;
+                if (hash != null && hash.isJsonPrimitive()) {
+                    gallery.add(hash.getAsString());
+                }
+            }
+        }
+        return new MapArtIndex(List.copyOf(shops), Collections.unmodifiableSet(gallery));
+    }
+
+    /** Whether the website's gallery shows the picture. */
+    public boolean inGallery(String hash) {
+        return gallery.contains(hash);
     }
 
     /** Whether the website shows this picture for the linked item (for a bundle: in its slot). */

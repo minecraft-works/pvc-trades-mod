@@ -81,16 +81,20 @@ of the sync account: don't share it.
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past (locked maps, as map art is, and maps a trade window offers), per server in
   `config/pvctrades/map-art/<server>/` (at most 5,000; nothing leaves your computer
-  unless you add it). It links each to a listed shop's map or bundle (of any colour): exactly when that
+  unless you add it). Any picture can be added to the website's Map Art gallery, with
+  its name and where you saw it. Linking it to a listed shop's map or bundle (of any colour)
+  is optional and also shows it with that trade: the mod links it exactly when that
   shop's trade window offers it, else by its name when a shop within 16 blocks sells a
-  map of that name. The chat says when new ones came, with **[View]** (a setting turns
-  it off). `/pvctrades maps` opens the gallery: For sale (linked), New and All, a mark
-  for new, on the website ✔ and sent for review ⏳; the selected picture with where you
-  saw it and its shop's offer, **Add to PVC Trades** (`POST /map-art`, one picture),
-  **Link to…** (the map and bundle trades of the listed shops within 32 blocks) and
-  **Forget**. A listed shop's trade window that sells map art gets a **Map art (3 of 5)**
-  button with that shop's pictures. What the website shows already (`GET /map-art` of the
-  history Worker, at most every 5 minutes while needed) is marked on the website.
+  map of that name, or you choose. The chat says when new ones came ("6 new map art
+  pictures (4 for sale here)"), with **[View]** (a setting turns it off). `/pvctrades maps`
+  opens the gallery: All, For sale (linked) and New, a mark for new, on the website ✔
+  and sent for review ⏳; the selected picture with where you saw it and its shop's
+  offer, **Add to PVC Trades** (`POST /map-art`, one picture; **Add link to PVC Trades**
+  for a picture sent before it was linked), **Link to…** (the map and bundle trades of
+  the listed shops within 32 blocks) and **Forget**. A listed shop's trade window that
+  sells map art gets a **Map art (3 of 5)** button with that shop's pictures. What the
+  website shows already (`GET /map-art` of the history Worker, at most every 5 minutes
+  while needed) is marked on the website.
 - **Player name**: sets `prefs.player` so the web knows who "me" is.
 - **Connection**: one WebSocket while on the server; reconnects with backoff
   (1 s doubling to 60 s, jitter) and `since`, resends unacknowledged changes,
