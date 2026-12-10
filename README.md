@@ -95,6 +95,13 @@ of the sync account: don't share it.
   sells map art gets a **Map art (3 of 5)** button with that shop's pictures. What the
   website shows already (`GET /map-art` of the history Worker, at most every 5 minutes
   while needed) is marked on the website.
+- **Larger pictures**: maps side by side in item frames on one wall (facing the same way,
+  up to 16 × 16) are one picture. The gallery shows it whole, each map turned as its frame
+  turns it, with its size ("3 × 2 maps"); its maps aren't listed again under All. **Add to
+  PVC Trades** sends each of its maps the website lacks, then how they hang together
+  (`POST /map-art/piece`), showing "Adding 3 of 7…" (after too many at once it waits a
+  minute and goes on). The chat counts it as one ("6 new map art pictures (1 larger
+  picture, 4 for sale here)"). Frames on floors and ceilings are not joined.
 - **Player name**: sets `prefs.player` so the web knows who "me" is.
 - **Connection**: one WebSocket while on the server; reconnects with backoff
   (1 s doubling to 60 s, jitter) and `since`, resends unacknowledged changes,

@@ -1,14 +1,11 @@
 package com.minecraftworks.pvctrades;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.gui.GuiGraphics;
@@ -16,29 +13,24 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.world.level.material.MapColor;
 
 import com.minecraftworks.pvctrades.deals.DealText;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapArtLinker;
-import com.minecraftworks.pvctrades.mapart.MapColors;
 import com.minecraftworks.pvctrades.mapart.Picture;
+import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
- * The collected map art pictures ({@code /pvctrades maps}): a grid of thumbnails on the left, the selected
- * picture with where it was seen, its link and its buttons on the right. Thumbnails are textures made from the
- * pictures' indices with the game's own map palette, only for those in view, and freed when it closes.
+ * The collected map art ({@code /pvctrades maps}): a grid of thumbnails on the left, the selected picture with where
+ * it was seen, its link and its buttons on the right. A larger picture (maps side by side on a wall) is one entry,
+ * drawn whole; its maps aren't listed again under All. Textures come from {@link MapArtTextures}.
  */
 final class MapArtScreen extends Screen {
-    private static final int SIDE = 128;
     private static final int THUMB = 64;
     private static final int GAP = 4;
     private static final int MARGIN = 8;
@@ -53,10 +45,6 @@ final class MapArtScreen extends Screen {
     private static final int LINE = 10;
     /** Lines of text the panel keeps room for under the picture. */
     private static final int TEXT_LINES = 7;
-    /** Textures made in one frame at most, so scrolling never stalls. */
-    private static final int TEXTURES_PER_FRAME = 6;
-    /** Textures kept at most (64 kB each): past it those out of view are freed. */
-    private static final int MAX_TEXTURES = 256;
 
     private static final int WHITE = 0xFFFFFFFF;
     private static final int GREY = 0xFFAAAAAA;
@@ -69,6 +57,7 @@ final class MapArtScreen extends Screen {
     private static final long HOUR = 60 * MINUTE;
     private static final long DAY = 24 * HOUR;
     private static final double PANEL_SHARE = 0.45;
+    private static final String PIECE = "piece:";
 
     /** Which pictures the grid shows. */
     enum Filter {
@@ -83,27 +72,45 @@ final class MapArtScreen extends Screen {
         }
     }
 
+    /** One thumbnail: a picture or a larger picture. */
+    private record Entry(
+            @Nullable Picture picture, @Nullable Piece piece) {
+        String id() {
+            Piece wall = piece;
+            Picture map = picture;
+            return wall != null ? PIECE + wall.key() : map != null ? map.hash() : "";
+        }
+
+        long firstSeen() {
+            Piece wall = piece;
+            Picture map = picture;
+            return wall != null ? wall.firstSeen() : map != null ? map.firstSeen() : 0;
+        }
+
+        Picture.State state() {
+            Piece wall = piece;
+            Picture map = picture;
+            return wall != null ? wall.state() : map != null ? map.state() : Picture.State.NEW;
+        }
+    }
+
     private final MapArtController controller;
     private final MapArtCache cache;
+    private final MapArtTextures textures;
     private @Nullable Position shop;
     /** Pictures found after this are new: the gallery opened then before. */
     private final long newSince;
 
     private Filter filter = Filter.ALL;
-    private List<Picture> shown = List.of();
+    private List<Entry> shown = List.of();
     private @Nullable String selected;
     private int scroll;
     private long shownRevision = -1;
     private @Nullable String sending;
-    /** The picture whose sending failed last, and why. */
+    /** The entry whose sending failed last, and why. */
     private @Nullable String failed;
 
     private String failure = "";
-    private final Map<String, Identifier> textures = new HashMap<>();
-    /** The thumbnails the last frame drew. */
-    private final Set<String> drawn = new HashSet<>();
-
-    private final Set<String> unreadable = new HashSet<>();
 
     private int columns = 1;
     private int gridWidth;
@@ -118,6 +125,7 @@ final class MapArtScreen extends Screen {
         super(Component.literal("Map art"));
         this.controller = controller;
         this.cache = cache;
+        this.textures = new MapArtTextures(minecraft, cache);
         this.shop = shop;
         this.newSince = cache.openGallery(System.currentTimeMillis());
     }
@@ -159,8 +167,6 @@ final class MapArtScreen extends Screen {
                 .build());
         linkTo = addRenderableWidget(Button.builder(Component.literal("Link to…"), pressed -> linkTo())
                 .bounds(panelX, bottom, half, BUTTON_HEIGHT)
-                .tooltip(Tooltip.create(
-                        Component.literal("Choose the map or bundle of a listed shop nearby that this picture shows.")))
                 .build());
         forget = addRenderableWidget(Button.builder(Component.literal("Forget"), pressed -> forget())
                 .bounds(panelX + panelWidth - half, bottom, half, BUTTON_HEIGHT)
@@ -173,16 +179,23 @@ final class MapArtScreen extends Screen {
     public void removed() {
         super.removed();
         controller.galleryShown(false);
-        for (Identifier texture : textures.values()) {
-            minecraft.getTextureManager().release(texture);
-        }
-        textures.clear();
+        textures.close();
     }
 
-    /** Picks the pictures of the filter and the shop, and keeps a selection. */
+    /** Picks the entries of the filter and the shop, and keeps a selection. */
     private void refresh() {
         shownRevision = cache.revision();
-        List<Picture> pictures = new ArrayList<>();
+        List<Entry> entries = new ArrayList<>();
+        Position only = shop;
+        if (filter != Filter.FOR_SALE) {
+            for (Piece piece : cache.pieces()) {
+                if ((filter == Filter.ALL || piece.firstSeen() > newSince) && (only == null || sells(piece, only))) {
+                    entries.add(new Entry(null, piece));
+                }
+            }
+        }
+        // A larger picture's maps are in it; For sale lists every linked map, as shops sell them one by one
+        Set<String> inPieces = filter == Filter.FOR_SALE ? Set.of() : cache.pieceHashes();
         for (Picture picture : cache.pictures()) {
             Link link = picture.link();
             boolean matches = switch (filter) {
@@ -190,24 +203,43 @@ final class MapArtScreen extends Screen {
                 case NEW -> picture.firstSeen() > newSince;
                 case ALL -> true;
             };
-            Position only = shop;
-            if (matches && (only == null || (link != null && link.isAt(only)))) {
-                pictures.add(picture);
+            if (matches && !inPieces.contains(picture.hash()) && (only == null || (link != null && link.isAt(only)))) {
+                entries.add(new Entry(picture, null));
             }
         }
-        shown = List.copyOf(pictures);
+        entries.sort(Comparator.comparingLong(Entry::firstSeen).reversed());
+        shown = List.copyOf(entries);
         String current = selected;
-        if (current == null
-                || shown.stream().noneMatch(picture -> picture.hash().equals(current))) {
-            selected = shown.isEmpty() ? null : shown.getFirst().hash();
+        if (current == null || shown.stream().noneMatch(entry -> entry.id().equals(current))) {
+            selected = shown.isEmpty() ? null : shown.getFirst().id();
         }
         scroll = Math.clamp(scroll, 0, maxScroll());
         updateButtons();
     }
 
-    private @Nullable Picture selected() {
-        String hash = selected;
-        return hash == null ? null : cache.picture(hash);
+    /** Whether a shop sells one of a larger picture's maps. */
+    private boolean sells(Piece piece, Position at) {
+        for (String hash : piece.layout().hashes()) {
+            Picture picture = cache.picture(hash);
+            Link link = picture == null ? null : picture.link();
+            if (link != null && link.isAt(at)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private @Nullable Entry selected() {
+        String id = selected;
+        if (id == null) {
+            return null;
+        }
+        if (id.startsWith(PIECE)) {
+            Piece piece = cache.piece(id.substring(PIECE.length()));
+            return piece == null ? null : new Entry(null, piece);
+        }
+        Picture picture = cache.picture(id);
+        return picture == null ? null : new Entry(picture, null);
     }
 
     private void updateButtons() {
@@ -217,9 +249,19 @@ final class MapArtScreen extends Screen {
         if (addButton == null || linkButton == null || forgetButton == null) {
             return;
         }
-        Picture picture = selected();
+        Entry entry = selected();
+        Picture picture = entry == null ? null : entry.picture();
+        Piece piece = entry == null ? null : entry.piece();
+        forgetButton.active = entry != null;
         linkButton.active = picture != null;
-        forgetButton.active = picture != null;
+        linkButton.setTooltip(Tooltip.create(Component.literal(
+                piece != null
+                        ? "A larger picture's maps are linked one by one: find them under For sale."
+                        : "Choose the map or bundle of a listed shop nearby that this picture shows.")));
+        if (piece != null) {
+            updateAddPiece(addButton, piece);
+            return;
+        }
         if (picture == null) {
             addButton.active = false;
             addButton.setTooltip(null);
@@ -243,6 +285,20 @@ final class MapArtScreen extends Screen {
         addButton.setTooltip(why == null ? null : Tooltip.create(Component.literal(why)));
     }
 
+    private void updateAddPiece(Button addButton, Piece piece) {
+        String progress = controller.pieceProgress(piece.key());
+        addButton.setMessage(Component.literal(progress != null ? progress : stateLabel(piece.state())));
+        addButton.active = progress == null && piece.canAdd() && controller.canSend();
+        addButton.setTooltip(
+                !piece.canAdd() || progress != null
+                        ? null
+                        : Tooltip.create(Component.literal(
+                                controller.canSend()
+                                        ? "Adds its " + piece.layout().maps() + " maps and how they hang together to"
+                                                + " the PVC Trades website, for everyone."
+                                        : "Pair this game with PVC Trades first: /pvctrades pair <code>.")));
+    }
+
     /** The Add button's words for a picture, as it stands. */
     private static String addLabel(Picture picture) {
         if (picture.needsLink()) {
@@ -255,49 +311,68 @@ final class MapArtScreen extends Screen {
                 && !picture.isLinkOnSite()
                 && sentWith != null
                 && sentWith.sameItem(link);
-        return switch (picture.state()) {
+        return linkPending ? "Link sent ✔" : stateLabel(picture.state());
+    }
+
+    private static String stateLabel(Picture.State state) {
+        return switch (state) {
             case NEW, FORGOTTEN -> "Add to PVC Trades";
             case SENT -> "Added ✔";
             case PENDING -> "Sent for review ✔";
-            case ON_SITE -> linkPending ? "Link sent ✔" : "On the website ✔";
+            case ON_SITE -> "On the website ✔";
         };
     }
 
     private void add() {
-        Picture picture = selected();
-        if (picture == null) {
+        Entry entry = selected();
+        if (entry == null) {
             return;
         }
-        sending = picture.hash();
+        String id = entry.id();
         failed = null;
+        Piece piece = entry.piece();
+        Picture picture = entry.picture();
+        if (piece != null) {
+            controller.sendPiece(piece, (sent, message) -> done(id, sent, message));
+        } else if (picture != null) {
+            sending = picture.hash();
+            controller.send(picture, (sent, message) -> {
+                sending = null;
+                done(id, sent, message);
+            });
+        }
         updateButtons();
-        controller.send(picture, (sent, message) -> {
-            sending = null;
-            if (sent == MapArtController.Sent.FAILED) {
-                failure = message;
-                failed = picture.hash();
-            }
-            updateButtons();
-        });
+    }
+
+    private void done(String id, MapArtController.Sent sent, String message) {
+        if (sent == MapArtController.Sent.FAILED) {
+            failure = message;
+            failed = id;
+        }
+        updateButtons();
     }
 
     private void linkTo() {
-        Picture picture = selected();
+        Entry entry = selected();
+        Picture picture = entry == null ? null : entry.picture();
         if (picture != null) {
             minecraft.setScreen(new MapArtLinkScreen(this, controller, picture));
         }
     }
 
     private void forget() {
-        Picture picture = selected();
-        if (picture == null) {
+        Entry entry = selected();
+        if (entry == null) {
             return;
         }
-        Identifier texture = textures.remove(picture.hash());
-        if (texture != null) {
-            minecraft.getTextureManager().release(texture);
+        Piece piece = entry.piece();
+        Picture picture = entry.picture();
+        if (piece != null) {
+            cache.forgetPiece(piece.key(), System.currentTimeMillis());
+        } else if (picture != null) {
+            textures.release(picture.hash());
+            cache.forget(picture.hash(), System.currentTimeMillis());
         }
-        cache.forget(picture.hash(), System.currentTimeMillis());
         selected = null;
         refresh();
     }
@@ -305,9 +380,10 @@ final class MapArtScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         super.render(graphics, mouseX, mouseY, delta);
+        textures.startFrame();
         graphics.drawCenteredString(font, title, width / 2, MARGIN, WHITE);
-        renderGrid(graphics);
         renderPanel(graphics);
+        renderGrid(graphics);
     }
 
     private void renderGrid(GuiGraphics graphics) {
@@ -324,8 +400,6 @@ final class MapArtScreen extends Screen {
             return;
         }
         graphics.enableScissor(MARGIN, GRID_TOP, MARGIN + gridWidth, bottom);
-        drawn.clear();
-        int made = 0;
         for (int i = scroll * columns; i < shown.size(); i++) {
             int row = i / columns - scroll;
             int x = MARGIN + (i % columns) * (THUMB + GAP);
@@ -333,43 +407,48 @@ final class MapArtScreen extends Screen {
             if (y >= bottom) {
                 break;
             }
-            Picture picture = shown.get(i);
-            drawn.add(picture.hash());
+            Entry entry = shown.get(i);
             graphics.fill(x, y, x + THUMB, y + THUMB, BACKDROP);
-            Identifier texture = textures.get(picture.hash());
-            if (texture == null && made < TEXTURES_PER_FRAME) {
-                texture = texture(picture.hash());
-                made++;
-            }
-            if (texture != null) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, THUMB, THUMB, SIDE, SIDE, SIDE, SIDE);
-            }
-            marks(graphics, picture, x, y);
-            if (picture.hash().equals(selected)) {
+            draw(graphics, entry, x, y, THUMB, false);
+            marks(graphics, entry, x, y);
+            if (entry.id().equals(selected)) {
                 graphics.renderOutline(x - 1, y - 1, THUMB + 2, THUMB + 2, WHITE);
             }
         }
         graphics.disableScissor();
     }
 
-    /** The corner marks: new at the top left, on the website ✔ or sent for review ⏳ at the top right. */
-    private void marks(GuiGraphics graphics, Picture picture, int x, int y) {
-        if (picture.firstSeen() > newSince) {
+    private void draw(GuiGraphics graphics, Entry entry, int x, int y, int size, boolean now) {
+        Piece piece = entry.piece();
+        Picture picture = entry.picture();
+        if (piece != null) {
+            textures.drawPiece(graphics, piece.layout(), x, y, size, now);
+        } else if (picture != null) {
+            textures.draw(graphics, picture.hash(), 0, x, y, size, now);
+        }
+    }
+
+    /** The corner marks: new at the top left, on the website ✔ or sent for review ⏳ at the top right, a size. */
+    private void marks(GuiGraphics graphics, Entry entry, int x, int y) {
+        if (entry.firstSeen() > newSince) {
             mark(graphics, "new", x + 1, y + 1, YELLOW);
         }
-        @Nullable String state = switch (picture.state()) {
+        @Nullable String state = switch (entry.state()) {
             case SENT, ON_SITE -> "✔";
             case PENDING -> "⏳";
             default -> null;
         };
         if (state != null) {
-            int markWidth = font.width(state);
             mark(
                     graphics,
                     state,
-                    x + THUMB - markWidth - 2,
+                    x + THUMB - font.width(state) - 2,
                     y + 1,
-                    picture.state() == Picture.State.PENDING ? ORANGE : GREEN);
+                    entry.state() == Picture.State.PENDING ? ORANGE : GREEN);
+        }
+        Piece piece = entry.piece();
+        if (piece != null) {
+            mark(graphics, piece.layout().width() + "×" + piece.layout().height(), x + 1, y + THUMB - LINE - 1, WHITE);
         }
     }
 
@@ -379,8 +458,8 @@ final class MapArtScreen extends Screen {
     }
 
     private void renderPanel(GuiGraphics graphics) {
-        Picture picture = selected();
-        if (picture == null) {
+        Entry entry = selected();
+        if (entry == null) {
             return;
         }
         int buttonsTop = height - MARGIN - 2 * BUTTON_HEIGHT - GAP;
@@ -388,15 +467,36 @@ final class MapArtScreen extends Screen {
         int size = Math.clamp(Math.min(Math.min(MAX_PREVIEW, panelWidth), room), MIN_PREVIEW, MAX_PREVIEW);
         int x = panelX + (panelWidth - size) / 2;
         graphics.fill(x, ROW, x + size, ROW + size, BACKDROP);
-        Identifier texture = textures.get(picture.hash());
-        if (texture == null) {
-            texture = texture(picture.hash());
-        }
-        if (texture != null) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, ROW, 0, 0, size, size, SIDE, SIDE, SIDE, SIDE);
-        }
+        draw(graphics, entry, x, ROW, size, true);
         int y = ROW + size + GAP;
-        y = text(graphics, picture.name().isEmpty() ? "Unnamed map" : picture.name(), y, WHITE);
+        Piece piece = entry.piece();
+        Picture picture = entry.picture();
+        if (piece != null) {
+            y = text(graphics, piece.name().isEmpty() ? "Unnamed picture" : piece.name(), y, WHITE);
+            y = text(graphics, piece.layout().describe(), y, GREY);
+            y = text(graphics, piece.seen().describe() + " (top left), " + ago(piece.lastSeen()), y, GREY);
+        } else if (picture != null) {
+            y = pictureText(graphics, picture, y);
+        }
+        @Nullable String state = switch (entry.state()) {
+            case SENT -> "Added to the website ✔";
+            case PENDING -> "Sent for review ⏳";
+            case ON_SITE -> "On the website ✔";
+            default -> null;
+        };
+        if (state != null) {
+            y = text(graphics, state, y, entry.state() == Picture.State.PENDING ? ORANGE : GREEN);
+        }
+        if (picture != null && picture.needsLink()) {
+            y = text(graphics, "Its link to the shop's trade isn't on the website yet.", y, GREY);
+        }
+        if (entry.id().equals(failed)) {
+            text(graphics, failure, y, ORANGE);
+        }
+    }
+
+    private int pictureText(GuiGraphics graphics, Picture picture, int top) {
+        int y = text(graphics, picture.name().isEmpty() ? "Unnamed map" : picture.name(), top, WHITE);
         y = text(graphics, picture.seen().describe() + ", " + ago(picture.lastSeen()), y, GREY);
         Link link = picture.link();
         y = text(
@@ -414,21 +514,7 @@ final class MapArtScreen extends Screen {
                     y,
                     GREY);
         }
-        @Nullable String state = switch (picture.state()) {
-            case SENT -> "Added to the website ✔";
-            case PENDING -> "Sent for review ⏳";
-            case ON_SITE -> "On the website ✔";
-            default -> null;
-        };
-        if (state != null) {
-            y = text(graphics, state, y, picture.state() == Picture.State.PENDING ? ORANGE : GREEN);
-        }
-        if (picture.needsLink()) {
-            y = text(graphics, "Its link to the shop's trade isn't on the website yet.", y, GREY);
-        }
-        if (picture.hash().equals(failed)) {
-            text(graphics, failure, y, ORANGE);
-        }
+        return y;
     }
 
     /** Draws wrapped text in the panel, at most to the buttons; the next line's y. */
@@ -444,7 +530,6 @@ final class MapArtScreen extends Screen {
         }
         return line;
     }
-
     /** e.g. "3d maps (Ann): Shelf for 1× Diamond block, Deal −12%" */
     private String describe(Link link) {
         MapArtLinker.Sale sale = MapArtLinker.sale(controller.deals().shops(), link);
@@ -494,29 +579,6 @@ final class MapArtScreen extends Screen {
         return amount + " " + unit + (amount == 1 ? "" : "s");
     }
 
-    /** A picture's texture, made from its indices with the game's map palette; {@code null} when unreadable. */
-    private @Nullable Identifier texture(String hash) {
-        Identifier known = textures.get(hash);
-        if (known != null || unreadable.contains(hash)) {
-            return known;
-        }
-        byte[] colors = cache.colors(hash);
-        if (colors == null || colors.length != MapColors.SIZE) {
-            unreadable.add(hash);
-            return null;
-        }
-        NativeImage image = new NativeImage(SIDE, SIDE, false);
-        for (int i = 0; i < colors.length; i++) {
-            int index = Byte.toUnsignedInt(colors[i]);
-            image.setPixel(
-                    i % SIDE, i / SIDE, index < MapColors.PALETTE_SIZE ? MapColor.getColorFromPackedId(index) : 0);
-        }
-        Identifier id = Identifier.fromNamespaceAndPath(PvcTradesClient.MOD_ID, "map_art/" + hash);
-        minecraft.getTextureManager().register(id, new DynamicTexture(() -> "PVC Trades map art " + hash, image));
-        textures.put(hash, id);
-        return id;
-    }
-
     private int maxScroll() {
         int rows = (shown.size() + columns - 1) / columns;
         int visible = Math.max(1, (height - MARGIN - GRID_TOP + GAP) / (THUMB + GAP));
@@ -539,7 +601,7 @@ final class MapArtScreen extends Screen {
         if (column >= columns || i >= shown.size() || x % (THUMB + GAP) >= THUMB || y % (THUMB + GAP) >= THUMB) {
             return false;
         }
-        selected = shown.get(i).hash();
+        selected = shown.get(i).id();
         updateButtons();
         return true;
     }
@@ -562,21 +624,7 @@ final class MapArtScreen extends Screen {
         } else {
             updateButtons();
         }
-        releaseUnseen();
-    }
-
-    /** Past {@link #MAX_TEXTURES}, frees the textures out of view: between frames, never while one is drawn. */
-    private void releaseUnseen() {
-        if (textures.size() <= MAX_TEXTURES) {
-            return;
-        }
-        textures.entrySet().removeIf(entry -> {
-            if (drawn.contains(entry.getKey()) || entry.getKey().equals(selected)) {
-                return false;
-            }
-            minecraft.getTextureManager().release(entry.getValue());
-            return true;
-        });
+        textures.trim();
     }
 
     @Override

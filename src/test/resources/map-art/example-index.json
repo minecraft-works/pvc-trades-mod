@@ -50,5 +50,35 @@
       },
       "at": 1796936400
     }
+  ],
+  "pieces": [
+    {
+      "key": "3b4183f22a7d3ce5defcf354e0d1b2cf25cdc7a8589fce34a7bd4ea37ae3b3ea",
+      "name": "Sunset",
+      "seen": {
+        "x": -55,
+        "y": 68,
+        "z": 52,
+        "world": "overworld"
+      },
+      "at": 1796940600,
+      "width": 2,
+      "height": 2,
+      "cells": [
+        [
+          "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+          0
+        ],
+        [
+          "754c159b5fdda4c0c54aaac33846db852cf544e1c9b35c6868172434556e42db",
+          0
+        ],
+        null,
+        [
+          "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+          1
+        ]
+      ]
+    }
   ]
 }

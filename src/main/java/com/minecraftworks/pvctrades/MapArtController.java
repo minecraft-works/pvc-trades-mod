@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -59,6 +58,8 @@ import com.minecraftworks.pvctrades.mapart.MapArtNotice;
 import com.minecraftworks.pvctrades.mapart.MapArtReport;
 import com.minecraftworks.pvctrades.mapart.MapColors;
 import com.minecraftworks.pvctrades.mapart.Picture;
+import com.minecraftworks.pvctrades.mapart.Piece;
+import com.minecraftworks.pvctrades.mapart.PieceDetector;
 import com.minecraftworks.pvctrades.report.ShopReport;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
@@ -122,6 +123,7 @@ public final class MapArtController {
     private @Nullable MapArtCache cache;
     private @Nullable String cacheServer;
     private @Nullable TradeWindow window;
+    private @Nullable PieceUpload upload;
     /** The website's index, once fetched. */
     private @Nullable MapArtIndex index;
 
@@ -169,8 +171,17 @@ public final class MapArtController {
         }
         MapArtCache current = cache(client);
         long now = clock.getAsLong();
-        List<String> added = scan(client, level, player, current, now);
+        List<PieceDetector.Frame> frames = new ArrayList<>();
+        List<String> added = scan(client, level, player, current, frames, now);
         notice.arrived(added, now);
+        String world = PvcTradesClient.world(level);
+        List<String> walls = new ArrayList<>();
+        for (PieceDetector.Found found : PieceDetector.find(frames)) {
+            if (current.seePiece(found, world, now)) {
+                walls.add(found.layout().key());
+            }
+        }
+        notice.arrivedPieces(walls, now);
         ShopDeals document = deals.deals();
         if (document.at() != linkedAt) {
             linkedAt = document.at();
@@ -201,6 +212,11 @@ public final class MapArtController {
         cache = null;
         cacheServer = null;
         window = null;
+        PieceUpload running = upload;
+        if (running != null) {
+            running.cancel();
+        }
+        upload = null;
         hashes.clear();
         notice.clear();
         galleryOpen = false;
@@ -312,6 +328,44 @@ public final class MapArtController {
                         Minecraft.getInstance());
     }
 
+    /**
+     * Adds a larger picture: its maps the website lacks, then the piece. One at a time.
+     *
+     * @param done told on the client thread how it went, with a line for the player
+     */
+    public void sendPiece(Piece piece, BiConsumer<Sent, String> done) {
+        MapArtCache current = cache;
+        String token = config.pairedToken();
+        PieceUpload running = upload;
+        if (current == null || token == null || !piece.canAdd()) {
+            done.accept(Sent.FAILED, "This larger picture can't be sent now.");
+            return;
+        }
+        if (running != null && !running.isFinished()) {
+            done.accept(Sent.FAILED, "Wait until the larger picture being added is in.");
+            return;
+        }
+        PieceUpload next = new PieceUpload(
+                new SyncApi(URI.create(config.syncUrl), userAgent),
+                token,
+                current,
+                piece,
+                clock,
+                Minecraft.getInstance(),
+                (sent, line) -> {
+                    say.accept(line);
+                    done.accept(sent, line);
+                });
+        upload = next;
+        next.start();
+    }
+
+    /** How adding a larger picture goes, e.g. "Adding 3 of 7…"; {@code null} when it isn't being added. */
+    public @Nullable String pieceProgress(String key) {
+        PieceUpload running = upload;
+        return running != null && !running.isFinished() && running.key().equals(key) ? running.progress() : null;
+    }
+
     /** Links a picture as the player chose; the website's index is checked for it at the next look. */
     public void link(Picture picture, @Nullable Link link) {
         MapArtCache current = cache;
@@ -338,8 +392,18 @@ public final class MapArtController {
         return current;
     }
 
-    /** The filled maps the client can see: the inventory, item frames, the open trade window's offers. */
-    private List<String> scan(Minecraft client, ClientLevel level, LocalPlayer player, MapArtCache cache, long now) {
+    /**
+     * The filled maps the client can see: the inventory, item frames, the open trade window's offers.
+     *
+     * @param frames gets every item frame, for the larger pictures
+     */
+    private List<String> scan(
+            Minecraft client,
+            ClientLevel level,
+            LocalPlayer player,
+            MapArtCache cache,
+            List<PieceDetector.Frame> frames,
+            long now) {
         List<String> added = new ArrayList<>();
         String world = PvcTradesClient.world(level);
         BlockPos at = player.blockPosition();
@@ -349,14 +413,20 @@ public final class MapArtController {
         }
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof ItemFrame frame) {
-                see(
-                        level,
-                        cache,
-                        frame.getItem(),
-                        seen(Picture.Kind.FRAME, frame.blockPosition(), world),
-                        false,
-                        now,
-                        added);
+                ItemStack item = frame.getItem();
+                BlockPos block = frame.blockPosition();
+                String hash = see(level, cache, item, seen(Picture.Kind.FRAME, block, world), false, now, added);
+                MapId id = item.is(Items.FILLED_MAP) ? item.get(DataComponents.MAP_ID) : null;
+                boolean waiting = hash == null && id != null && level.getMapData(id) == null;
+                frames.add(new PieceDetector.Frame(
+                        block.getX(),
+                        block.getY(),
+                        block.getZ(),
+                        frame.getDirection().getSerializedName(),
+                        hash == null || cache.isForgotten(hash) ? null : hash,
+                        waiting,
+                        frame.getRotation(),
+                        name(item)));
             }
         }
         TradeWindow open = window;
@@ -396,8 +466,8 @@ public final class MapArtController {
         }
     }
 
-    /** Keeps a filled map's picture: a locked one, or any a trade window offers. */
-    private void see(
+    /** Keeps a filled map's picture: a locked one, or any a trade window offers; its hash, {@code null} for none. */
+    private @Nullable String see(
             ClientLevel level,
             MapArtCache cache,
             ItemStack stack,
@@ -406,18 +476,18 @@ public final class MapArtController {
             long now,
             List<String> added) {
         if (!stack.is(Items.FILLED_MAP)) {
-            return;
+            return null;
         }
         MapId id = stack.get(DataComponents.MAP_ID);
         MapItemSavedData data = id == null ? null : level.getMapData(id);
         if (id == null || data == null || !(data.locked || offered)) {
-            return;
+            return null;
         }
         String hash = data.locked ? hashes.get(id.id()) : null;
         byte[] colors = data.colors;
         if (hash == null) {
             if (!MapColors.isPicture(colors)) {
-                return;
+                return null;
             }
             hash = MapColors.hash(colors);
             if (data.locked) {
@@ -427,6 +497,7 @@ public final class MapArtController {
         if (cache.see(new MapArtCache.Sighting(hash, id.id(), name(stack), seen), colors, now)) {
             added.add(hash);
         }
+        return hash;
     }
 
     /** The filled maps in a bundle of any colour ({@code BUNDLE}, {@code RED_BUNDLE}…), in its order. */
@@ -502,7 +573,7 @@ public final class MapArtController {
 
     /** One chat line for the new pictures: after a wait for more, at most every half minute. */
     private void tell(MapArtCache cache, long now) {
-        Set<String> due = notice.due(now);
+        MapArtNotice.Due due = notice.due(now);
         if (due.isEmpty() || !config.mapArtNotice) {
             return;
         }
@@ -570,7 +641,8 @@ public final class MapArtController {
         return custom == null ? "" : custom.getString();
     }
 
-    private static String reason(Throwable cause) {
+    /** Why a request failed, for the chat. */
+    static String reason(Throwable cause) {
         if (cause instanceof SyncApi.SyncApiException refused) {
             return switch (refused.status()) {
                 case 401 -> "this game's pairing is no longer valid.";

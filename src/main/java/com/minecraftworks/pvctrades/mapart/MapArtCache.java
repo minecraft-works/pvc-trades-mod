@@ -9,10 +9,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 
@@ -35,6 +37,8 @@ public final class MapArtCache {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     /** Most pictures kept; past it the oldest that are neither linked nor sent go. */
     public static final int MAX_PICTURES = 5_000;
+    /** Most larger pictures kept; past it the oldest not sent go. */
+    static final int MAX_PIECES = 1_000;
     /** Most map ids remembered from trade windows. */
     static final int MAX_OFFERED = 20_000;
     /** A change is saved this long after it, with those that follow. */
@@ -60,6 +64,7 @@ public final class MapArtCache {
     private final Executor io;
     private final int maxPictures;
     private final Map<String, Picture> pictures = new LinkedHashMap<>();
+    private final Map<String, Piece> pieces = new LinkedHashMap<>();
     private final Map<Integer, String> byMapId = new HashMap<>();
     /** Map id → the listed shop's item a trade window offered it as. */
     private final Map<Integer, Link> offered = new LinkedHashMap<>();
@@ -274,6 +279,113 @@ public final class MapArtCache {
                 changed(now);
             }
         }
+        for (Piece piece : pieces.values()) {
+            boolean listed = index.hasPiece(piece.key());
+            if (listed && piece.state() != Picture.State.ON_SITE && piece.state() != Picture.State.FORGOTTEN) {
+                piece.setState(Picture.State.ON_SITE);
+                changed(now);
+            } else if (!listed && piece.state() == Picture.State.ON_SITE) {
+                piece.setState(Picture.State.NEW);
+                changed(now);
+            }
+        }
+    }
+
+    /**
+     * Keeps a larger picture found on a wall; the same wall seen again is the same piece. A smaller part of it
+     * found before (its frames came in one by one) and not sent goes.
+     *
+     * @return whether the cache didn't have it
+     */
+    public boolean seePiece(PieceDetector.Found found, String world, long now) {
+        load();
+        Piece.Layout layout = found.layout();
+        Picture.Seen seen = new Picture.Seen(Picture.Kind.FRAME, found.x(), found.y(), found.z(), world);
+        Piece piece = pieces.get(layout.key());
+        if (piece != null) {
+            if (piece.state() == Picture.State.FORGOTTEN) {
+                return false;
+            }
+            if (!found.name().isEmpty() && !found.name().equals(piece.name())) {
+                piece.setName(found.name());
+                changed(now);
+            }
+            if (!seen.equals(piece.seen())) {
+                piece.setSeen(seen);
+                changed(now);
+            }
+            if (now - piece.lastSeen() >= LAST_SEEN_STEP_MS) {
+                piece.setLastSeen(now);
+                changed(now);
+            }
+            return false;
+        }
+        Set<String> hashes = layout.hashes();
+        pieces.values()
+                .removeIf(old -> old.state() == Picture.State.NEW
+                        && old.seen().world().equals(world)
+                        && old.seen().place().distanceTo(seen.place()) <= 2 * Piece.MAX_SIDE
+                        && hashes.containsAll(old.layout().hashes()));
+        piece = new Piece(layout, found.name(), seen, now);
+        pieces.put(piece.key(), piece);
+        changed(now);
+        if (pieces.size() > MAX_PIECES) {
+            pieces.values().stream()
+                    .filter(old -> old.state() == Picture.State.NEW)
+                    .min(Comparator.comparingLong(Piece::lastSeen))
+                    .ifPresent(old -> pieces.remove(old.key()));
+        }
+        return true;
+    }
+
+    /** A larger picture that isn't forgotten, or {@code null}. */
+    public @Nullable Piece piece(String key) {
+        load();
+        Piece piece = pieces.get(key);
+        return piece == null || piece.state() == Picture.State.FORGOTTEN ? null : piece;
+    }
+
+    /** The larger pictures, newest first; forgotten ones left out. */
+    public List<Piece> pieces() {
+        load();
+        return pieces.values().stream()
+                .filter(piece -> piece.state() != Picture.State.FORGOTTEN)
+                .sorted(Comparator.comparingLong(Piece::firstSeen).reversed())
+                .toList();
+    }
+
+    /** The pictures that are maps of a larger picture (not forgotten): the galleries show the piece instead. */
+    public Set<String> pieceHashes() {
+        load();
+        Set<String> hashes = new HashSet<>();
+        for (Piece piece : pieces.values()) {
+            if (piece.state() != Picture.State.FORGOTTEN) {
+                hashes.addAll(piece.layout().hashes());
+            }
+        }
+        return hashes;
+    }
+
+    /** Removes a larger picture: not found again on that wall; its maps stay. */
+    public void forgetPiece(String key, long now) {
+        Piece piece = piece(key);
+        if (piece != null) {
+            piece.setState(Picture.State.FORGOTTEN);
+            changed(now);
+        }
+    }
+
+    /**
+     * The website took a larger picture.
+     *
+     * @param published true when published (204), false when it waits for review (202)
+     */
+    public void pieceSent(String key, boolean published, long now) {
+        Piece piece = piece(key);
+        if (piece != null && piece.state() != Picture.State.ON_SITE) {
+            piece.setState(published ? Picture.State.SENT : Picture.State.PENDING);
+            changed(now);
+        }
     }
 
     /** A picture that isn't forgotten, or {@code null}. */
@@ -399,6 +511,9 @@ public final class MapArtCache {
             maps.add(map);
         }
         json.add("offered", maps);
+        JsonArray walls = new JsonArray();
+        pieces.values().forEach(piece -> walls.add(piece.toJson()));
+        json.add("pieces", walls);
         return json;
     }
 
@@ -436,6 +551,15 @@ public final class MapArtCache {
                     }
                 }
             }
+            JsonArray walls = json.getAsJsonArray("pieces");
+            if (walls != null) {
+                for (JsonElement element : walls) {
+                    Piece piece = Piece.fromJson(element);
+                    if (piece != null) {
+                        pieces.put(piece.key(), piece);
+                    }
+                }
+            }
         } catch (IOException | RuntimeException e) {
             LOG.warn("Could not read the map art index {}: starting afresh", index, e);
         }
@@ -446,14 +570,15 @@ public final class MapArtCache {
         changed(now);
     }
 
-    /** Past the limit, the oldest pictures that are neither linked nor sent go. */
+    /** Past the limit, the oldest pictures that are neither linked, sent nor a larger picture's go. */
     private void prune() {
         int over = pictures.size() - maxPictures;
         if (over <= 0) {
             return;
         }
+        Set<String> inPieces = pieceHashes();
         List<Picture> oldest = pictures.values().stream()
-                .filter(picture -> !picture.isKept())
+                .filter(picture -> !picture.isKept() && !inPieces.contains(picture.hash()))
                 .sorted(Comparator.comparingLong(Picture::lastSeen))
                 .limit(over)
                 .toList();
