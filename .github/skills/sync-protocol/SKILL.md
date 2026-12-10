@@ -25,7 +25,7 @@ must never break a version 1 server or client.
    Tests read the examples (`Examples.json(...)`) instead of inventing JSON.
 5. **Pure first**: protocol logic goes in `sync/` (no Minecraft imports) with
    a unit test; `SyncController` only wires it to the game.
-6. **Rate and budget** (ADR-045 in the web repo): presence at most once a
+6. **Rate and budget** (ADR-045 in the web repo): presence at most four times a
    second and only while `watchers > 0`; ping every 50 s; reconnect with
    backoff. Every message costs the account-wide Workers budget.
 7. **Try it against the real Worker** before merging a protocol change: in

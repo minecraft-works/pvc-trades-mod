@@ -3,8 +3,6 @@ package com.minecraftworks.pvctrades;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.jspecify.annotations.Nullable;
-
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -26,15 +24,13 @@ import com.minecraftworks.pvctrades.route.Stop;
 
 /**
  * Markers in the world, drawn on the HUD at the places' screen positions: the route's
- * next stop (at the screen's edge when out of view), and the deals of the shop the player
- * looks at (the one in view nearest the crosshair): all its offers. Other shops get nothing.
+ * next stop (at the screen's edge when out of view), and the deals of the shop whose shopkeeper the
+ * crosshair is on: all its offers. Other shops get nothing.
  */
 final class WorldMarkerHud implements HudElement {
     /** How far from the screen's edge an edge marker stays. */
     private static final int EDGE_MARGIN = 16;
 
-    /** A shop label this close to the crosshair (GUI pixels) opens its offers. */
-    private static final int FOCUS_RADIUS = 60;
     /** Most offers an open label lists. */
     private static final int MAX_OFFERS = 6;
     /** Height of the route marker's point above the stop's block. */
@@ -76,7 +72,7 @@ final class WorldMarkerHud implements HudElement {
             drawRouteMarker(graphics, minecraft, stops.getFirst(), at, taken);
         }
         if (config.deals) {
-            drawShops(graphics, minecraft, taken);
+            drawShops(graphics, minecraft, player, delta.getGameTimeDeltaPartialTick(true), taken);
         }
     }
 
@@ -120,53 +116,45 @@ final class WorldMarkerHud implements HudElement {
         taken.add(box);
     }
 
-    private void drawShops(GuiGraphics graphics, Minecraft minecraft, List<HudBox> taken) {
-        List<Placed> placed = new ArrayList<>();
-        for (DealText.Nearby near : deals.visible()) {
-            Position place = near.shop().place();
-            ScreenPlacement placement = place(
-                    graphics, minecraft, place.x() + 0.5, place.y() + DealsController.LABEL_HEIGHT, place.z() + 0.5);
-            if (placement.onScreen()) {
-                placed.add(new Placed(near.shop(), near.distance(), placement));
-            }
+    private void drawShops(
+            GuiGraphics graphics, Minecraft minecraft, LocalPlayer player, float partialTick, List<HudBox> taken) {
+        Vec3 eyes = player.getEyePosition(partialTick);
+        Vec3 view = player.getViewVector(partialTick);
+        DealText.Nearby looked = DealText.lookedAt(
+                deals.visible(),
+                new Position(eyes.x, eyes.y, eyes.z, Position.OVERWORLD),
+                new Position(view.x, view.y, view.z, Position.OVERWORLD));
+        if (looked == null) {
+            return;
         }
-        @Nullable Placed focus = null;
-        for (Placed label : placed) {
-            double fromCentre = label.placement().distanceFromCentre(graphics.guiWidth(), graphics.guiHeight());
-            if (fromCentre <= FOCUS_RADIUS
-                    && (focus == null
-                            || fromCentre
-                                    < focus.placement()
-                                            .distanceFromCentre(graphics.guiWidth(), graphics.guiHeight()))) {
-                focus = label;
-            }
-        }
+        Position place = looked.shop().place();
+        ScreenPlacement placement =
+                place(graphics, minecraft, place.x() + 0.5, place.y() + DealsController.LABEL_HEIGHT, place.z() + 0.5);
+        Placed focus = new Placed(looked.shop(), looked.distance(), placement);
         Font font = minecraft.font;
-        if (focus != null) {
-            TextTable table = new TextTable(shopLines(focus, offers(focus, font)), font);
-            HudBox box;
-            float scale = scale();
-            if (config.dealsFixed) {
-                // Where the player put it; the shop keeps its small label so it shows which shop this is
-                scale = table.fitScale(scale, graphics.guiWidth(), RouteHud.MARGIN);
-                box = fixedBox(table, config.dealsPosition(), graphics, scale);
-            } else {
-                // The shop looked at always shows, moved aside when something is in its way
-                box = box(table, focus.placement().x(), focus.placement().y(), scale);
-                box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
-            }
-            draw(graphics, font, table, box, scale);
-            taken.add(box);
-            if (config.dealsFixed) {
-                // Its small label shows which shop the box is about: always, moved aside when in the way
-                TextTable small = new TextTable(shopLines(focus, List.of(summary(focus.shop()))), font);
-                HudBox at = box(small, focus.placement().x(), focus.placement().y(), scale());
-                at = clear(at.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
-                draw(graphics, font, small, at, scale());
-                taken.add(at);
-            }
+        TextTable table = new TextTable(shopLines(focus, offers(focus, font)), font);
+        HudBox box;
+        float scale = scale();
+        if (config.dealsFixed) {
+            // Where the player put it; the shop keeps its small label so it shows which shop this is
+            scale = table.fitScale(scale, graphics.guiWidth(), RouteHud.MARGIN);
+            box = fixedBox(table, config.dealsPosition(), graphics, scale);
+        } else {
+            // The shop looked at always shows, moved aside when something is in its way
+            box = box(table, focus.placement().x(), focus.placement().y(), scale);
+            box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
         }
-        // The other shops in view get no label: labels popping up while walking past were too busy
+        draw(graphics, font, table, box, scale);
+        taken.add(box);
+        if (config.dealsFixed) {
+            // Its small label shows which shop the box is about: always, moved aside when in the way
+            TextTable small = new TextTable(shopLines(focus, List.of(summary(focus.shop()))), font);
+            HudBox at = box(small, focus.placement().x(), focus.placement().y(), scale());
+            at = clear(at.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
+            draw(graphics, font, small, at, scale());
+            taken.add(at);
+        }
+        // Only the shop looked at gets a label: labels popping up while walking past were too busy
     }
 
     private static List<TextTable.Row> shopLines(Placed label, List<TextTable.Row> body) {

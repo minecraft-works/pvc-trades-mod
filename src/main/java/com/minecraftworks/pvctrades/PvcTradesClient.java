@@ -69,7 +69,8 @@ public final class PvcTradesClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             controller.tick(
                     client.player == null ? null : position(client.player),
-                    client.getUser().getName());
+                    client.getUser().getName(),
+                    client.player == null ? 0 : client.player.getYRot());
             deals.tick(controller.isInTradeWorld(), client.player);
         });
         ClientCommandRegistrationCallback.EVENT.register(
