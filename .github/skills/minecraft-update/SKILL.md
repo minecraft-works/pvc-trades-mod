@@ -33,5 +33,11 @@ only updates the build tooling.
    `build/run/productionClientGameTest/screenshots/` (under
    `pvcTradesModBuildDir` when a machine sets it). The HUD must show the
    route; after the teleport one stop less.
-6. **Release**: raise `mod_version` (minor for a new Minecraft version) and
+6. **Map colours**: if the version adds `MapColor`s, map art indices go
+   above 247. The website checks pictures against its palette
+   (`MapColors.PALETTE_SIZE` here, `src/map-art/map-colors.ts` and the sync
+   Worker's check there, docs/map-art.md): raise them together, or the mod
+   keeps leaving such pictures out. The gallery draws with the game's own
+   `MapColor.getColorFromPackedId`, so it needs nothing.
+7. **Release**: raise `mod_version` (minor for a new Minecraft version) and
    update the README's Minecraft version.
