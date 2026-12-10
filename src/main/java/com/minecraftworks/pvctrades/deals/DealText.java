@@ -20,6 +20,64 @@ public final class DealText {
     /** A shop near the player, with its horizontal distance in blocks. */
     public record Nearby(ShopDeals.Shop shop, double distance) {}
 
+    /** How far the shopkeeper's box reaches past its block on each side, so aiming at its edge still counts. */
+    private static final double SHOPKEEPER_MARGIN = 0.15;
+    /** Height of the shopkeeper's box above its block (a villager is just under 2 blocks tall). */
+    private static final double SHOPKEEPER_HEIGHT = 2.1;
+
+    /**
+     * The shop whose shopkeeper the player looks at: the first one a ray from the eyes along the view hits,
+     * each shopkeeper a villager-sized box on its block.
+     *
+     * @param shops the shops around the player that can be seen
+     * @param eye the player's eyes
+     * @param look the view direction (any length)
+     * @return the shop, or {@code null} when the crosshair is on none of them
+     */
+    public static @Nullable Nearby lookedAt(List<Nearby> shops, Position eye, Position look) {
+        @Nullable Nearby nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (Nearby near : shops) {
+            Position place = near.shop().place();
+            double[] min = {
+                Math.floor(place.x()) - SHOPKEEPER_MARGIN,
+                Math.floor(place.y()),
+                Math.floor(place.z()) - SHOPKEEPER_MARGIN
+            };
+            double[] max = {
+                Math.floor(place.x()) + 1 + SHOPKEEPER_MARGIN,
+                Math.floor(place.y()) + SHOPKEEPER_HEIGHT,
+                Math.floor(place.z()) + 1 + SHOPKEEPER_MARGIN
+            };
+            double hit = rayHitsBox(
+                    new double[] {eye.x(), eye.y(), eye.z()}, new double[] {look.x(), look.y(), look.z()}, min, max);
+            if (hit < nearestDistance) {
+                nearestDistance = hit;
+                nearest = near;
+            }
+        }
+        return nearest;
+    }
+
+    /** How far along the ray it enters the box (slab test), or infinity when it misses or the box is behind. */
+    private static double rayHitsBox(double[] origin, double[] direction, double[] min, double[] max) {
+        double enter = 0;
+        double exit = Double.POSITIVE_INFINITY;
+        for (int axis = 0; axis < 3; axis++) {
+            if (direction[axis] == 0) {
+                if (origin[axis] < min[axis] || origin[axis] > max[axis]) {
+                    return Double.POSITIVE_INFINITY;
+                }
+                continue;
+            }
+            double near = (min[axis] - origin[axis]) / direction[axis];
+            double far = (max[axis] - origin[axis]) / direction[axis];
+            enter = Math.max(enter, Math.min(near, far));
+            exit = Math.min(exit, Math.max(near, far));
+        }
+        return enter <= exit ? enter : Double.POSITIVE_INFINITY;
+    }
+
     /**
      * The shops in the player's world within {@code radius} blocks, nearest first.
      *
