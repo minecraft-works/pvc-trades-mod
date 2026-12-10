@@ -141,7 +141,7 @@ public final class MapArtCache {
         Integer part = exact == null ? null : exact.part();
         Integer parts = exact == null ? null : exact.parts();
         if (exact != null && exact.isBundle() && part != null && parts != null && picture.bundle() == null) {
-            picture.setBundle(new Picture.Bundle(exact.name(), part, parts));
+            picture.setBundle(new Picture.Bundle(exact.type(), exact.name(), part, parts));
             changed(now);
         }
         if (added) {

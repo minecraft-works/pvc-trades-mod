@@ -71,10 +71,11 @@ public final class Picture {
     /**
      * The bundle a trade window offered it in.
      *
+     * @param type the bundle's type as the feed writes it: {@code BUNDLE}, {@code RED_BUNDLE}…
      * @param slot its place among the bundle's maps, 0 first
      * @param size how many maps the bundle holds
      */
-    public record Bundle(String name, int slot, int size) {}
+    public record Bundle(String type, String name, int slot, int size) {}
 
     private final String hash;
     private final Set<Integer> mapIds = new LinkedHashSet<>();
@@ -214,6 +215,7 @@ public final class Picture {
         Bundle held = bundle;
         if (held != null) {
             JsonObject in = new JsonObject();
+            in.addProperty("type", held.type());
             in.addProperty("name", held.name());
             in.addProperty("slot", held.slot());
             in.addProperty("size", held.size());
@@ -254,6 +256,7 @@ public final class Picture {
             if (in != null && in.isJsonObject()) {
                 JsonObject held = in.getAsJsonObject();
                 picture.bundle = new Bundle(
+                        held.get("type").getAsString(),
                         held.get("name").getAsString(),
                         held.get("slot").getAsInt(),
                         held.get("size").getAsInt());

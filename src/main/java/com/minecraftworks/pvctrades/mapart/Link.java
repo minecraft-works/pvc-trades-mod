@@ -1,6 +1,8 @@
 package com.minecraftworks.pvctrades.mapart;
 
+import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -15,7 +17,7 @@ import com.minecraftworks.pvctrades.route.Position;
  * @param y the shop's place
  * @param z the shop's place
  * @param world {@code overworld}, {@code the_nether} or {@code the_end}
- * @param type {@link #FILLED_MAP} or {@link #BUNDLE}, as the feed writes it
+ * @param type {@link #FILLED_MAP} or a bundle of any colour ({@code BUNDLE}, {@code RED_BUNDLE}), as the feed writes it
  * @param name the item's custom name as the feed writes it, empty for none
  * @param part a bundle's slot, 0 first; {@code null} for a filled map
  * @param parts how many maps the bundle holds; {@code null} for a filled map
@@ -33,6 +35,8 @@ public record Link(
         Source source) {
     public static final String FILLED_MAP = "FILLED_MAP";
     public static final String BUNDLE = "BUNDLE";
+    /** The feed's types of bundles, of every colour: {@code BUNDLE}, {@code RED_BUNDLE}, {@code LIGHT_BLUE_BUNDLE}. */
+    private static final Pattern BUNDLE_TYPE = Pattern.compile("(?:[A-Z]+_)*BUNDLE");
     /** Most maps in a bundle the protocol takes. */
     public static final int MAX_PARTS = 64;
 
@@ -52,11 +56,26 @@ public record Link(
                 block(shop.x()), block(shop.y()), block(shop.z()), shop.world(), FILLED_MAP, name, null, null, source);
     }
 
-    /** A map in a bundle a shop sells; without {@code part} and {@code parts} while the slot is unknown. */
+    /**
+     * A map in a bundle a shop sells; without {@code part} and {@code parts} while the slot is unknown.
+     *
+     * @param type the bundle's type as the feed writes it: {@code BUNDLE}, {@code RED_BUNDLE}…
+     */
     public static Link bundle(
-            Position shop, String name, @Nullable Integer part, @Nullable Integer parts, Source source) {
+            Position shop, String type, String name, @Nullable Integer part, @Nullable Integer parts, Source source) {
         return new Link(
-                block(shop.x()), block(shop.y()), block(shop.z()), shop.world(), BUNDLE, name, part, parts, source);
+                block(shop.x()), block(shop.y()), block(shop.z()), shop.world(), type, name, part, parts, source);
+    }
+
+    /** Whether the feed's type is a bundle, of any colour. */
+    public static boolean isBundleType(@Nullable String type) {
+        return type != null && BUNDLE_TYPE.matcher(type).matches();
+    }
+
+    /** e.g. "Bundle", "Red bundle", "Light blue bundle" */
+    public static String bundleName(String type) {
+        String words = type.toLowerCase(Locale.ROOT).replace('_', ' ');
+        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     public Position place() {
@@ -64,7 +83,7 @@ public record Link(
     }
 
     public boolean isBundle() {
-        return BUNDLE.equals(type);
+        return isBundleType(type);
     }
 
     /** The same item of the same shop (and the same slot), however it was linked. */
@@ -83,12 +102,12 @@ public record Link(
         return x == block(shop.x()) && y == block(shop.y()) && z == block(shop.z()) && world.equals(shop.world());
     }
 
-    /** e.g. "Shelf", "Unnamed map", "Bundle “Garden”, map 2 of 4" */
+    /** e.g. "Shelf", "Unnamed map", "Red bundle “Garden”, map 2 of 4" */
     public String describeItem() {
         if (!isBundle()) {
             return name.isEmpty() ? "Unnamed map" : name;
         }
-        String bundle = name.isEmpty() ? "Bundle" : "Bundle “" + name + "”";
+        String bundle = bundleName(type) + (name.isEmpty() ? "" : " “" + name + "”");
         Integer slot = part;
         Integer count = parts;
         if (slot == null) {

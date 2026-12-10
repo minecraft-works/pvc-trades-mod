@@ -55,10 +55,11 @@ class MapArtIndexTest {
         assertFalse(index.lists(Link.map(SHOP, "Sunset", Link.Source.NAME), "0".repeat(64)));
         assertFalse(
                 index.lists(Link.map(new Position(-56, 66, 55, Position.NETHER), "Sunset", Link.Source.NAME), SUNSET));
-        assertTrue(index.lists(Link.bundle(SHOP, "Garden", 0, 4, Link.Source.TRADE), SUNSET));
-        assertFalse(index.lists(Link.bundle(SHOP, "Garden", 1, 4, Link.Source.TRADE), SUNSET));
-        assertFalse(index.lists(Link.bundle(SHOP, "Garden", 9, 10, Link.Source.TRADE), SUNSET));
-        assertTrue(index.lists(Link.bundle(SHOP, "Garden", null, null, Link.Source.HAND), SUNSET));
+        assertTrue(index.lists(Link.bundle(SHOP, Link.BUNDLE, "Garden", 0, 4, Link.Source.TRADE), SUNSET));
+        assertFalse(index.lists(Link.bundle(SHOP, Link.BUNDLE, "Garden", 1, 4, Link.Source.TRADE), SUNSET));
+        assertFalse(index.lists(Link.bundle(SHOP, Link.BUNDLE, "Garden", 9, 10, Link.Source.TRADE), SUNSET));
+        assertTrue(index.lists(Link.bundle(SHOP, Link.BUNDLE, "Garden", null, null, Link.Source.HAND), SUNSET));
+        assertFalse(index.lists(Link.bundle(SHOP, "RED_BUNDLE", "Garden", 0, 4, Link.Source.TRADE), SUNSET));
     }
 
     @Test

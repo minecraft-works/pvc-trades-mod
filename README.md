@@ -81,7 +81,7 @@ of the sync account: don't share it.
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past (locked maps, as map art is, and maps a trade window offers), per server in
   `config/pvctrades/map-art/<server>/` (at most 5,000; nothing leaves your computer
-  unless you add it). It links each to a listed shop's map or bundle: exactly when that
+  unless you add it). It links each to a listed shop's map or bundle (of any colour): exactly when that
   shop's trade window offers it, else by its name when a shop within 16 blocks sells a
   map of that name. The chat says when new ones came, with **[View]** (a setting turns
   it off). `/pvctrades maps` opens the gallery: For sale (linked), New and All, a mark
