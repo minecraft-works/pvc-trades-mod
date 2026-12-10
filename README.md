@@ -74,7 +74,8 @@ of the sync account: don't share it.
   **Add to PVC Trades** under it. Every trade the window shows is sent
   (`POST /shops`); the website lists the shop among the admin shops for everyone
   within about 5 minutes (at a spawn shop the website already has, only the trades
-  it lacks). Nothing is sent without the button.
+  it lacks). Only trusted accounts publish: anyone else's shop is "sent for review" and
+  shows once the site owner trusts their account. Nothing is sent without the button.
 - **Player name**: sets `prefs.player` so the web knows who "me" is.
 - **Connection**: one WebSocket while on the server; reconnects with backoff
   (1 s doubling to 60 s, jitter) and `since`, resends unacknowledged changes,
