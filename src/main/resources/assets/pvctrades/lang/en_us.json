@@ -15,7 +15,7 @@
   "pvctrades.options.shops": "Shop deals",
   "pvctrades.options.deals": "Show deals",
   "pvctrades.options.dealsDistance": "Shops within",
-  "pvctrades.options.dealsDistance.tooltip": "Shops this close that you can see get a label with their deals.",
+  "pvctrades.options.dealsDistance.tooltip": "A shop this close that you can see and look at shows its deals.",
   "pvctrades.options.blocks": "%s blocks",
   "pvctrades.options.dealsFixed": "Deals box",
   "pvctrades.options.dealsFixed.off": "At the shop",

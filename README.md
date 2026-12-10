@@ -7,8 +7,8 @@ A small client-side Fabric mod for Minecraft 1.21.11 that shows your
 Fill a cart in the web app and the route appears on your screen on PeacefulVanilla:
 a marker over the next stop in the world, with its distance (at the screen's edge
 when it is out of view), and the stops after it in a list. Walk up to a shop and the
-stop is ticked off on every device. The shops around you show their deals next to
-them: the one you look at lists every offer with its price, Deal % and stock.
+stop is ticked off on every device. Look at a shop and it lists every offer with its
+price, Deal % and stock.
 
 It uses the web app's device sync (ADR-045 there) and implements
 [protocol version 1](https://github.com/minecraft-works/pvc-trades/blob/main/docs/sync-protocol.md).
@@ -60,9 +60,9 @@ of the sync account: don't share it.
   trade line: what you hand over → what you get (bold), in all, then the shop, in columns
   lined up across the stops (a long name ends in "…"). No coordinates:
   the marker shows the way. Hidden with F1 and the debug screen.
-- **Shop deals**: the shops within 24 blocks (`dealsDistance`) that you can see get a
-  label: the seller and the best deal; the one you look at lists its offers as trade lines
-  (price → item, bold) with their Deal % (green good, orange bad, ≈ an estimate) and stock,
+- **Shop deals**: look at a shop within 24 blocks (`dealsDistance`) that you can see, and
+  its label lists its offers as trade lines (price → item, bold); shops you only walk past
+  show nothing. Each offer has its Deal % (green good, orange bad, ≈ an estimate) and stock,
   in columns like the panel's. The deals come from the web
   app's hourly snapshot (`GET /shop-deals` of the history Worker, docs/shop-deals.md
   there), fetched at most every 10 minutes while on the server: stock can be an hour old.

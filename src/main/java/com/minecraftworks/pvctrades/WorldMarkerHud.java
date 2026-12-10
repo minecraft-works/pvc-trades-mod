@@ -26,8 +26,8 @@ import com.minecraftworks.pvctrades.route.Stop;
 
 /**
  * Markers in the world, drawn on the HUD at the places' screen positions: the route's
- * next stop (at the screen's edge when out of view), and the deals of the shops around
- * the player that are in view; the one nearest the crosshair lists all its offers.
+ * next stop (at the screen's edge when out of view), and the deals of the shop the player
+ * looks at (the one in view nearest the crosshair): all its offers. Other shops get nothing.
  */
 final class WorldMarkerHud implements HudElement {
     /** How far from the screen's edge an edge marker stays. */
@@ -166,18 +166,7 @@ final class WorldMarkerHud implements HudElement {
                 taken.add(at);
             }
         }
-        for (Placed label : placed) {
-            if (label.equals(focus)) {
-                continue;
-            }
-            TextTable table = new TextTable(shopLines(label, List.of(summary(label.shop()))), font);
-            HudBox box = box(table, label.placement().x(), label.placement().y(), scale());
-            // Other shops only where there is room: the route and the shop looked at come first
-            if (taken.stream().noneMatch(box::overlaps)) {
-                draw(graphics, font, table, box, scale());
-                taken.add(box);
-            }
-        }
+        // The other shops in view get no label: labels popping up while walking past were too busy
     }
 
     private static List<TextTable.Row> shopLines(Placed label, List<TextTable.Row> body) {
