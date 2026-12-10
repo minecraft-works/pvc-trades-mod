@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -66,6 +67,7 @@ public final class MapArtCache {
     private final Map<String, byte[]> unsaved = new ConcurrentHashMap<>();
 
     private long galleryOpened;
+    private long revision;
     private boolean loaded;
     private boolean dirty;
     private long changedAt;
@@ -136,6 +138,12 @@ public final class MapArtCache {
         if (exact != null && !exact.equals(picture.link())) {
             link(picture, exact, now);
         }
+        Integer part = exact == null ? null : exact.part();
+        Integer parts = exact == null ? null : exact.parts();
+        if (exact != null && exact.isBundle() && part != null && parts != null && picture.bundle() == null) {
+            picture.setBundle(new Picture.Bundle(exact.name(), part, parts));
+            changed(now);
+        }
         if (added) {
             prune();
         }
@@ -187,8 +195,27 @@ public final class MapArtCache {
      */
     public List<Picture> linkByName(List<ShopDeals.Shop> shops, long now) {
         load();
+        return linkPicturesByName(shops, pictures.values(), now);
+    }
+
+    /** {@link #linkByName(List, long)} for some pictures only, e.g. those that just came. */
+    public List<Picture> linkByName(List<ShopDeals.Shop> shops, Collection<String> hashes, long now) {
+        List<Picture> some = new ArrayList<>();
+        for (String hash : hashes) {
+            Picture picture = picture(hash);
+            if (picture != null) {
+                some.add(picture);
+            }
+        }
+        return linkPicturesByName(shops, some, now);
+    }
+
+    private List<Picture> linkPicturesByName(List<ShopDeals.Shop> shops, Collection<Picture> candidates, long now) {
         List<Picture> linked = new ArrayList<>();
-        for (Picture picture : pictures.values()) {
+        if (shops.isEmpty()) {
+            return linked;
+        }
+        for (Picture picture : candidates) {
             Link current = picture.link();
             if (picture.state() == Picture.State.FORGOTTEN
                     || (current != null && current.source() != Link.Source.NAME)) {
@@ -446,10 +473,16 @@ public final class MapArtCache {
     }
 
     private void changed(long now) {
+        revision++;
         if (!dirty) {
             changedAt = now;
         }
         dirty = true;
+    }
+
+    /** Counts the changes: a different number means something changed since. */
+    public long revision() {
+        return revision;
     }
 
     private Path file(String hash) {

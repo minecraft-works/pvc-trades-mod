@@ -1,5 +1,7 @@
 package com.minecraftworks.pvctrades;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -10,13 +12,22 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.maps.MapId;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.mapart.Link;
+import com.minecraftworks.pvctrades.mapart.MapArtCache;
+import com.minecraftworks.pvctrades.mapart.MapArtNotice;
+import com.minecraftworks.pvctrades.mapart.Picture;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.Position;
@@ -112,6 +123,8 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.waitFor(client -> !mod.deals().visible().isEmpty());
             context.takeScreenshot("pvctrades-deals");
 
+            mapArt(context, singleplayer, mod, here);
+
             // The settings screen opens by command, and its settings apply at once
             context.runOnClient(client -> player(client).connection.sendCommand("pvctrades settings"));
             context.waitForScreen(SettingsScreen.class);
@@ -153,6 +166,74 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         return player;
     }
 
+    /**
+     * Map art: a named locked map in the inventory and an unnamed one in an item frame ahead are collected, the
+     * named one is linked to the shop ahead that sells a filled map of that name, the chat tells, and
+     * {@code /pvctrades maps} shows them.
+     */
+    private static void mapArt(
+            ClientGameTestContext context,
+            TestSingleplayerContext singleplayer,
+            PvcTradesClient.Running mod,
+            Position here) {
+        int[] ids = singleplayer.getServer().computeOnServer(server -> {
+            ServerLevel level = server.overworld();
+            int[] made = new int[2];
+            for (int map = 0; map < made.length; map++) {
+                MapItemSavedData fresh = MapItemSavedData.createFresh(0, 0, (byte) 0, false, false, Level.OVERWORLD);
+                for (int pixel = 0; pixel < fresh.colors.length; pixel++) {
+                    int band = (pixel / 128 / 8 + pixel % 128 / 8 + map * 5) % 61;
+                    fresh.colors[pixel] = (byte) ((band + 1) * 4 + 2);
+                }
+                MapId id = level.getFreeMapId();
+                level.setMapData(id, fresh.locked());
+                made[map] = id.id();
+            }
+            return made;
+        });
+        singleplayer.getServer().runCommand("give @a filled_map[map_id=" + ids[0] + ",custom_name=\"Shelf\"] 1");
+        singleplayer
+                .getServer()
+                .runCommand(String.format(
+                        Locale.ROOT,
+                        "summon item_frame %d %d %d {Facing:4b,Fixed:1b,Item:{id:\"minecraft:filled_map\",count:1,"
+                                + "components:{\"minecraft:map_id\":%d}}}",
+                        (int) Math.floor(here.x()) + 3,
+                        (int) Math.floor(here.y()) + 1,
+                        (int) Math.floor(here.z()),
+                        ids[1]));
+        context.waitFor(
+                client -> {
+                    MapArtCache cache = mod.mapArt().cache();
+                    return cache != null && cache.pictures().size() == 2;
+                },
+                600);
+        Picture shelf = context.computeOnClient(
+                client -> Objects.requireNonNull(mod.mapArt().cache()).pictures().stream()
+                        .filter(picture -> picture.name().equals("Shelf"))
+                        .findFirst()
+                        .orElseThrow(() -> new AssertionError("The named map was not collected")));
+        Link link = shelf.link();
+        if (link == null || !link.name().equals("Shelf") || link.source() != Link.Source.NAME) {
+            throw new AssertionError("The named map is not linked to the shop's Shelf: " + link);
+        }
+        // The notice waits 5 s for more pictures; the clock is the wall clock
+        long told = System.currentTimeMillis() + MapArtNotice.WAIT_MS + 2_000;
+        context.waitFor(client -> System.currentTimeMillis() >= told, 1_200);
+        context.takeScreenshot("pvctrades-map-art-notice");
+
+        context.runOnClient(client -> player(client).connection.sendCommand("pvctrades maps"));
+        context.waitForScreen(MapArtScreen.class);
+        context.waitTicks(2);
+        context.takeScreenshot("pvctrades-map-art-gallery");
+        context.runOnClient(client -> {
+            client.setScreen(null);
+            Objects.requireNonNull(mod.mapArt().cache()).save();
+        });
+        Path index = FabricLoader.getInstance().getConfigDir().resolve("pvctrades/map-art/singleplayer/index.json");
+        context.waitFor(client -> Files.exists(index), 200);
+    }
+
     private static void assertRoute(ClientGameTestContext context, PvcTradesClient.Running mod, List<String> expected) {
         List<String> keys = context.computeOnClient(
                 client -> mod.controller().route().stream().map(Stop::key).toList());
@@ -167,6 +248,10 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         offers.add(offer("Elytra", 1, "Diamond block", 12, -18, true));
         offers.add(offer("Mending book", 1, "Emerald", 40, 35, false));
         offers.add(offer("Phantom membrane", 16, "Diamond", 1, null, null));
+        JsonObject map = offer("Shelf", 1, "Diamond block", 1, null, null);
+        map.addProperty("type", "FILLED_MAP");
+        map.addProperty("name", "Shelf");
+        offers.add(map);
         JsonArray shops = new JsonArray();
         shops.add(shop(place, "Ann", offers));
         JsonObject document = new JsonObject();

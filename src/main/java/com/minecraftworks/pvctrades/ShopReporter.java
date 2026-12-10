@@ -38,7 +38,8 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
  * Adds a server shop the website doesn't list: the player right-clicks a shopkeeper, and when its place
  * is not a shop of the shop deals, its trade window gets an "Add to PVC Trades" button that reports
  * every trade it offers ({@code POST /shops}). The website lists it among the admin shops within a few
- * minutes. Only while synced on the trade server. Used on the client thread.
+ * minutes. Only while synced on the trade server. Every trade window of a clicked shopkeeper is also handed to
+ * {@link MapArtController}, which gives a listed shop's window its map art button. Used on the client thread.
  */
 public final class ShopReporter {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
@@ -56,6 +57,7 @@ public final class ShopReporter {
 
     private final SyncController controller;
     private final DealsController deals;
+    private final MapArtController mapArt;
     private final ModConfig config;
     private final Executor clientThread;
     private final Consumer<String> say;
@@ -70,6 +72,7 @@ public final class ShopReporter {
     public ShopReporter(
             SyncController controller,
             DealsController deals,
+            MapArtController mapArt,
             ModConfig config,
             Executor clientThread,
             Consumer<String> say,
@@ -77,6 +80,7 @@ public final class ShopReporter {
             LongSupplier clock) {
         this.controller = controller;
         this.deals = deals;
+        this.mapArt = mapArt;
         this.config = config;
         this.clientThread = clientThread;
         this.say = say;
@@ -96,12 +100,12 @@ public final class ShopReporter {
                         clock.getAsLong());
     }
 
-    /** A screen opened: a trade window of an unlisted shopkeeper gets the button. */
+    /** A screen opened: a trade window of an unlisted shopkeeper gets the button; map art looks at its offers. */
     public void opened(Screen screen) {
-        if (!(screen instanceof MerchantScreen merchant) || !controller.isActive()) {
+        if (!(screen instanceof MerchantScreen merchant) || !controller.isInTradeWorld()) {
             return;
         }
-        Clicked shop = screen.equals(offered) ? offeredShop : unlisted(clicked);
+        Clicked shop = screen.equals(offered) ? offeredShop : recent(clicked);
         // One click opens one window: a later window (another villager) never takes this shopkeeper's place
         clicked = null;
         if (shop == null) {
@@ -109,6 +113,15 @@ public final class ShopReporter {
         }
         offered = screen;
         offeredShop = shop;
+        BlockPos block = shop.block();
+        Position place = new Position(block.getX(), block.getY(), block.getZ(), shop.world());
+        mapArt.tradeWindowOpened(merchant, place);
+        // A listed shop's window may get the map art button instead: never both
+        if (!controller.isActive()
+                || deals.deals().at() == 0
+                || ShopReport.isListed(deals.deals().shops(), place)) {
+            return;
+        }
         int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
         Button button = Button.builder(
                         Component.literal("Add to PVC Trades"), pressed -> report(merchant, shop, pressed))
@@ -119,16 +132,9 @@ public final class ShopReporter {
         Screens.getButtons(screen).add(button);
     }
 
-    /** The shopkeeper just clicked, when the shop deals are in and list no shop at its place. */
-    private @Nullable Clicked unlisted(@Nullable Clicked shop) {
-        if (shop == null
-                || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS
-                || deals.deals().at() == 0) {
-            return null;
-        }
-        BlockPos block = shop.block();
-        Position place = new Position(block.getX(), block.getY(), block.getZ(), shop.world());
-        return ShopReport.isListed(deals.deals().shops(), place) ? null : shop;
+    /** The shopkeeper just clicked, when its window can still be opening. */
+    private @Nullable Clicked recent(@Nullable Clicked shop) {
+        return shop == null || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS ? null : shop;
     }
 
     private void report(MerchantScreen merchant, Clicked shop, Button button) {

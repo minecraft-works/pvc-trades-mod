@@ -4,6 +4,8 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * When to tell the player about new pictures: a wall of frames arrives at once, so it waits {@link #WAIT_MS}
  * for more after the first, and speaks at most every {@link #GAP_MS}.
@@ -52,6 +54,28 @@ public final class MapArtNotice {
     /** Drops what waits, e.g. on leaving the server. */
     public void clear() {
         waiting.clear();
+    }
+
+    /**
+     * The words for pictures as the cache has them now: forgotten ones left out, "for sale here" those linked to
+     * a listed shop's item and neither sent nor on the website.
+     *
+     * @return the words, or {@code null} when none of them is left
+     */
+    public static @Nullable String text(MapArtCache cache, Collection<String> hashes) {
+        int total = 0;
+        int forSale = 0;
+        for (String hash : hashes) {
+            Picture picture = cache.picture(hash);
+            if (picture == null) {
+                continue;
+            }
+            total++;
+            if (picture.state() == Picture.State.LINKED) {
+                forSale++;
+            }
+        }
+        return total == 0 ? null : text(total, forSale);
     }
 
     /**
