@@ -271,7 +271,8 @@ public final class MapArtController {
     }
 
     /**
-     * Sends a picture to the website ({@code POST /map-art}).
+     * Sends a picture to the website ({@code POST /map-art}), with its link when it has one: on its own it goes to
+     * the website's gallery; a picture sent before goes again only to add its link.
      *
      * @param done told on the client thread how it went, with a line for the player
      */
@@ -280,13 +281,16 @@ public final class MapArtController {
         String token = config.pairedToken();
         Link link = picture.link();
         byte[] colors = current == null ? null : current.colors(picture.hash());
-        if (current == null || token == null || link == null || colors == null) {
+        if (current == null || token == null || colors == null || !picture.canAdd()) {
             done.accept(Sent.FAILED, "This picture can't be sent now.");
             return;
         }
-        String what = link.describeItem();
+        boolean linkOnly = picture.needsLink();
+        String what = link == null
+                ? picture.name().isEmpty() ? "the picture" : "“" + picture.name() + "”"
+                : (linkOnly ? "the link to " : "the picture of ") + link.describeItem();
         CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
-                .reportMapArt(token, new MapArtReport(link, picture.mapId(), colors).toJson())
+                .reportMapArt(token, MapArtReport.of(picture, link, colors).toJson())
                 .whenCompleteAsync(
                         (published, error) -> {
                             if (error != null) {
@@ -299,9 +303,8 @@ public final class MapArtController {
                             boolean live = Boolean.TRUE.equals(published);
                             current.sent(picture.hash(), link, live, clock.getAsLong());
                             String line = live
-                                    ? "Added the picture of " + what + " to PVC Trades."
-                                            + " The website shows it within a few minutes."
-                                    : "Sent the picture of " + what + " for review: the website shows it"
+                                    ? "Added " + what + " to PVC Trades. The website shows it within a few minutes."
+                                    : "Sent " + what + " for review: the website shows it"
                                             + " once the site owner trusts your account.";
                             say.accept(line);
                             done.accept(live ? Sent.PUBLISHED : Sent.PENDING, line);

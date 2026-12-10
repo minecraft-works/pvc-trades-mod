@@ -26,17 +26,15 @@ public final class Picture {
         TRADE
     }
 
-    /** Where it stands in the mod's work, from found to on the website. */
+    /** Where the picture itself stands, from found to on the website; a link is extra ({@link #needsLink()}). */
     public enum State {
-        /** Not linked to a shop's item. */
+        /** Not sent. */
         NEW,
-        /** Linked, not sent. */
-        LINKED,
         /** Sent and published. */
         SENT,
         /** Sent, waits for review: the account is not trusted yet. */
         PENDING,
-        /** The website shows it for its linked item. */
+        /** The website's gallery shows it. */
         ON_SITE,
         /** The player removed it: kept only so it isn't collected again. */
         FORGOTTEN
@@ -86,6 +84,10 @@ public final class Picture {
     private @Nullable Link link;
     private @Nullable Bundle bundle;
     private State state = State.NEW;
+    /** The link the last send carried; {@code null} when it went on its own or wasn't sent. */
+    private @Nullable Link sentLink;
+    /** Whether the website shows it with its linked item. */
+    private boolean linkOnSite;
 
     Picture(String hash, Seen seen, long firstSeen) {
         this.hash = hash;
@@ -142,9 +144,36 @@ public final class Picture {
         return link != null && state != State.FORGOTTEN;
     }
 
+    /** Sent (published or waiting for review) or on the website. */
+    public boolean isSent() {
+        return state == State.SENT || state == State.PENDING || state == State.ON_SITE;
+    }
+
+    /** The link the last send carried, {@code null} for none. */
+    public @Nullable Link sentLink() {
+        return sentLink;
+    }
+
+    /** Whether the website shows it with its linked item. */
+    public boolean isLinkOnSite() {
+        return linkOnSite;
+    }
+
+    /** Sent without its link (on its own, or linked elsewhere then), and the website lacks the link: send again. */
+    public boolean needsLink() {
+        Link current = link;
+        Link carried = sentLink;
+        return current != null && isSent() && !linkOnSite && (carried == null || !carried.sameItem(current));
+    }
+
+    /** Whether Add has something to send: the picture, or its link. */
+    public boolean canAdd() {
+        return state == State.NEW || needsLink();
+    }
+
     /** Linked, sent or on the website: the cache keeps it whatever its age. */
     boolean isKept() {
-        return link != null || state == State.SENT || state == State.PENDING || state == State.ON_SITE;
+        return link != null || isSent();
     }
 
     void addMapId(int id) {
@@ -167,28 +196,49 @@ public final class Picture {
         this.bundle = bundle;
     }
 
-    void setState(State state) {
-        this.state = state;
-    }
-
-    /** Links it; a link to another item (or slot) makes a sent picture one to send again. */
+    /** Links it (or unlinks it); a link to another item (or slot) is not on the website until the index says so. */
     void setLink(@Nullable Link next) {
         Link previous = link;
         link = next;
-        if (state == State.FORGOTTEN) {
-            return;
+        if (next == null || previous == null || !previous.sameItem(next)) {
+            linkOnSite = false;
         }
-        if (next == null) {
-            state = State.NEW;
-        } else if (state == State.NEW || previous == null || !previous.sameItem(next)) {
-            state = State.LINKED;
+    }
+
+    /** It was sent, with this link or on its own. */
+    void sent(@Nullable Link with, boolean published) {
+        sentLink = with;
+        if (state != State.ON_SITE) {
+            state = published ? State.SENT : State.PENDING;
         }
+    }
+
+    /**
+     * What the website's index says.
+     *
+     * @param inGallery whether its gallery has the picture
+     * @param withLink whether its linked item lists the picture
+     */
+    boolean markOnSite(boolean inGallery, boolean withLink) {
+        State next = state;
+        if (inGallery || withLink) {
+            next = State.ON_SITE;
+        } else if (state == State.ON_SITE) {
+            // Gone from the website (dropped or removed): it may be sent again
+            next = State.NEW;
+            sentLink = null;
+        }
+        boolean changed = next != state || withLink != linkOnSite;
+        state = next;
+        linkOnSite = withLink;
+        return changed;
     }
 
     /** Forgets it: no link, and not collected again. */
     void forget() {
         link = null;
         bundle = null;
+        linkOnSite = false;
         state = State.FORGOTTEN;
     }
 
@@ -222,6 +272,13 @@ public final class Picture {
             json.add("bundle", in);
         }
         json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
+        Link carried = sentLink;
+        if (carried != null) {
+            json.add("sentLink", carried.toJson());
+        }
+        if (linkOnSite) {
+            json.addProperty("linkOnSite", true);
+        }
         return json;
     }
 
@@ -261,10 +318,23 @@ public final class Picture {
                         held.get("slot").getAsInt(),
                         held.get("size").getAsInt());
             }
-            picture.state = State.valueOf(json.get("state").getAsString().toUpperCase(Locale.ROOT));
+            picture.state = state(json.get("state").getAsString());
+            picture.sentLink = Link.fromJson(json.get("sentLink"));
+            picture.linkOnSite =
+                    json.has("linkOnSite") && json.get("linkOnSite").getAsBoolean();
             return picture;
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /** A stored state; one this version doesn't know (an earlier "linked") is a picture not sent. */
+    private static State state(String stored) {
+        for (State state : State.values()) {
+            if (state.name().equalsIgnoreCase(stored)) {
+                return state;
+            }
+        }
+        return State.NEW;
     }
 }

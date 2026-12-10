@@ -72,9 +72,9 @@ final class MapArtScreen extends Screen {
 
     /** Which pictures the grid shows. */
     enum Filter {
+        ALL("All"),
         FOR_SALE("For sale"),
-        NEW("New"),
-        ALL("All");
+        NEW("New");
 
         final String label;
 
@@ -89,7 +89,7 @@ final class MapArtScreen extends Screen {
     /** Pictures found after this are new: the gallery opened then before. */
     private final long newSince;
 
-    private Filter filter = Filter.FOR_SALE;
+    private Filter filter = Filter.ALL;
     private List<Picture> shown = List.of();
     private @Nullable String selected;
     private int scroll;
@@ -120,9 +120,6 @@ final class MapArtScreen extends Screen {
         this.cache = cache;
         this.shop = shop;
         this.newSince = cache.openGallery(System.currentTimeMillis());
-        if (shop != null) {
-            filter = Filter.ALL;
-        }
     }
 
     @Override
@@ -229,26 +226,41 @@ final class MapArtScreen extends Screen {
             return;
         }
         boolean busy = picture.hash().equals(sending);
-        Picture.State state = picture.state();
-        addButton.setMessage(Component.literal(
-                busy
-                        ? "Adding…"
-                        : switch (state) {
-                            case SENT -> "Added ✔";
-                            case PENDING -> "Sent for review ✔";
-                            case ON_SITE -> "On the website ✔";
-                            default -> "Add to PVC Trades";
-                        }));
-        boolean done = state == Picture.State.SENT || state == Picture.State.PENDING || state == Picture.State.ON_SITE;
-        addButton.active = !busy && !done && picture.isLinked() && controller.canSend();
-        @Nullable String why = !picture.isLinked()
-                ? "Link it to a listed shop's map or bundle first (Link to…)."
-                : done
-                        ? null
-                        : !controller.canSend()
-                                ? "Pair this game with PVC Trades first: /pvctrades pair <code>."
-                                : "Adds this picture to the shop's item on the PVC Trades website, for everyone.";
+        boolean linkOnly = picture.needsLink();
+        addButton.setMessage(Component.literal(busy ? "Adding…" : addLabel(picture)));
+        addButton.active = !busy && picture.canAdd() && controller.canSend();
+        @Nullable String why;
+        if (!picture.canAdd()) {
+            why = null;
+        } else if (!controller.canSend()) {
+            why = "Pair this game with PVC Trades first: /pvctrades pair <code>.";
+        } else if (linkOnly) {
+            why = "The website has this picture: this adds it to the shop's trade it is linked to.";
+        } else {
+            why = "Adds this picture to the PVC Trades website's map art, for everyone"
+                    + (picture.isLinked() ? ", with the shop's trade it is linked to." : ".");
+        }
         addButton.setTooltip(why == null ? null : Tooltip.create(Component.literal(why)));
+    }
+
+    /** The Add button's words for a picture, as it stands. */
+    private static String addLabel(Picture picture) {
+        if (picture.needsLink()) {
+            return "Add link to PVC Trades";
+        }
+        Link link = picture.link();
+        Link sentWith = picture.sentLink();
+        boolean linkPending = picture.state() == Picture.State.ON_SITE
+                && link != null
+                && !picture.isLinkOnSite()
+                && sentWith != null
+                && sentWith.sameItem(link);
+        return switch (picture.state()) {
+            case NEW, FORGOTTEN -> "Add to PVC Trades";
+            case SENT -> "Added ✔";
+            case PENDING -> "Sent for review ✔";
+            case ON_SITE -> linkPending ? "Link sent ✔" : "On the website ✔";
+        };
     }
 
     private void add() {
@@ -387,7 +399,11 @@ final class MapArtScreen extends Screen {
         y = text(graphics, picture.name().isEmpty() ? "Unnamed map" : picture.name(), y, WHITE);
         y = text(graphics, picture.seen().describe() + ", " + ago(picture.lastSeen()), y, GREY);
         Link link = picture.link();
-        y = text(graphics, link == null ? "Not linked to a shop's item: Link to…" : describe(link), y, WHITE);
+        y = text(
+                graphics,
+                link == null ? "Not linked to a shop's trade (optional: Link to…)" : describe(link),
+                y,
+                link == null ? GREY : WHITE);
         Picture.Bundle bundle = picture.bundle();
         if (bundle != null && (link == null || !link.isBundle())) {
             y = text(
@@ -406,6 +422,9 @@ final class MapArtScreen extends Screen {
         };
         if (state != null) {
             y = text(graphics, state, y, picture.state() == Picture.State.PENDING ? ORANGE : GREEN);
+        }
+        if (picture.needsLink()) {
+            y = text(graphics, "Its link to the shop's trade isn't on the website yet.", y, GREY);
         }
         if (picture.hash().equals(failed)) {
             text(graphics, failure, y, ORANGE);

@@ -7,6 +7,13 @@
     "type": "FILLED_MAP",
     "name": "Sunset"
   },
+  "name": "Sunset",
+  "seen": {
+    "x": -54,
+    "y": 67,
+    "z": 52,
+    "world": "overworld"
+  },
   "map": {
     "id": 4711,
     "colors": "7dgxEsMgEEPRMy13cKH7XyitC7tFSXi/ofwaGA0s1wUAAAAAAPCt5E7Xvj1BnijrtwXIO2X9jgBJN0DZn1QDJN0AZX/SDVD2J90A/Pz8/Pxn+k+/f49/f9Xfv8fPH/X5rz7/1uf//v9H/f+n//8F4PeZmVkzxYW+uSybQE+vf/T0+ucM6On1j55e/5wBPb3+0dPr319uwgc="

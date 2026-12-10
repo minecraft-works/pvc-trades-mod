@@ -58,19 +58,19 @@ class MapArtNoticeTest {
         }
         cache.link(hashes.get(0), shelf, 0);
         cache.link(hashes.get(1), shelf, 0);
-        cache.sent(hashes.get(1), shelf, true, 0);
         cache.forget(hashes.get(3), 0);
+        assertEquals("3 new map art pictures (2 for sale here).", MapArtNotice.text(cache, hashes));
 
-        assertEquals(
-                "3 new map art pictures, 1 for sale here and not on the website yet.",
-                MapArtNotice.text(cache, hashes));
+        // What the website shows already is left out
+        cache.sent(hashes.get(1), shelf, true, 0);
+        cache.markOnSite(new MapArtIndex(List.of(), Set.of(hashes.get(1))), 0);
+        assertEquals("2 new map art pictures (1 for sale here).", MapArtNotice.text(cache, hashes));
         assertNull(MapArtNotice.text(cache, List.of(hashes.get(3))));
     }
 
     @Test
     void saysHowManyAreNewAndHowManyToAdd() {
-        assertEquals("6 new map art pictures, 4 for sale here and not on the website yet.", MapArtNotice.text(6, 4));
+        assertEquals("6 new map art pictures (4 for sale here).", MapArtNotice.text(6, 4));
         assertEquals("1 new map art picture.", MapArtNotice.text(1, 0));
-        assertEquals("2 new map art pictures, 2 for sale here and not on the website yet.", MapArtNotice.text(2, 2));
     }
 }
