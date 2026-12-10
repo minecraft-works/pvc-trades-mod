@@ -1,0 +1,206 @@
+package com.minecraftworks.pvctrades;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.trading.MerchantOffer;
+
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+
+import com.minecraftworks.pvctrades.report.ShopReport;
+import com.minecraftworks.pvctrades.route.Position;
+import com.minecraftworks.pvctrades.sync.SyncApi;
+
+/**
+ * Adds a server shop the website doesn't list: the player right-clicks a shopkeeper, and when its place
+ * is not a shop of the shop deals, its trade window gets an "Add to PVC Trades" button that reports
+ * every trade it offers ({@code POST /shops}). The website lists it among the admin shops within a few
+ * minutes. Only while synced on the trade server. Used on the client thread.
+ */
+public final class ShopReporter {
+    private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
+    /** The trade window opens this soon after the click on its shopkeeper. */
+    private static final long WINDOW_OPENS_MS = 3000;
+    /** Size of the vanilla trade window, to put the button under it. */
+    private static final int WINDOW_HEIGHT = 166;
+
+    private static final int BUTTON_WIDTH = 150;
+    private static final int BUTTON_HEIGHT = 20;
+    private static final int BUTTON_GAP = 4;
+
+    /** The shopkeeper last clicked: its name tag, block and world, and when. */
+    private record Clicked(String name, BlockPos block, String world, long at) {}
+
+    private final SyncController controller;
+    private final DealsController deals;
+    private final ModConfig config;
+    private final Executor clientThread;
+    private final Consumer<String> say;
+    private final String userAgent;
+    private final LongSupplier clock;
+    private @Nullable Clicked clicked;
+    /** The trade window that got the button, and its shopkeeper: a rebuilt window (a resize) gets it again. */
+    private @Nullable Screen offered;
+
+    private @Nullable Clicked offeredShop;
+
+    public ShopReporter(
+            SyncController controller,
+            DealsController deals,
+            ModConfig config,
+            Executor clientThread,
+            Consumer<String> say,
+            String userAgent,
+            LongSupplier clock) {
+        this.controller = controller;
+        this.deals = deals;
+        this.config = config;
+        this.clientThread = clientThread;
+        this.say = say;
+        this.userAgent = userAgent;
+        this.clock = clock;
+    }
+
+    /** The player used an entity: remember it when it has a name tag, as shopkeepers do, and forget the last one. */
+    public void used(Entity entity) {
+        Component name = entity.getCustomName();
+        clicked = name == null || name.getString().isBlank()
+                ? null
+                : new Clicked(
+                        name.getString(),
+                        entity.blockPosition(),
+                        PvcTradesClient.world(entity.level()),
+                        clock.getAsLong());
+    }
+
+    /** A screen opened: a trade window of an unlisted shopkeeper gets the button. */
+    public void opened(Screen screen) {
+        if (!(screen instanceof MerchantScreen merchant) || !controller.isActive()) {
+            return;
+        }
+        Clicked shop = screen.equals(offered) ? offeredShop : unlisted(clicked);
+        // One click opens one window: a later window (another villager) never takes this shopkeeper's place
+        clicked = null;
+        if (shop == null) {
+            return;
+        }
+        offered = screen;
+        offeredShop = shop;
+        int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
+        Button button = Button.builder(
+                        Component.literal("Add to PVC Trades"), pressed -> report(merchant, shop, pressed))
+                .bounds((screen.width - BUTTON_WIDTH) / 2, y, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.literal(
+                        "This shop is not on the PVC Trades website. Add it with all its trades, for everyone.")))
+                .build();
+        Screens.getButtons(screen).add(button);
+    }
+
+    /** The shopkeeper just clicked, when the shop deals are in and list no shop at its place. */
+    private @Nullable Clicked unlisted(@Nullable Clicked shop) {
+        if (shop == null
+                || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS
+                || deals.deals().at() == 0) {
+            return null;
+        }
+        BlockPos block = shop.block();
+        Position place = new Position(block.getX(), block.getY(), block.getZ(), shop.world());
+        return ShopReport.isListed(deals.deals().shops(), place) ? null : shop;
+    }
+
+    private void report(MerchantScreen merchant, Clicked shop, Button button) {
+        String token = config.pairedToken();
+        if (token == null) {
+            return;
+        }
+        List<ShopReport.Trade> trades = new ArrayList<>();
+        for (MerchantOffer offer : merchant.getMenu().getOffers()) {
+            List<ShopReport.Item> costs = new ArrayList<>();
+            for (ItemStack cost : List.of(offer.getCostA(), offer.getCostB())) {
+                if (!cost.isEmpty()) {
+                    costs.add(item(cost));
+                }
+            }
+            trades.add(new ShopReport.Trade(List.copyOf(costs), item(offer.getResult())));
+        }
+        BlockPos block = shop.block();
+        ShopReport report = new ShopReport(shop.name(), block.getX(), block.getY(), block.getZ(), shop.world(), trades);
+        if (!report.isComplete()) {
+            say.accept("This shop shows no trades yet: wait a moment and try again.");
+            return;
+        }
+        button.active = false;
+        button.setMessage(Component.literal("Adding…"));
+        CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
+                .reportShop(token, report.toJson())
+                .whenCompleteAsync(
+                        (done, error) -> {
+                            if (error == null) {
+                                button.setMessage(Component.literal("Added ✔"));
+                                say.accept("Added " + report.describe()
+                                        + " to PVC Trades. The website lists it within a few minutes.");
+                            } else {
+                                LOG.warn("Could not report the shop", error);
+                                button.active = true;
+                                button.setMessage(Component.literal("Add to PVC Trades"));
+                                say.accept("Could not add the shop: " + reason(SyncApi.cause(error)));
+                            }
+                        },
+                        clientThread);
+    }
+
+    /** An item of an offer as the shop feed writes it. */
+    private static ShopReport.Item item(ItemStack stack) {
+        Component custom = stack.getCustomName();
+        ItemLore lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY);
+        Map<String, Integer> enchant = new LinkedHashMap<>();
+        // Enchanted books keep theirs as stored enchantments
+        for (ItemEnchantments enchantments : List.of(
+                stack.getEnchantments(),
+                stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY))) {
+            for (var entry : enchantments.entrySet()) {
+                enchant.put(entry.getKey().getRegisteredName(), entry.getIntValue());
+            }
+        }
+        return new ShopReport.Item(
+                ShopReport.itemType(stack.getItemHolder().getRegisteredName()),
+                custom == null ? "" : custom.getString(),
+                lore.lines().stream().map(Component::getString).toList(),
+                Collections.unmodifiableMap(enchant),
+                stack.getCount());
+    }
+
+    private static String reason(Throwable cause) {
+        if (cause instanceof SyncApi.SyncApiException refused) {
+            return switch (refused.status()) {
+                case 401 -> "this game's pairing is no longer valid.";
+                case 429 -> "too many shops added. Wait a minute and try again.";
+                default -> "the server refused it (" + refused.getMessage() + ").";
+            };
+        }
+        return "could not reach the sync server.";
+    }
+}

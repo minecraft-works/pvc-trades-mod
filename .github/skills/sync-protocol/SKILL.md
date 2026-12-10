@@ -1,6 +1,6 @@
 ---
 name: sync-protocol
-description: Use when changing anything in the mod that talks to the PVC Trades servers or reads their data (src/main/java/.../sync and .../deals: the sync collections cart, route, progress, prefs, presence, pairing, or the shop deals), or when the web app's sync protocol or shop deals format changes, so the mod stays compatible with docs/sync-protocol.md and docs/shop-deals.md in minecraft-works/pvc-trades.
+description: Use when changing anything in the mod that talks to the PVC Trades servers or reads their data (src/main/java/.../sync, .../deals and .../report: the sync collections cart, route, progress, prefs, presence, pairing, shop reports, or the shop deals), or when the web app's sync protocol or shop deals format changes, so the mod stays compatible with docs/sync-protocol.md and docs/shop-deals.md in minecraft-works/pvc-trades.
 ---
 
 # Sync protocol
@@ -41,3 +41,7 @@ must never break a version 1 server or client.
    ask with `If-None-Match` at most every 10 minutes (`DealsController.REFRESH_MS`),
    only while on the trade server; it changes once an hour. Copy
    `docs/shop-deals/example.json` to `src/test/resources/shop-deals/` when it changes.
+10. **Shop reports** (`POST /shops`, ADR-048 in the web repo): only when the
+    player presses the button, only for a shopkeeper the shop deals don't list,
+    and within `ReportedShopSchema`'s limits (`report/ShopReport` cuts values to
+    them). The example is `http-shop.json`; `ShopReportTest` must write it exactly.

@@ -15,6 +15,7 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -23,6 +24,8 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 
 import com.minecraftworks.pvctrades.route.Position;
@@ -48,6 +51,15 @@ public final class PvcTradesClient implements ClientModInitializer {
         Executor clientThread = task -> Minecraft.getInstance().execute(task);
         SyncController controller = new SyncController(config, clientThread, PvcTradesClient::say, userAgent);
         DealsController deals = new DealsController(config, clientThread, userAgent, System::currentTimeMillis);
+        ShopReporter shops = new ShopReporter(
+                controller, deals, config, clientThread, PvcTradesClient::say, userAgent, System::currentTimeMillis);
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (level.isClientSide()) {
+                shops.used(entity);
+            }
+            return InteractionResult.PASS;
+        });
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> shops.opened(screen));
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             ServerData server = client.getCurrentServer();
@@ -73,11 +85,15 @@ public final class PvcTradesClient implements ClientModInitializer {
 
     /** The player's place, in the protocol's world names. */
     static Position position(LocalPlayer player) {
-        Level level = player.level();
-        String world = level.dimension().equals(Level.NETHER)
-                ? Position.NETHER
-                : level.dimension().equals(Level.END) ? Position.END : Position.OVERWORLD;
-        return new Position(player.getX(), player.getY(), player.getZ(), world);
+        return new Position(player.getX(), player.getY(), player.getZ(), world(player.level()));
+    }
+
+    /** A level's world in the protocol's names. */
+    static String world(Level level) {
+        if (level.dimension().equals(Level.NETHER)) {
+            return Position.NETHER;
+        }
+        return level.dimension().equals(Level.END) ? Position.END : Position.OVERWORLD;
     }
 
     private static void registerCommands(

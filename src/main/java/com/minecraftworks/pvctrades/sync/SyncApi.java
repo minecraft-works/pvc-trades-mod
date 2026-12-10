@@ -98,6 +98,24 @@ public final class SyncApi {
         });
     }
 
+    /**
+     * Reports a server shop seen in the game ({@code POST /shops}, game mods only); the website lists it among the
+     * admin shops within a few minutes.
+     */
+    public CompletableFuture<Void> reportShop(String token, JsonObject shop) {
+        HttpRequest request = request("shops")
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(shop.toString()))
+                .build();
+        return http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
+            if (response.statusCode() != 204) {
+                throw new CompletionException(refusal(response));
+            }
+            return null;
+        });
+    }
+
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(base.resolve(path)).timeout(TIMEOUT).header("User-Agent", userAgent);
     }
