@@ -1,6 +1,6 @@
 ---
 name: sync-protocol
-description: Use when changing anything in the mod that talks to the PVC Trades servers or reads their data (src/main/java/.../sync, .../deals and .../report: the sync collections cart, route, progress, prefs, presence, pairing, shop reports, or the shop deals), or when the web app's sync protocol or shop deals format changes, so the mod stays compatible with docs/sync-protocol.md and docs/shop-deals.md in minecraft-works/pvc-trades.
+description: Use when changing anything in the mod that talks to the PVC Trades servers or reads their data (src/main/java/.../sync, .../deals, .../report and .../mapart: the sync collections cart, route, progress, prefs, presence, pairing, shop reports, map art pictures, or the shop deals), or when the web app's sync protocol, shop deals or map art format changes, so the mod stays compatible with docs/sync-protocol.md, docs/shop-deals.md and docs/map-art.md in minecraft-works/pvc-trades.
 ---
 
 # Sync protocol
@@ -45,3 +45,13 @@ must never break a version 1 server or client.
     player presses the button, only for a shopkeeper the shop deals don't list,
     and within `ReportedShopSchema`'s limits (`report/ShopReport` cuts values to
     them). The example is `http-shop.json`; `ShopReportTest` must write it exactly.
+11. **Map art** (`POST /map-art` of the sync Worker, `GET /map-art` of the
+    history Worker, ADR-049 and docs/map-art.md in the web repo): one picture
+    per request, only when the player presses Add, only for a picture linked
+    to a listed shop's `FILLED_MAP` or `BUNDLE` offer, at the **shop deals'**
+    place of that shop; `part`/`parts` only for bundles; `map.colors` is base64
+    of the 16,384 indices as raw deflate. `MapArtReportTest` compares with
+    `http-map-art.json` after inflating (another compressor's bytes differ).
+    Read the index with `If-None-Match` at most every 5 minutes, only while the
+    gallery or a notice needs it. Copy `docs/map-art/example-index.json` to
+    `src/test/resources/map-art/` when it changes.
