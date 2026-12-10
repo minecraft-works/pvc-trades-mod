@@ -56,9 +56,4 @@ public record ScreenPlacement(double x, double y, boolean onScreen, double angle
         int index = (int) Math.round(angle / (Math.PI / 4));
         return ARROWS[Math.floorMod(index, ARROWS.length)];
     }
-
-    /** How far the marker is from the screen's centre, in GUI pixels. */
-    public double distanceFromCentre(int width, int height) {
-        return Math.hypot(x - width / 2.0, y - height / 2.0);
-    }
 }
