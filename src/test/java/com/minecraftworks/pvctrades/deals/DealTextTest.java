@@ -1,6 +1,7 @@
 package com.minecraftworks.pvctrades.deals;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
 
@@ -32,6 +33,24 @@ class DealTextTest {
                 List.of(near, far), nearby.stream().map(DealText.Nearby::shop).toList());
         assertEquals(5, nearby.getFirst().distance(), 1e-9);
         assertEquals(1, DealText.nearby(List.of(far, near), player, 24, 1).size());
+    }
+
+    @Test
+    void picksOnlyTheShopkeeperTheCrosshairIsOn() {
+        Position eye = new Position(0.5, 65.62, 0.5, Position.OVERWORLD);
+        Position east = new Position(1, 0, 0, Position.OVERWORLD);
+        DealText.Nearby ahead = new DealText.Nearby(shopAt(9, 64, 0, Position.OVERWORLD), 9);
+        DealText.Nearby behindIt = new DealText.Nearby(shopAt(14, 64, 0, Position.OVERWORLD), 14);
+        // Like the screenshot: 9 blocks away, a block and a half aside and two up, close to the crosshair on screen
+        DealText.Nearby aside = new DealText.Nearby(shopAt(9, 66, 2, Position.OVERWORLD), 9);
+        DealText.Nearby behindPlayer = new DealText.Nearby(shopAt(-6, 64, 0, Position.OVERWORLD), 6);
+
+        assertEquals(ahead, DealText.lookedAt(List.of(behindIt, aside, ahead, behindPlayer), eye, east));
+        assertEquals(behindIt, DealText.lookedAt(List.of(behindIt, aside), eye, east));
+        assertNull(DealText.lookedAt(List.of(aside, behindPlayer), eye, east));
+        assertNull(DealText.lookedAt(List.of(ahead), eye, new Position(1, 0.5, 0, Position.OVERWORLD)));
+        assertEquals(ahead, DealText.lookedAt(List.of(ahead), eye, new Position(1, -0.1, 0.02, Position.OVERWORLD)));
+        assertNull(DealText.lookedAt(List.of(ahead), eye, new Position(0, 0, 1, Position.OVERWORLD)));
     }
 
     @Test

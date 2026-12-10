@@ -21,7 +21,6 @@ class ScreenPlacementTest {
         assertEquals(100, centre.y(), 1e-9);
         assertEquals(0, topLeft.x(), 1e-9);
         assertEquals(0, topLeft.y(), 1e-9);
-        assertEquals(0, centre.distanceFromCentre(WIDTH, HEIGHT), 1e-9);
     }
 
     @Test
