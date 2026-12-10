@@ -69,6 +69,12 @@ of the sync account: don't share it.
 - **Tick off**: entering 8 blocks of a stop (horizontally and vertically, as
   on the web) sends `progress` for it; it is only ticked on arrival, so a
   stop unticked elsewhere while you stand there stays open.
+- **Add a missing shop**: open the trade window of a server shopkeeper the
+  website doesn't list (no shop of the shop deals within a block) and press
+  **Add to PVC Trades** under it. Every trade the window shows is sent
+  (`POST /shops`); the website lists the shop among the admin shops for everyone
+  within about 5 minutes (at a spawn shop the website already has, only the trades
+  it lacks). Nothing is sent without the button.
 - **Player name**: sets `prefs.player` so the web knows who "me" is.
 - **Connection**: one WebSocket while on the server; reconnects with backoff
   (1 s doubling to 60 s, jitter) and `since`, resends unacknowledged changes,

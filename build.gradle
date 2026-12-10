@@ -167,6 +167,7 @@ def covered = { tree -> tree.matching {
 	include 'com/minecraftworks/pvctrades/sync/**'
 	include 'com/minecraftworks/pvctrades/deals/**'
 	include 'com/minecraftworks/pvctrades/marker/**'
+	include 'com/minecraftworks/pvctrades/report/**'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncConnection*'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncApi*'
 	exclude 'com/minecraftworks/pvctrades/deals/ShopDealsFetcher*'

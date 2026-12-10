@@ -44,6 +44,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── RouteHud.java         The route panel: the open stops (HudElementRegistry)
 ├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
+├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list
 ├── TextTable.java        Lines on a translucent box with their cells in columns: the panel and the shop labels
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
 ├── SettingsScreen.java   The settings, built from vanilla OptionInstance widgets (no config library)
@@ -52,6 +53,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── sync/                 Pure protocol (SyncSession, SyncStore, Entry) and network (SyncConnection, SyncApi)
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
+├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of sync/ and route/; protocol examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -62,7 +64,7 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 - World markers are drawn on the HUD at `GameRenderer.projectPointToScreen`,
   not with world rendering, whose API changes every few versions. They keep
   clear of each other and of the panel (`HudBox`).
-- `sync/`, `route/`, `deals/` and `marker/` never import Minecraft classes, so they are unit
+- `sync/`, `route/`, `deals/`, `report/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
@@ -99,7 +101,7 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 
 | Code | Test |
 |------|------|
-| Pure logic (`sync/`, `route/`) | JUnit test next to it in `src/test/java`; coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
+| Pure logic (`sync/`, `route/`, `report/`) | JUnit test next to it in `src/test/java`; coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
 | Protocol messages | Tests read the examples in `src/test/resources/sync-protocol/examples/` (copies of the web repository's) |
 | Shop deals | Tests read `src/test/resources/shop-deals/example.json` (a copy of the web repository's `docs/shop-deals/example.json`) |
 | Game wiring, HUD, tick-off, deals | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world, a fresh game directory each run |

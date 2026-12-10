@@ -1,0 +1,63 @@
+{
+  "name": "Megatron",
+  "x": -356,
+  "y": 99,
+  "z": 54,
+  "world": "overworld",
+  "trades": [
+    {
+      "costs": [
+        {
+          "type": "PAPER",
+          "name": "Inactivity Ticket",
+          "lore": [
+            "This is a ticket that is given",
+            "every 30 Minutes of AFK time.",
+            "Use it to buy bigger inactivity",
+            "certificates at spawn."
+          ],
+          "enchant": { "minecraft:efficiency": 1 },
+          "amount": 64
+        }
+      ],
+      "result": {
+        "type": "BOOK",
+        "name": "Playtime Certificate",
+        "lore": [
+          "This is a certificate that",
+          "is given every 8 Hours of Playtime.",
+          "Use it to buy a claim block at the spawn."
+        ],
+        "enchant": { "minecraft:efficiency": 1 },
+        "amount": 1
+      }
+    },
+    {
+      "costs": [
+        {
+          "type": "BOOK",
+          "name": "Playtime Certificate",
+          "lore": [
+            "This is a certificate that",
+            "is given every 8 Hours of Playtime.",
+            "Use it to buy a claim block at the spawn."
+          ],
+          "enchant": { "minecraft:efficiency": 1 },
+          "amount": 1
+        }
+      ],
+      "result": {
+        "type": "PAPER",
+        "name": "Inactivity Ticket",
+        "lore": [
+          "This is a ticket that is given",
+          "every 30 Minutes of AFK time.",
+          "Use it to buy bigger inactivity",
+          "certificates at spawn."
+        ],
+        "enchant": { "minecraft:efficiency": 1 },
+        "amount": 8
+      }
+    }
+  ]
+}
