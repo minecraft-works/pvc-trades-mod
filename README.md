@@ -80,10 +80,11 @@ of the sync account: don't share it.
   shows once the site owner trusts their account. Nothing is sent without the button.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
-  walk past: locked maps (as map art is), maps a trade window offers, and unlocked maps
-  that hang with a name given in an anvil ("RickMap: Bottom Left": older shops hang art
-  they never locked; an unnamed unlocked map is an explorer's map and is left alone). An
-  unlocked map can still change: when it does, its new picture takes the old one's place
+  walk past: locked maps (as map art is), maps a trade window offers, and every map in an
+  item frame, locked or not, named or not (older shops hang art they never locked, plazas
+  hang walls of area maps; a hung map only changes while someone holds it where it maps).
+  Only an unlocked unnamed map in your inventory, an explorer's map in use, is left alone.
+  An unlocked map can still change: when it does, its new picture takes the old one's place
   (and is sent), and the list says "unlocked map: may change". Frames of every kind count
   (glow and invisible ones too), and so do maps shown by item displays, each as a picture
   of its own at the display's block (never part of a wall; names like "RickMap: Top Left"
@@ -97,7 +98,9 @@ of the sync account: don't share it.
   minutes) are skipped, and nothing is sent before that index was asked for once. One
   queue sends a request every 2.5 seconds (with the place reports, under the server's 30
   a minute), waits a minute after a 429, tries a picture three times when the server
-  can't be reached, and gives up on it for the session after that or a refusal. An
+  can't be reached, and tries it again 5 minutes later (an hour after a refusal). A
+  larger picture is only sent once all its maps are; when the server still misses some
+  (409) they go again in front of it and it follows, never failing for that. An
   account that may not add map art (401/403) stops sending for the session, quietly;
   one the site owner doesn't trust yet gets "waiting for review" (202). So 1,000 new
   pictures take about 42 minutes. A picture removed on the website stays removed: the

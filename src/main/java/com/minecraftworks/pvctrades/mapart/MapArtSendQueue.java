@@ -34,6 +34,12 @@ public final class MapArtSendQueue {
     public static final long RETRY_MS = 15_000;
     /** A larger picture is sent once found this long ago: a wall seen bit by bit is whole by then. */
     public static final long SETTLE_MS = 30_000;
+    /** A picture the server couldn't be reached for is tried again after this long. */
+    public static final long FAILED_RETRY_MS = 5 * 60_000;
+    /** A picture the server refused is tried again after this long (it may take it after an update). */
+    public static final long REFUSED_RETRY_MS = 60 * 60_000;
+    /** A larger picture whose maps the server keeps missing (409) waits this long after so many tries. */
+    static final int CONFLICT_TRIES = 3;
 
     private static final int UNAUTHORIZED = 401;
     private static final int FORBIDDEN = 403;
@@ -72,6 +78,9 @@ public final class MapArtSendQueue {
      */
     private record Job(boolean piece, String id, boolean again) {}
 
+    /** Why a picture or piece wasn't sent, and when it may be tried again. */
+    private record Failure(String reason, long retryAt) {}
+
     private final MapArtCache cache;
     private final RequestPacer pacer;
     private final Executor executor;
@@ -81,8 +90,11 @@ public final class MapArtSendQueue {
     private final Set<String> queued = new HashSet<>();
 
     private final Map<String, Integer> tries = new HashMap<>();
-    private final Map<String, String> failures = new HashMap<>();
-    private final Set<String> retriedPieces = new HashSet<>();
+    private final Map<String, Failure> failures = new HashMap<>();
+    /** Larger pictures held back without failing (the server kept missing their maps), until then. */
+    private final Map<String, Long> held = new HashMap<>();
+
+    private final Map<String, Integer> conflicts = new HashMap<>();
     private @Nullable Job inFlight;
     private long notBefore = Long.MIN_VALUE;
     private boolean stopped;
@@ -99,8 +111,9 @@ public final class MapArtSendQueue {
     }
 
     /**
-     * Queues what has something to send and isn't queued or failed: pictures newest first, then the larger pictures
-     * found at least {@link #SETTLE_MS} ago that are no part of a bigger one.
+     * Queues what has something to send and isn't queued (a failure only once its retry time came): pictures newest
+     * first, then the larger pictures found at least {@link #SETTLE_MS} ago that are no part of a bigger one and all
+     * of whose maps the website has (sent or on the site).
      */
     public void fill(long now) {
         if (stopped) {
@@ -108,24 +121,40 @@ public final class MapArtSendQueue {
         }
         for (Picture picture : cache.pictures()) {
             if (picture.needsSending()) {
-                queue(new Job(false, picture.hash(), false), false);
+                queue(new Job(false, picture.hash(), false), false, now);
             }
         }
         for (Piece piece : cache.pieces()) {
             if (piece.needsSending()
                     && now - piece.firstSeen() >= SETTLE_MS
-                    && !queued.contains(piece.key())
-                    && !failures.containsKey(piece.key())
+                    && now >= held.getOrDefault(piece.key(), Long.MIN_VALUE)
+                    && mapsSent(piece)
                     && !cache.isSubPiece(piece)) {
-                queue(new Job(true, piece.key(), false), false);
+                queue(new Job(true, piece.key(), false), false, now);
             }
         }
     }
 
-    private void queue(Job job, boolean first) {
-        if (failures.containsKey(job.id()) || !queued.add(job.id())) {
+    /** Whether every map of a larger picture was sent (or the website shows it). */
+    private boolean mapsSent(Piece piece) {
+        for (String hash : piece.layout().hashes()) {
+            Picture map = cache.picture(hash);
+            if (map == null || !map.isSent()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void queue(Job job, boolean first, long now) {
+        Failure failure = failures.get(job.id());
+        if (failure != null && now < failure.retryAt()) {
             return;
         }
+        if (!queued.add(job.id())) {
+            return;
+        }
+        failures.remove(job.id());
         if (first) {
             jobs.addFirst(job);
         } else {
@@ -143,9 +172,10 @@ public final class MapArtSendQueue {
         return queued.contains(id);
     }
 
-    /** Why a picture or piece could not be sent this session, {@code null} when it didn't fail. */
+    /** Why a picture or piece could not be sent (it is tried again later), {@code null} when it didn't fail. */
     public @Nullable String failure(String id) {
-        return failures.get(id);
+        Failure failure = failures.get(id);
+        return failure == null ? null : failure.reason();
     }
 
     /** Whether the account may not send map art: nothing is sent this session. */
@@ -186,7 +216,7 @@ public final class MapArtSendQueue {
         }
         byte[] colors = cache.colors(job.id());
         if (colors == null) {
-            fail(job, "Its picture is no longer on disk.");
+            fail(job, "Its picture is no longer on disk.", now + REFUSED_RETRY_MS);
             return;
         }
         Link link = picture.link();
@@ -203,19 +233,17 @@ public final class MapArtSendQueue {
             done(job);
             return;
         }
-        // Its maps go first: any not sent yet that doesn't wait in the queue goes in front of it
-        List<String> missing = piece.layout().hashes().stream()
-                .filter(hash -> {
-                    Picture map = cache.picture(hash);
-                    return map != null && !map.isSent() && !queued.contains(hash);
-                })
-                .toList();
-        if (missing.stream().anyMatch(failures::containsKey)) {
-            fail(job, "Some of its maps could not be sent.");
-            return;
-        }
-        if (!missing.isEmpty()) {
-            missing.reversed().forEach(hash -> queue(new Job(false, hash, false), true));
+        if (!mapsSent(piece)) {
+            // A map isn't sent (yet): it goes first, and the piece is queued again once all are
+            done(job);
+            piece.layout().hashes().stream()
+                    .filter(hash -> {
+                        Picture map = cache.picture(hash);
+                        return map != null && !map.isSent();
+                    })
+                    .toList()
+                    .reversed()
+                    .forEach(hash -> queue(new Job(false, hash, false), true, now));
             return;
         }
         MapArtPieceReport report = MapArtPieceReport.of(piece);
@@ -235,6 +263,7 @@ public final class MapArtSendQueue {
                         boolean live = Boolean.TRUE.equals(published);
                         took.accept(live);
                         done(job);
+                        conflicts.remove(job.id());
                         told.accept(live ? Outcome.PUBLISHED : Outcome.PENDING);
                     } else {
                         refused(job, now, error);
@@ -258,37 +287,52 @@ public final class MapArtSendQueue {
                 queued.clear();
                 return;
             }
-            if (status == CONFLICT && job.piece() && retriedPieces.add(job.id())) {
-                refusal.missing().stream()
-                        .filter(hash -> cache.picture(hash) != null)
-                        .toList()
-                        .reversed()
-                        .forEach(hash -> {
-                            jobs.removeIf(
-                                    waiting -> !waiting.piece() && waiting.id().equals(hash));
-                            queued.remove(hash);
-                            queue(new Job(false, hash, true), true);
-                        });
+            if (status == CONFLICT && job.piece()) {
+                conflict(job, refusal.missing(), now);
                 return;
             }
             if (status < SERVER_ERROR) {
                 LOG.warn("The sync server refused map art {}: {}", job.id(), refusal.getMessage());
-                fail(job, "Refused by the server (" + refusal.getMessage() + ").");
+                fail(job, "Refused by the server (" + refusal.getMessage() + ").", now + REFUSED_RETRY_MS);
                 return;
             }
         }
         int tried = tries.merge(job.id(), 1, Integer::sum);
         LOG.debug("Map art {} not sent (try {}): {}", job.id(), tried, cause.toString());
         if (tried >= TRIES) {
-            fail(job, "Could not reach the sync server.");
+            fail(job, "Could not reach the sync server; tried again later.", now + FAILED_RETRY_MS);
             return;
         }
         notBefore = now + RETRY_MS;
     }
 
-    private void fail(Job job, String reason) {
+    /**
+     * The server lacks maps of a larger picture (409): they go again, in front of it, and it is tried after them; never
+     * a failure. After {@link #CONFLICT_TRIES} rounds it waits a while instead of asking again at once.
+     */
+    private void conflict(Job job, List<String> missing, long now) {
+        int round = conflicts.merge(job.id(), 1, Integer::sum);
+        if (round > CONFLICT_TRIES) {
+            done(job);
+            conflicts.remove(job.id());
+            held.put(job.id(), now + FAILED_RETRY_MS);
+            LOG.debug("Map art piece {} waits: the server keeps missing its maps {}", job.id(), missing);
+            return;
+        }
+        missing.stream()
+                .filter(hash -> cache.picture(hash) != null)
+                .toList()
+                .reversed()
+                .forEach(hash -> {
+                    jobs.removeIf(waiting -> !waiting.piece() && waiting.id().equals(hash));
+                    queued.remove(hash);
+                    queue(new Job(false, hash, true), true, now);
+                });
+    }
+
+    private void fail(Job job, String reason, long retryAt) {
         done(job);
-        failures.put(job.id(), reason);
+        failures.put(job.id(), new Failure(reason, retryAt));
         told.accept(Outcome.FAILED);
     }
 

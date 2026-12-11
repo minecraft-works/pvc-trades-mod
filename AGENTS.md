@@ -88,8 +88,9 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   selected line, a few kept (`MapArtPreview`). The cache keeps the index in
   memory and the pictures on disk (`MapArtCache.colors` reads one when
   needed); `FORGOTTEN` only comes from files of earlier versions.
-- What is collected: `MapArtCache.collects` (locked, offered, or unlocked and
-  named while hung). An unlocked map is known by its map id
+- What is collected: `MapArtCache.collects` (locked, offered, every map in a
+  frame or display, or a named one carried; not an unlocked unnamed map in the
+  inventory). An unlocked map is known by its map id
   (`MapArtCache.seeUnlocked`): a new picture replaces the old, which goes when
   no other map id shows it; its hash is worked out again when a checksum of its
   colours changes, never kept in the locked maps' `hashes`. Item displays are
@@ -122,8 +123,11 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   (`ShopWallTest` keeps those cases with made-up pictures). A piece whose
   maps are all in a larger nearby (or name) piece is a sub-piece
   (`MapArtCache.isSubPiece`): never queued or sent, dropped (also when sent).
-  A piece is queued `MapArtSendQueue.SETTLE_MS` after it was found; a changed
-  layout is a new key, so it is sent again.
+  A piece is queued `MapArtSendQueue.SETTLE_MS` after it was found and only once
+  all its maps are sent; a 409 resends the named maps in front of it (after
+  `CONFLICT_TRIES` rounds it waits). Failures are not for the session: they are
+  retried after `FAILED_RETRY_MS` / `REFUSED_RETRY_MS`. A changed layout is a new
+  key, so it is sent again.
   `NamePieces` builds pieces from position names (`NameHints`) over the whole
   cache, on load and when pictures arrive; maps named only by a place (empty
   base) are grouped by the frames they hang in (touching blocks). A frame piece
