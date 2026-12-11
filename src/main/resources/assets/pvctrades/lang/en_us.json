@@ -24,8 +24,8 @@
   "pvctrades.options.dealsX": "Deals across",
   "pvctrades.options.dealsY": "Deals down",
   "pvctrades.options.mapArt": "Map art",
-  "pvctrades.options.mapArtNotice": "New pictures in chat",
-  "pvctrades.options.mapArtNotice.tooltip": "Say in the chat when the mod found map art pictures it didn't have. /pvctrades maps shows them either way.",
+  "pvctrades.options.mapArtNotice": "Map art in chat",
+  "pvctrades.options.mapArtNotice.tooltip": "Now and then one short line in the chat on the map art pictures found and sent. /pvctrades maps lists them either way.",
   "pvctrades.options.testing": "Testing",
   "pvctrades.options.singleplayer": "Single-player test mode",
   "pvctrades.options.singleplayer.tooltip": "Also show the route in single-player worlds. Reaching a stop's coordinates there ticks it off in your account."

@@ -129,7 +129,7 @@ public final class PvcTradesClient implements ClientModInitializer {
                 .then(literal("maps").executes(context -> {
                     Minecraft client = context.getSource().getClient();
                     // Queued: the chat screen closes after the command, and would close this one too
-                    client.schedule(() -> mapArt.openGallery(client, null));
+                    client.schedule(() -> mapArt.openGallery(client));
                     return 1;
                 }))
                 .then(literal("pair")

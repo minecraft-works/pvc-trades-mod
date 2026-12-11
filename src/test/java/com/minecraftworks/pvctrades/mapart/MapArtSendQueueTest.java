@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import com.google.gson.JsonObject;
@@ -23,6 +24,7 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
 
 class MapArtSendQueueTest {
     private static final Picture.Seen FRAME = new Picture.Seen(Picture.Kind.FRAME, 0, 64, 0, Position.OVERWORLD);
+    private static final long SETTLED = MapArtSendQueue.SETTLE_MS;
 
     @TempDir
     Path folder;
@@ -60,22 +62,23 @@ class MapArtSendQueueTest {
         }
     }
 
-    private final List<MapArtSendQueue.Result> results = new ArrayList<>();
+    private final List<MapArtSendQueue.Outcome> outcomes = new ArrayList<>();
     private final RequestPacer pacer = new RequestPacer();
     private final FakeApi api = new FakeApi();
 
     private MapArtCache cache;
     private MapArtSendQueue queue;
 
+    /** Pictures seen one a millisecond, the last the newest. */
     private List<String> pictures(int count) {
         cache = new MapArtCache(folder, Runnable::run);
-        queue = new MapArtSendQueue(cache, pacer, Runnable::run, results::add);
+        queue = new MapArtSendQueue(cache, pacer, Runnable::run, outcomes::add);
         List<String> hashes = new ArrayList<>();
         for (int seed = 1; seed <= count; seed++) {
             byte[] colors = new byte[MapColors.SIZE];
             Arrays.fill(colors, (byte) (4 + seed));
             String hash = MapColors.hash(colors);
-            cache.see(new MapArtCache.Sighting(hash, seed, "", FRAME), colors, 0);
+            cache.see(new MapArtCache.Sighting(hash, seed, "", FRAME), colors, seed);
             hashes.add(hash);
         }
         return hashes;
@@ -88,53 +91,73 @@ class MapArtSendQueueTest {
         }
     }
 
+    private int mapId(JsonObject body) {
+        return body.getAsJsonObject("map").get("id").getAsInt();
+    }
+
     @Test
-    void sendsOneRequestEveryTwoAndAHalfSecondsAndSaysOnceHowItWent() {
+    void sendsEverythingNewestFirstOneRequestEveryTwoAndAHalfSeconds() {
         List<String> hashes = pictures(5);
 
-        assertEquals(5, queue.add(hashes, List.of()));
-        assertEquals(0, queue.add(hashes, List.of()));
-        assertTrue(queue.isRunning());
+        queue.fill(0);
+        queue.fill(0);
+        assertEquals(5, queue.waiting());
         assertTrue(queue.isQueued(hashes.get(4)));
-        assertEquals("Adding 1 of 5…", queue.progress(0));
         run(0, 2_400);
         assertEquals(1, api.sent.size());
-        assertEquals("Adding 2 of 5…", queue.progress(2_400));
+        assertEquals(5, mapId(api.sent.getFirst()));
         run(2_500, 9_999);
         assertEquals(4, api.sent.size());
-        assertTrue(results.isEmpty());
         run(10_000, 20_000);
 
         assertEquals(5, api.sent.size());
-        assertFalse(queue.isRunning());
-        assertEquals(List.of(new MapArtSendQueue.Result(5, 0, 0, 0, 0)), results);
+        assertEquals(0, queue.waiting());
         assertEquals(
-                "Added 5 map art pictures to PVC Trades.", results.getFirst().text());
+                5,
+                outcomes.stream()
+                        .filter(MapArtSendQueue.Outcome.PUBLISHED::equals)
+                        .count());
         assertEquals(Picture.State.SENT, cache.picture(hashes.get(0)).state());
+        // Sent: nothing more to queue
+        queue.fill(20_000);
+        assertEquals(0, queue.waiting());
+    }
+
+    @Test
+    void skipsWhatTheWebsiteHasAndWaitsWhileItCannotSend() {
+        List<String> hashes = pictures(2);
+        cache.sent(hashes.get(0), null, true, 0);
+        cache.markOnSite(new MapArtIndex(List.of(), Set.of(hashes.get(0)), Set.of()), 0);
+
+        queue.fill(0);
+        queue.tick(0, null);
+        assertTrue(api.sent.isEmpty());
+        run(0, 5_000);
+
+        assertEquals(1, api.sent.size());
+        assertEquals(2, mapId(api.sent.getFirst()));
     }
 
     @Test
     void aTooManyWaitsAMinuteAndGoesOn() {
-        List<String> hashes = pictures(2);
-        queue.add(hashes, List.of());
+        pictures(2);
+        queue.fill(0);
         api.refuse(429);
 
         run(0, 0);
         assertEquals(1, api.sent.size());
-        assertEquals("Waiting a minute (0 of 2)…", queue.progress(100));
         run(100, 59_900);
         assertEquals(1, api.sent.size());
         run(60_000, 62_500);
 
         assertEquals(3, api.sent.size());
-        assertEquals(
-                "Added 2 map art pictures to PVC Trades.", results.getFirst().text());
+        assertEquals(2, outcomes.size());
     }
 
     @Test
-    void networkErrorsAreTriedThreeTimesThenThePictureFailsAndStaysNew() {
+    void networkErrorsAreTriedThreeTimesThenThePictureFailsForTheSession() {
         List<String> hashes = pictures(2);
-        queue.add(hashes, List.of());
+        queue.fill(0);
         api.unreachable();
         api.unreachable();
         api.unreachable();
@@ -142,112 +165,62 @@ class MapArtSendQueueTest {
         run(0, 60_000);
 
         assertEquals(4, api.sent.size());
-        assertEquals(Picture.State.NEW, cache.picture(hashes.get(0)).state());
-        assertEquals("Could not reach the sync server.", queue.failure(hashes.get(0)));
-        assertNull(queue.failure(hashes.get(1)));
-        assertEquals(
-                "Added 1 map art picture to PVC Trades, 1 failed.",
-                results.getFirst().text());
+        assertEquals(Picture.State.NEW, cache.picture(hashes.get(1)).state());
+        assertEquals("Could not reach the sync server.", queue.failure(hashes.get(1)));
+        assertNull(queue.failure(hashes.get(0)));
+        assertEquals(List.of(MapArtSendQueue.Outcome.FAILED, MapArtSendQueue.Outcome.PUBLISHED), outcomes);
+        queue.fill(60_000);
+        assertEquals(0, queue.waiting());
     }
 
     @Test
     void aRefusalFailsAtOnceWithItsReason() {
         List<String> hashes = pictures(1);
-        queue.add(hashes, List.of());
+        queue.fill(0);
         api.refuse(400);
 
         run(0, 1_000);
 
         assertEquals(1, api.sent.size());
         assertEquals("Refused by the server (HTTP 400 refused).", queue.failure(hashes.getFirst()));
-        assertEquals("Could not add 1 map art picture.", results.getFirst().text());
-        // Added again: the old failure goes
-        queue.add(hashes, List.of());
-        assertNull(queue.failure(hashes.getFirst()));
     }
 
     @Test
-    void cancelStopsAfterTheRequestOnItsWay() {
-        List<String> hashes = pictures(4);
-        queue.add(hashes, List.of());
-        CompletableFuture<Boolean> slow = new CompletableFuture<>();
-        api.answers.add(slow);
+    void anAccountThatMayNotSendStopsSendingForTheSession() {
+        pictures(3);
+        queue.fill(0);
+        api.refuse(403);
 
-        run(0, 0);
-        queue.cancel();
-        assertTrue(queue.isRunning());
-        slow.complete(false);
+        run(0, 10_000);
 
-        assertFalse(queue.isRunning());
         assertEquals(1, api.sent.size());
-        assertEquals(
-                "Sent 1 map art picture to PVC Trades, waiting for review; stopped, 3 not added.",
-                results.getFirst().text());
-        assertEquals(Picture.State.PENDING, cache.picture(hashes.get(0)).state());
-        assertEquals(Picture.State.NEW, cache.picture(hashes.get(3)).state());
+        assertTrue(queue.isStopped());
+        assertEquals(0, queue.waiting());
+        queue.fill(10_000);
+        assertEquals(0, queue.waiting());
+        assertTrue(outcomes.isEmpty());
     }
 
     @Test
-    void aWallWhoseMapsAreAllQueuedGoesAfterThemAndA409SendsTheMissingMaps() {
+    void aWallIsSentAfterItsMapsOnceItHasStoodAndA409SendsTheMissingMaps() {
         List<String> hashes = pictures(3);
-        Piece.Layout wall =
-                new Piece.Layout(2, 1, List.of(new Piece.Cell(hashes.get(0), 0), new Piece.Cell(hashes.get(1), 0)));
-        cache.seePiece(new PieceDetector.Found(wall, "", 0, 64, 0), Position.OVERWORLD, 0);
-        cache.sent(hashes.get(0), null, true, 0);
-
-        // Its one map not sent is queued: the wall joins
-        assertEquals(2, queue.add(List.of(hashes.get(1)), List.of()));
-        api.answers.add(CompletableFuture.completedFuture(true));
-        api.refuse(409, hashes.get(0));
-
-        run(0, 20_000);
-
-        assertEquals(List.of("map-art", "map-art/piece", "map-art", "map-art/piece"), api.paths);
-        assertEquals(Picture.State.SENT, cache.piece(wall.key()).state());
-        assertEquals(
-                "Added 2 map art pictures and 1 larger picture to PVC Trades.",
-                results.getFirst().text());
-    }
-
-    @Test
-    void aWallAddedOnItsOwnSendsItsMapsFirst() {
-        List<String> hashes = pictures(2);
         Piece.Layout wall =
                 new Piece.Layout(2, 1, List.of(new Piece.Cell(hashes.get(0), 0), new Piece.Cell(hashes.get(1), 1)));
         cache.seePiece(new PieceDetector.Found(wall, "", 0, 64, 0), Position.OVERWORLD, 0);
 
-        assertEquals(1, queue.add(List.of(), List.of(wall.key())));
-        run(0, 10_000);
+        queue.fill(SETTLED - 1);
+        assertFalse(queue.isQueued(wall.key()));
+        queue.fill(SETTLED);
+        assertEquals(4, queue.waiting());
+        api.answers.add(CompletableFuture.completedFuture(true));
+        api.answers.add(CompletableFuture.completedFuture(true));
+        api.answers.add(CompletableFuture.completedFuture(true));
+        api.refuse(409, hashes.get(0));
 
-        assertEquals(List.of("map-art", "map-art", "map-art/piece"), api.paths);
-        assertEquals(
-                "Added 2 map art pictures and 1 larger picture to PVC Trades.",
-                results.getFirst().text());
-    }
+        run(SETTLED, SETTLED + 30_000);
 
-    @Test
-    void waitsWhileItCannotSendAndSkipsWhatWasForgotten() {
-        List<String> hashes = pictures(2);
-        queue.add(hashes, List.of());
-        queue.tick(0, null);
-        assertTrue(api.sent.isEmpty());
-        cache.forget(hashes.get(0), 0);
-
-        run(0, 5_000);
-
-        assertEquals(1, api.sent.size());
-        assertEquals(
-                "Added 1 map art picture to PVC Trades.", results.getFirst().text());
-    }
-
-    @Test
-    void placeReportsShareThePace() {
-        pacer.used(0);
-        assertFalse(pacer.ready(RequestPacer.GAP_MS - 1));
-        assertTrue(pacer.ready(RequestPacer.GAP_MS));
-        pacer.tooMany(RequestPacer.GAP_MS);
-        assertFalse(pacer.ready(RequestPacer.TOO_MANY_WAIT_MS));
-        assertTrue(new RequestPacer().ready(0));
+        assertEquals(List.of("map-art", "map-art", "map-art", "map-art/piece", "map-art", "map-art/piece"), api.paths);
+        assertEquals(Picture.State.SENT, cache.piece(wall.key()).state());
     }
 
     @Test
@@ -268,24 +241,54 @@ class MapArtSendQueueTest {
                         new Piece.Cell(maps.get(3), 0)));
         cache.seePiece(new PieceDetector.Found(left, "Napoleon", -45, 67, 54), Position.OVERWORLD, 0);
         cache.seePiece(new PieceDetector.Found(right, "Napoleon", -44, 67, 54), Position.OVERWORLD, 0);
-        // A column queued before the whole wall was found
-        queue.add(List.of(), List.of(left.key()));
-        run(0, 0);
-
         assertTrue(cache.seePiece(new PieceDetector.Found(whole, "Napoleon", -45, 67, 54), Position.OVERWORLD, 100));
         assertNull(cache.piece(left.key()));
-        assertNull(cache.piece(right.key()));
         // A column found again later is a part of the wall: not kept
         assertFalse(cache.seePiece(new PieceDetector.Found(right, "Napoleon", -44, 67, 54), Position.OVERWORLD, 200));
-        // Add all
-        queue.add(List.of(), cache.pieces().stream().map(Piece::key).toList());
-        run(100, 30_000);
+
+        queue.fill(SETTLED + 100);
+        run(SETTLED + 100, SETTLED + 30_000);
 
         assertEquals(1, api.paths.stream().filter("map-art/piece"::equals).count());
         assertEquals(4, api.paths.stream().filter("map-art"::equals).count());
         JsonObject piece = api.sent.get(api.paths.indexOf("map-art/piece"));
         assertEquals(2, piece.get("width").getAsInt());
-        assertEquals(2, piece.get("height").getAsInt());
         assertEquals(Picture.State.SENT, cache.piece(whole.key()).state());
+    }
+
+    @Test
+    void aWallSeenWholeAfterAPartWasSentIsSentAgainWhole() {
+        List<String> maps = pictures(3);
+        Piece.Layout part =
+                new Piece.Layout(2, 1, List.of(new Piece.Cell(maps.get(0), 0), new Piece.Cell(maps.get(1), 0)));
+        Piece.Layout whole = new Piece.Layout(
+                3,
+                1,
+                List.of(
+                        new Piece.Cell(maps.get(0), 0),
+                        new Piece.Cell(maps.get(1), 0),
+                        new Piece.Cell(maps.get(2), 0)));
+        cache.seePiece(new PieceDetector.Found(part, "", 0, 64, 0), Position.OVERWORLD, 0);
+        queue.fill(SETTLED);
+        run(SETTLED, SETTLED + 20_000);
+        assertEquals(Picture.State.SENT, cache.piece(part.key()).state());
+
+        cache.seePiece(new PieceDetector.Found(whole, "", 0, 64, 0), Position.OVERWORLD, SETTLED + 20_000);
+        assertNull(cache.piece(part.key()));
+        queue.fill(2 * SETTLED + 20_000);
+        run(2 * SETTLED + 20_000, 2 * SETTLED + 40_000);
+
+        assertEquals(2, api.paths.stream().filter("map-art/piece"::equals).count());
+        assertEquals(3, api.sent.getLast().get("width").getAsInt());
+    }
+
+    @Test
+    void placeReportsShareThePace() {
+        pacer.used(0);
+        assertFalse(pacer.ready(RequestPacer.GAP_MS - 1));
+        assertTrue(pacer.ready(RequestPacer.GAP_MS));
+        pacer.tooMany(RequestPacer.GAP_MS);
+        assertFalse(pacer.ready(RequestPacer.TOO_MANY_WAIT_MS));
+        assertTrue(new RequestPacer().ready(0));
     }
 }
