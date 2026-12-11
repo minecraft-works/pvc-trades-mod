@@ -37,25 +37,24 @@ class MapArtNoticeTest {
     }
 
     @Test
-    void waitsForMoreThenSpeaksAtMostEveryTwoMinutes() {
-        List<String> hashes = pictures(4);
+    void waitsForMoreThenSpeaksAtMostEveryHalfMinute() {
+        List<String> hashes = pictures(8);
         MapArtNotice notice = new MapArtNotice();
 
         notice.found(List.of(), List.of(), 0);
-        assertNull(notice.due(cache, false, 10_000));
-        notice.found(hashes.subList(0, 1), List.of(), 1_000);
-        notice.found(hashes.subList(1, 3), List.of(), 4_000);
-        assertNull(notice.due(cache, true, 5_999));
-        assertEquals("Map art: 3 new, sending…", notice.due(cache, true, 6_000));
+        assertNull(notice.due(cache, 10_000));
+        notice.found(hashes.subList(0, 3), List.of(), 1_000);
+        notice.found(hashes.subList(3, 7), List.of(), 4_000);
+        assertNull(notice.due(cache, 5_999));
+        assertEquals("Map art: 7 new found (saved).", notice.due(cache, 6_000));
 
-        notice.found(hashes.subList(3, 4), List.of(), 7_000);
-        notice.sent(MapArtSendQueue.Outcome.PUBLISHED, 8_000);
-        assertNull(notice.due(cache, false, 125_999));
-        assertEquals("Map art: 1 new, 1 sent.", notice.due(cache, false, 126_000));
+        notice.found(hashes.subList(7, 8), List.of(), 7_000);
+        assertNull(notice.due(cache, 35_999));
+        assertEquals("Map art: 1 new found (saved).", notice.due(cache, 36_000));
 
-        notice.found(hashes, List.of(), 300_000);
+        notice.found(hashes, List.of(), 100_000);
         notice.clear();
-        assertNull(notice.due(cache, false, 400_000));
+        assertNull(notice.due(cache, 200_000));
     }
 
     @Test
@@ -67,35 +66,14 @@ class MapArtNoticeTest {
         MapArtNotice notice = new MapArtNotice();
         notice.found(hashes, List.of(wall.key()), 0);
 
-        assertEquals("Map art: 2 new.", notice.due(cache, false, MapArtNotice.WAIT_MS));
+        assertEquals("Map art: 2 new found (saved).", notice.due(cache, MapArtNotice.WAIT_MS));
 
-        // On the website already: no news, and the next news isn't held back
+        // On the website already: no news, and the next news isn't held back by a line never shown
         cache.sent(hashes.get(2), null, true, 0);
         cache.markOnSite(new MapArtIndex(List.of(), Set.of(hashes.get(2)), Map.of()), 0);
-        notice.found(List.of(hashes.get(2)), List.of(), 200_000);
-        assertNull(notice.due(cache, false, 210_000));
-        notice.sent(MapArtSendQueue.Outcome.FAILED, 211_000);
-        assertEquals("Map art: 1 failed.", notice.due(cache, false, 216_000));
-    }
-
-    @Test
-    void saysWhatWasFoundAndSentInOneShortLine() {
-        assertEquals(
-                "Map art: 12 new, 40 sent, 3 waiting for review, 2 failed, sending…",
-                MapArtNotice.text(12, 40, 3, 2, true));
-        assertEquals("Map art: 40 sent.", MapArtNotice.text(0, 40, 0, 0, false));
-        assertNull(MapArtNotice.text(0, 0, 0, 0, true));
-    }
-
-    @Test
-    void countsEachOutcome() {
-        pictures(0);
-        MapArtNotice notice = new MapArtNotice();
-        notice.sent(MapArtSendQueue.Outcome.PUBLISHED, 0);
-        notice.sent(MapArtSendQueue.Outcome.PUBLISHED, 0);
-        notice.sent(MapArtSendQueue.Outcome.PENDING, 0);
-        notice.sent(MapArtSendQueue.Outcome.FAILED, 0);
-
-        assertEquals("Map art: 2 sent, 1 waiting for review, 1 failed.", notice.due(cache, false, 10_000));
+        notice.found(List.of(hashes.get(2)), List.of(), 100_000);
+        assertNull(notice.due(cache, 110_000));
+        notice.found(List.of(hashes.get(0)), List.of(), 111_000);
+        assertEquals("Map art: 1 new found (saved).", notice.due(cache, 116_000));
     }
 }

@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -46,6 +47,7 @@ import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.mapart.FoundIndicator;
 import com.minecraftworks.pvctrades.mapart.FrameMemory;
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
@@ -61,6 +63,7 @@ import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.mapart.PieceDetector;
 import com.minecraftworks.pvctrades.mapart.PlaceQueue;
 import com.minecraftworks.pvctrades.mapart.RequestPacer;
+import com.minecraftworks.pvctrades.mapart.SendProgress;
 import com.minecraftworks.pvctrades.report.ShopReport;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
@@ -150,6 +153,14 @@ public final class MapArtController {
     private long markedRevision = -1;
     private long filledRevision = -1;
     private int ticks;
+    private SendProgress progress = new SendProgress();
+    /** What the list's header shows of sending: replaced only when it changes, so its text is made only then. */
+    private SendProgress.View view = SendProgress.View.IDLE;
+
+    private FoundIndicator found = new FoundIndicator();
+    private @Nullable String foundText;
+    private boolean stopTold;
+    private boolean unpairedTold;
 
     /**
      * @param folder where the caches go: {@code config/pvctrades/map-art}
@@ -183,7 +194,9 @@ public final class MapArtController {
         long now = clock.getAsLong();
         MapArtSendQueue sending = queue;
         if (sending != null) {
-            sending.tick(now, api());
+            MapArtSendQueue.Api api = api();
+            sending.tick(now, api);
+            followProgress(sending, api == null, now);
         }
         if (++ticks % SCAN_TICKS != 0) {
             return;
@@ -195,6 +208,7 @@ public final class MapArtController {
             pieces.addAll(namePieces(current, now));
         }
         notice.found(added, pieces, now);
+        showFound(current, added, pieces, now);
         ShopDeals document = deals.deals();
         if (document.at() != linkedAt) {
             linkedAt = document.at();
@@ -215,6 +229,9 @@ public final class MapArtController {
                 && (current.revision() != filledRevision || ticks % FILL_EVERY_TICKS == 0)) {
             sending.fill(now);
             filledRevision = current.revision();
+        }
+        if (sending != null) {
+            tellStopped(sending, !added.isEmpty() || !pieces.isEmpty());
         }
         tell(current, now);
         reportPlaces(current, now);
@@ -279,6 +296,67 @@ public final class MapArtController {
         queue = null;
         hashes.clear();
         notice.clear();
+        progress = new SendProgress();
+        view = SendProgress.View.IDLE;
+        found = new FoundIndicator();
+        foundText = null;
+        stopTold = false;
+        unpairedTold = false;
+    }
+
+    /** Follows the send queue for the list's header. */
+    private void followProgress(MapArtSendQueue sending, boolean paused, long now) {
+        int waiting = sending.waiting();
+        progress.update(waiting);
+        SendProgress.View next = progress.view(waiting, pacer.next(), paused, now);
+        if (!next.equals(view)) {
+            view = next;
+        }
+    }
+
+    /** How sending goes now ({@link SendProgress.View#IDLE} when nothing waits): the same object until it changes. */
+    public SendProgress.View progress() {
+        return view;
+    }
+
+    /** The HUD's line on what was just found; the website's pictures and larger pictures aren't new. */
+    private void showFound(MapArtCache cache, List<String> added, List<String> keys, long now) {
+        MapArtIndex known = index;
+        List<String> pictures = known == null
+                ? added
+                : added.stream().filter(hash -> !known.inGallery(hash)).toList();
+        Map<String, Piece.Layout> larger = new LinkedHashMap<>();
+        for (String key : keys) {
+            Piece piece = cache.piece(key);
+            if (piece != null && (known == null || !known.hasPiece(key))) {
+                larger.put(key, piece.layout());
+            }
+        }
+        if (found.found(pictures, larger, now)) {
+            foundText = found.text(now);
+        }
+    }
+
+    /** "Map art: +3 found" while something was just found, else {@code null}: the same string until it changes. */
+    public @Nullable String foundLine() {
+        return found.isShown(clock.getAsLong()) ? foundText : null;
+    }
+
+    /** How opaque the found line is now, 0–1: it fades out at its end. */
+    public float foundOpacity() {
+        return found.opacity(clock.getAsLong());
+    }
+
+    /** Says once a session when map art found can't be sent for good: the account may not, or the game isn't paired. */
+    private void tellStopped(MapArtSendQueue sending, boolean foundSome) {
+        if (!stopTold && sending.isStopped()) {
+            stopTold = true;
+            say.accept("Map art is no longer sent this session: this account may not add it. It stays saved here.");
+        } else if (!unpairedTold && foundSome && config.pairedToken() == null) {
+            unpairedTold = true;
+            say.accept("Map art is saved here but not sent: pair this game (/pvctrades pair <code>) to add it to"
+                    + " PVC Trades.");
+        }
     }
 
     /** The game closes: saves and waits a moment for the files. */
@@ -387,8 +465,7 @@ public final class MapArtController {
             linkedAt = -1;
             wallsRevision = -1;
             piecesChecked = false;
-            queue = new MapArtSendQueue(
-                    current, pacer, Minecraft.getInstance(), outcome -> notice.sent(outcome, clock.getAsLong()));
+            queue = new MapArtSendQueue(current, pacer, Minecraft.getInstance(), outcome -> progress.answered());
         }
         return current;
     }
@@ -644,10 +721,9 @@ public final class MapArtController {
                 .toList();
     }
 
-    /** The chat's one line about map art now and then (when the setting allows). */
+    /** The chat's one line about map art found, now and then (when the setting allows). */
     private void tell(MapArtCache cache, long now) {
-        MapArtSendQueue sending = queue;
-        String text = notice.due(cache, sending != null && sending.waiting() > 0 && canSend(), now);
+        String text = notice.due(cache, now);
         if (text == null || !config.mapArtNotice) {
             return;
         }

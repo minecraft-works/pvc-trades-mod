@@ -22,6 +22,7 @@ import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapArtIndex;
 import com.minecraftworks.pvctrades.mapart.MapArtListing;
 import com.minecraftworks.pvctrades.mapart.Picture;
+import com.minecraftworks.pvctrades.mapart.SendProgress;
 
 /**
  * The map art collected ({@code /pvctrades maps}): one line per picture or larger picture (name, size, status,
@@ -49,6 +50,8 @@ final class MapArtScreen extends Screen {
     private static final int SIZE_WIDTH = 34;
     private static final int COLUMN_GAP = 4;
 
+    private static final int BAR_HEIGHT = 2;
+    private static final int TRACK = 0x80000000;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int GREY = 0xFFAAAAAA;
     private static final int GREEN = 0xFF55FF55;
@@ -73,6 +76,9 @@ final class MapArtScreen extends Screen {
     private MapArtListing.@Nullable Row selected;
     private int panelX;
     private int panelWidth;
+    private SendProgress.View progress = SendProgress.View.IDLE;
+    private String progressText = "";
+    private int progressWidth;
 
     MapArtScreen(MapArtController controller, MapArtCache cache) {
         super(Component.literal("Map art"));
@@ -152,6 +158,7 @@ final class MapArtScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         graphics.drawString(font, title, MARGIN, MARGIN, WHITE);
+        sending(graphics);
         graphics.drawString(font, summary, MARGIN, MARGIN + LINE + 2, GREY);
         String reason = controller.notSending();
         int y = SEARCH_TOP;
@@ -172,6 +179,34 @@ final class MapArtScreen extends Screen {
             y += preview.draw(graphics, row.id(), row.layout(), panelX, y, size) + LINE / 2;
         }
         details(graphics, row, y);
+    }
+
+    /**
+     * How sending goes, right of the title where the list ends: "Sending 12 / 40 · ~1 min" over a thin bar, or "All
+     * sent" (nothing when the game can't send: the panel says why).
+     */
+    private void sending(GuiGraphics graphics) {
+        SendProgress.View sending = controller.progress();
+        if (!sending.active() && controller.notSending() != null) {
+            return;
+        }
+        if (!sending.equals(progress) || progressText.isEmpty()) {
+            progress = sending;
+            progressText = sending.text();
+            progressWidth = font.width(progressText);
+        }
+        int color = switch (sending.kind()) {
+            case SENDING -> AQUA;
+            case IDLE -> GREEN;
+            case WAITING, PAUSED -> ORANGE;
+        };
+        int left = panelX - MARGIN - progressWidth;
+        graphics.drawString(font, progressText, left, MARGIN, color, true);
+        if (sending.active()) {
+            int bar = MARGIN + font.lineHeight + 1;
+            graphics.fill(left, bar, left + progressWidth, bar + BAR_HEIGHT, TRACK);
+            graphics.fill(left, bar, left + Math.round(progressWidth * sending.fraction()), bar + BAR_HEIGHT, color);
+        }
     }
 
     private void details(GuiGraphics graphics, MapArtListing.Row row, int top) {

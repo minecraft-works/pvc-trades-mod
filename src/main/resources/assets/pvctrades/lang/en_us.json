@@ -25,7 +25,9 @@
   "pvctrades.options.dealsY": "Deals down",
   "pvctrades.options.mapArt": "Map art",
   "pvctrades.options.mapArtNotice": "Map art in chat",
-  "pvctrades.options.mapArtNotice.tooltip": "Now and then one short line in the chat on the map art pictures found and sent. /pvctrades maps lists them either way.",
+  "pvctrades.options.mapArtNotice.tooltip": "At most one short line every 30 seconds in the chat on the new map art found and saved. /pvctrades maps lists them either way.",
+  "pvctrades.options.mapArtHud": "Found on screen",
+  "pvctrades.options.mapArtHud.tooltip": "A short line top right for a few seconds when new map art was found and saved (\"Map art: +3 found\"), so you know you can move on. Also /pvctrades maps hud on|off.",
   "pvctrades.options.testing": "Testing",
   "pvctrades.options.singleplayer": "Single-player test mode",
   "pvctrades.options.singleplayer.tooltip": "Also show the route in single-player worlds. Reaching a stop's coordinates there ticks it off in your account."

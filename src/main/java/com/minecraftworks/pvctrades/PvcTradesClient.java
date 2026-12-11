@@ -102,6 +102,8 @@ public final class PvcTradesClient implements ClientModInitializer {
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(MOD_ID, "markers"),
                 new WorldMarkerHud(controller, panel, deals, config));
+        HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath(MOD_ID, "map_art_progress"), new MapArtHud(mapArt, config, panel));
         running = new Running(controller, deals, mapArt, config);
     }
 
@@ -126,12 +128,16 @@ public final class PvcTradesClient implements ClientModInitializer {
         dispatcher.register(literal(MOD_ID)
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
-                .then(literal("maps").executes(context -> {
-                    Minecraft client = context.getSource().getClient();
-                    // Queued: the chat screen closes after the command, and would close this one too
-                    client.schedule(() -> mapArt.openGallery(client));
-                    return 1;
-                }))
+                .then(literal("maps")
+                        .executes(context -> {
+                            Minecraft client = context.getSource().getClient();
+                            // Queued: the chat screen closes after the command, and would close this one too
+                            client.schedule(() -> mapArt.openGallery(client));
+                            return 1;
+                        })
+                        .then(literal("hud")
+                                .then(literal("on").executes(context -> mapArtHud(config, true)))
+                                .then(literal("off").executes(context -> mapArtHud(config, false)))))
                 .then(literal("pair")
                         .then(argument("code", StringArgumentType.greedyString())
                                 .executes(context -> {
@@ -179,6 +185,16 @@ public final class PvcTradesClient implements ClientModInitializer {
                                             + ".");
                     return 1;
                 })));
+    }
+
+    private static int mapArtHud(ModConfig config, boolean shown) {
+        config.mapArtHud = shown;
+        config.save();
+        say(
+                shown
+                        ? "New map art found shows top right for a moment (\"Map art: +3 found\")."
+                        : "New map art found no longer shows top right; the chat and /pvctrades maps still tell.");
+        return 1;
     }
 
     private static int status(SyncController controller) {
