@@ -3,6 +3,7 @@ package com.minecraftworks.pvctrades;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,6 +36,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.player.Inventory;
@@ -118,6 +120,8 @@ public final class MapArtController {
     private final MapArtNotice notice = new MapArtNotice();
     /** This session's hashes of locked maps by map id: a locked map never changes. */
     private final Map<Integer, String> hashes = new HashMap<>();
+    /** Unlocked maps' last hashes, kept only with the checksum of the colours they were worked out from. */
+    private final Map<Integer, Checked> unlockedHashes = new HashMap<>();
 
     private @Nullable MapArtCache cache;
     private @Nullable String cacheServer;
@@ -295,6 +299,7 @@ public final class MapArtController {
         window = null;
         queue = null;
         hashes.clear();
+        unlockedHashes.clear();
         notice.clear();
         progress = new SendProgress();
         view = SendProgress.View.IDLE;
@@ -457,6 +462,7 @@ public final class MapArtController {
                 current.save();
             }
             hashes.clear();
+            unlockedHashes.clear();
             current = new MapArtCache(folder.resolve(MapArtCache.folderName(name)), io);
             cache = current;
             cacheServer = name;
@@ -471,7 +477,9 @@ public final class MapArtController {
     }
 
     /**
-     * The filled maps the client can see: the inventory, item frames, the open trade window's offers.
+     * The filled maps the client can see: the inventory, item frames (glow and invisible ones too: all are
+     * {@link ItemFrame}s among the level's entities), item displays (maps shown large by a server), the open trade
+     * window's offers.
      *
      * @param waiting gets the item frames whose map's picture hasn't come yet (and isn't remembered): their walls
      *     wait for them
@@ -492,7 +500,18 @@ public final class MapArtController {
             see(level, cache, inventory.getItem(slot), seen(Picture.Kind.INVENTORY, at, world), false, now, added);
         }
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity instanceof ItemFrame frame) {
+            if (entity instanceof Display.ItemDisplay display) {
+                // A place to visit like a frame, but scaled and turned at will: one picture each, never part of a
+                // wall (its maps' names may still make a larger picture)
+                see(
+                        level,
+                        cache,
+                        display.getItemStack(),
+                        seen(Picture.Kind.FRAME, display.blockPosition(), world),
+                        false,
+                        now,
+                        added);
+            } else if (entity instanceof ItemFrame frame) {
                 ItemStack item = frame.getItem();
                 BlockPos block = frame.blockPosition();
                 String hash = see(level, cache, item, seen(Picture.Kind.FRAME, block, world), false, now, added);
@@ -527,7 +546,7 @@ public final class MapArtController {
                                 id.id()));
                     }
                 } else {
-                    // Empty, another item, or a map that isn't locked
+                    // Empty, another item, or a map not collected (unlocked and unnamed)
                     cache.forgetFrame(world, block.getX(), block.getY(), block.getZ(), facing, now);
                 }
             }
@@ -676,7 +695,11 @@ public final class MapArtController {
         }
     }
 
-    /** Keeps a filled map's picture: a locked one, or any a trade window offers; its hash, {@code null} for none. */
+    /**
+     * Keeps a filled map's picture: a locked one, any a trade window offers, and a named unlocked one that hangs
+     * ({@link MapArtCache#collects}); its hash, {@code null} for none. An unlocked map is hashed again whenever its
+     * colours change, and its new picture takes the old one's place.
+     */
     private @Nullable String see(
             ClientLevel level,
             MapArtCache cache,
@@ -690,25 +713,48 @@ public final class MapArtController {
         }
         MapId id = stack.get(DataComponents.MAP_ID);
         MapItemSavedData data = id == null ? null : level.getMapData(id);
-        if (id == null || data == null || !(data.locked || offered)) {
+        String name = name(stack);
+        boolean hung = seen.kind() == Picture.Kind.FRAME;
+        if (id == null || data == null || !MapArtCache.collects(data.locked, offered, hung, name)) {
             return null;
         }
-        String hash = data.locked ? hashes.get(id.id()) : null;
         byte[] colors = data.colors;
+        String hash = data.locked ? lockedHash(id.id(), colors) : unlockedHash(id.id(), colors);
         if (hash == null) {
-            if (!MapColors.isPicture(colors)) {
-                return null;
-            }
-            hash = MapColors.hash(colors);
-            if (data.locked) {
-                hashes.put(id.id(), hash);
-            }
+            return null;
         }
-        if (cache.see(new MapArtCache.Sighting(hash, id.id(), name(stack), seen), colors, now)) {
+        MapArtCache.Sighting sighting = new MapArtCache.Sighting(hash, id.id(), name, seen);
+        boolean art = !data.locked && !offered;
+        if (art ? cache.seeUnlocked(sighting, colors, now) : cache.see(sighting, colors, now)) {
             added.add(hash);
         }
         return hash;
     }
+
+    /** A locked map's hash, worked out once a session: a locked map never changes. */
+    private @Nullable String lockedHash(int id, byte[] colors) {
+        String hash = hashes.get(id);
+        if (hash == null && MapColors.isPicture(colors)) {
+            hash = MapColors.hash(colors);
+            hashes.put(id, hash);
+        }
+        return hash;
+    }
+
+    /** An unlocked map's hash, worked out again whenever its colours change (a cheap checksum tells). */
+    private @Nullable String unlockedHash(int id, byte[] colors) {
+        int checksum = Arrays.hashCode(colors);
+        Checked known = unlockedHashes.get(id);
+        if (known != null && known.checksum() == checksum) {
+            return known.hash();
+        }
+        String hash = MapColors.isPicture(colors) ? MapColors.hash(colors) : null;
+        unlockedHashes.put(id, new Checked(checksum, hash));
+        return hash;
+    }
+
+    /** An unlocked map's colours' checksum and their hash ({@code null}: no picture). */
+    private record Checked(int checksum, @Nullable String hash) {}
 
     /** The filled maps in a bundle of any colour ({@code BUNDLE}, {@code RED_BUNDLE}…), in its order. */
     private static List<ItemStack> bundled(ItemStack stack) {

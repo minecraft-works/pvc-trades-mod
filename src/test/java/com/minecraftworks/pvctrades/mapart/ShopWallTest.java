@@ -279,6 +279,31 @@ class ShopWallTest {
     }
 
     @Test
+    void mapsShownLargeByItemDisplaysMakeAPictureByTheirNamesWhereverTheyStand() {
+        assertEquals(new NameHints.Hint("RickMap", NameHints.Scheme.GRID, 0, 2), NameHints.of("RickMap: Bottom Left"));
+        assertEquals(new NameHints.Hint("RickMap", NameHints.Scheme.GRID, 2, 0), NameHints.of("RickMap:Top Right"));
+        assertEquals("rickmap", NameHints.series("RickMap: Top Left"));
+        cache = new MapArtCache(folder, Runnable::run);
+        // In the art district, each about 3 × 3 blocks large and blocks apart: as display entities, places to visit
+        String topLeft = collect("RickMap: Top Left", 41_001, 47, 70, onPlain(1, WHITE));
+        String topRight = collect("RickMap: Top Right", 41_002, 51, 70, onPlain(2, WHITE));
+        String bottomLeft = collect("RickMap: Bottom Left", 41_003, 47, 66, onPlain(3, WHITE));
+        String bottomRight = collect("RickMap: Bottom Right", 41_004, 51, 66, onPlain(4, WHITE));
+
+        List<NamePieces.Found> found = NamePieces.find(cache.pictures(), detector);
+
+        assertEquals(1, found.size());
+        assertEquals(
+                new Piece.Layout(2, 2, cells(topLeft, topRight, bottomLeft, bottomRight)),
+                found.getFirst().layout());
+        assertEquals("RickMap", found.getFirst().name());
+        assertTrue(cache.seeNamePiece(found.getFirst(), 1_000));
+        Piece rick = cache.piece(found.getFirst().layout().key());
+        assertEquals(new Picture.Seen(Picture.Kind.FRAME, 47, 70, 70, Position.OVERWORLD), rick.seen());
+        assertEquals(Picture.Kind.FRAME, cache.picture(bottomRight).seen().kind());
+    }
+
+    @Test
     void namesThatSayTheWholeGridWinOverAWallThatHangsItOtherwise() {
         cache = new MapArtCache(folder, Runnable::run);
         // In the shop they hang side by side; their names say 0-0 over 0-1

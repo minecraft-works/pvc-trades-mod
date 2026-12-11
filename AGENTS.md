@@ -46,7 +46,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
 ├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list
-├── MapArtController.java Collects map art pictures once a second (inventory, item frames, trade window), finds larger pictures, sends everything by itself, the chat line
+├── MapArtController.java Collects map art pictures once a second (inventory, item frames, item displays, trade window), finds larger pictures, sends everything by itself, the chat line
 ├── MapArtScreen.java     The map art list (/pvctrades maps): one line per picture or larger picture (ObjectSelectionList), search, status counts, one preview
 ├── MapArtPreview.java    The list's preview textures (DynamicTexture, the game's map palette): a few at most, released on close
 ├── MapArtHud.java        "Map art: +3 found" top right (HudElementRegistry) for a few seconds after new map art was saved
@@ -88,6 +88,14 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   selected line, a few kept (`MapArtPreview`). The cache keeps the index in
   memory and the pictures on disk (`MapArtCache.colors` reads one when
   needed); `FORGOTTEN` only comes from files of earlier versions.
+- What is collected: `MapArtCache.collects` (locked, offered, or unlocked and
+  named while hung). An unlocked map is known by its map id
+  (`MapArtCache.seeUnlocked`): a new picture replaces the old, which goes when
+  no other map id shows it; its hash is worked out again when a checksum of its
+  colours changes, never kept in the locked maps' `hashes`. Item displays are
+  collected like frames (`Picture.Kind.FRAME`) but never remembered as frames
+  or put on walls. `NameHints` takes a colon as a separator too
+  ("RickMap: Bottom Left" → base "RickMap").
 - The list follows the website (ADR-049 §11 in the web repo): `MapArtListing.rows`
   lists the index's pieces that use a collected map as the site lays them out,
   hides the mod's pieces the site replaced (a site piece shares a map) or
