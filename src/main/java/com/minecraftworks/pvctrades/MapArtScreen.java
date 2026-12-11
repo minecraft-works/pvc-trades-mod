@@ -217,6 +217,10 @@ final class MapArtScreen extends Screen {
         MapArtListing.Status status = status(row);
         String failure = row.site() ? null : controller.failure(row.id());
         String said = row.site() ? "On the website, as laid out there" : describe(status);
+        Picture picture = row.piece() ? null : cache.picture(row.id());
+        if (picture != null && picture.isUnlocked()) {
+            said += " · unlocked map: may change";
+        }
         y = text(graphics, failure == null ? said : "Failed: " + failure, y, color(status));
         Picture.Seen seen = row.seen();
         if (seen != null) {

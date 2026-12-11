@@ -80,7 +80,16 @@ of the sync account: don't share it.
   shows once the site owner trusts their account. Nothing is sent without the button.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
-  walk past (locked maps, as map art is, and maps a trade window offers), per server in
+  walk past: locked maps (as map art is), maps a trade window offers, and unlocked maps
+  that hang with a name given in an anvil ("RickMap: Bottom Left": older shops hang art
+  they never locked; an unnamed unlocked map is an explorer's map and is left alone). An
+  unlocked map can still change: when it does, its new picture takes the old one's place
+  (and is sent), and the list says "unlocked map: may change". Frames of every kind count
+  (glow and invisible ones too), and so do maps shown by item displays, each as a picture
+  of its own at the display's block (never part of a wall; names like "RickMap: Top Left"
+  still make the larger picture). A vanilla server sends no map colours for displays, so
+  those are only caught once the game has the map's picture from a frame or inventory.
+  They are kept per server in
   `config/pvctrades/map-art/<server>/` (at most 20,000; the index in memory, each picture's
   16 KB read from disk only when needed). With a paired game it sends them all to the
   website's Map Art gallery by itself, with their names and where you saw them: no button.
@@ -130,7 +139,7 @@ of the sync account: don't share it.
   downloaded for it).
 - **Larger pictures**: maps side by side in item frames on one wall (facing the same way,
   up to 16 × 16) are one picture when they continue each other: the mod remembers the
-  frames with locked maps you pass (by place, in the cache file, until a frame is seen
+  frames with collected maps you pass (by place, in the cache file, until a frame is seen
   empty or gone), so a wall seen bit by bit still joins, and compares the pixels on both
   sides of each seam, as the maps hang. A strong seam joins whatever the names: shapes
   and colours go on across it about as much as they change inside each map (Rika over
