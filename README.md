@@ -26,7 +26,8 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades unpair` | Remove this game from the account and forget its token |
 | `/pvctrades hud` | Show or hide the route |
 | `/pvctrades deals` | Show or hide the shops' deals |
-| `/pvctrades maps` | The map art the mod collected and sent, one line each |
+| `/pvctrades maps` | The map art the mod collected and sent, one line each, and how sending goes |
+| `/pvctrades maps hud on\|off` | Show or hide "Map art: +3 found" top right when new map art is saved (on by default) |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
 | `/pvctrades singleplayer` | Test mode: also show the route in single-player worlds (off by default) |
 
@@ -34,7 +35,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 installed): the route panel on or off, its place (two sliders, left to right and
 top to bottom, so any spot such as bottom right) and size, the markers' size, the shop deals,
 how far away, and where the offers of the shop you look at show (next to the shop, or a fixed
-spot with the same two sliders), whether the chat tells about map art now and then, and the
+spot with the same two sliders), whether the chat and the corner tell about new map art found, and the
 single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.
@@ -97,12 +98,25 @@ of the sync account: don't share it.
   exactly when that shop's trade window offers it, else by its name when a shop within
   16 blocks sells a map of that name; a link learnt after the picture was sent is sent
   again with it.
-- **Chat**: at most one short line every 2 minutes, however many pictures come: "Map
-  art: 12 new, 40 sent, sending…" with **[View]** (a setting turns it off).
+- **Found**: the server only sends a map's picture near you, so what matters while you
+  play is that it was found: it is saved to disk within about a second, and sending goes
+  on by itself in the background (also after you quit, next time). Top right, under the
+  effect icons, "Map art: +3 found" shows for about 4 seconds after new map art was saved
+  ("+1 found (2×2)" for a larger picture; finds a few seconds apart add up), then fades:
+  you can move on. Only new map art counts, not what the cache or the website has.
+  Hidden with F1, F3 and any open screen; `/pvctrades maps hud off` (or the settings)
+  turns it off.
+- **Chat**: at most one short line every 30 seconds, however many pictures come: "Map
+  art: 7 new found (saved). **[View]**" (a setting turns it off). Sending isn't told in the
+  chat, except once when it stops for good: the account may not add map art (403), or
+  the game isn't paired.
 - **The list** (`/pvctrades maps`): one line per picture or larger picture (its maps
   aren't listed again): name, size (2×2), status (new, sending, sent, waiting for review,
   on site, failed) and when last seen, newest first, with a search box (names or status)
-  and the counts on top. The selected line shows one small preview (a larger picture as
+  and the counts on top. Right of the title, how sending goes, live: "Sending 12 / 40 ·
+  ~1 min" over a thin bar (the total grows when more is found meanwhile; one request
+  every 2.5 seconds), "waiting (rate limit) 0:42" after a 429, or "All sent". The
+  selected line shows one small preview (a larger picture as
   it hangs) with where it was seen and its link. Only the preview makes textures, a few
   at most, released when the list closes.
 - **The list follows the website**: once the website's index is in (and again each time

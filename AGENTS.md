@@ -49,6 +49,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── MapArtController.java Collects map art pictures once a second (inventory, item frames, trade window), finds larger pictures, sends everything by itself, the chat line
 ├── MapArtScreen.java     The map art list (/pvctrades maps): one line per picture or larger picture (ObjectSelectionList), search, status counts, one preview
 ├── MapArtPreview.java    The list's preview textures (DynamicTexture, the game's map palette): a few at most, released on close
+├── MapArtHud.java        "Map art: +3 found" top right (HudElementRegistry) for a few seconds after new map art was saved
 
 ├── TextTable.java        Lines on a translucent box with their cells in columns: the panel and the shop labels
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
@@ -59,7 +60,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
-├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, following the website's pieces; search, counts), MapArtIndex (with the website's pieces' layouts, SitePiece); network: MapArtIndexFetcher
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, following the website's pieces; search, counts), FoundIndicator (the HUD's found count and its window), SendProgress (the list header's sending batch, ETA, rate limit wait), MapArtIndex (with the website's pieces' layouts, SitePiece); network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -79,8 +80,11 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   website's index was asked for, skipping what it shows. Nothing is sent
   again by itself once sent, also when the website removed it (corrections
   happen on the website), except a link learnt since (`Picture.needsLink`).
-  No manual add, link or forget UI. Chat: `MapArtNotice`, one line at most
-  every 2 minutes. The list draws no thumbnails: one preview texture for the
+  No manual add, link or forget UI. Found, not sent, is what the player hears
+  of: `FoundIndicator` (HUD, ~4 s, finds add up) and `MapArtNotice` (chat, one
+  line at most every 30 s); sending shows only in the list's header
+  (`SendProgress`), and the chat says once a session when it stops for good
+  (403, not paired). The list draws no thumbnails: one preview texture for the
   selected line, a few kept (`MapArtPreview`). The cache keeps the index in
   memory and the pictures on disk (`MapArtCache.colors` reads one when
   needed); `FORGOTTEN` only comes from files of earlier versions.
