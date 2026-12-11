@@ -1,31 +1,41 @@
 package com.minecraftworks.pvctrades.mapart;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.Function;
+import java.util.function.IntUnaryOperator;
 
 import org.jspecify.annotations.Nullable;
 
 /**
- * Finds larger pictures on walls: item frames facing the same way on one plane whose maps touch side by side
- * (4-connected), at least two maps, at most {@link Piece#MAX_SIDE} across and down. Only walls: a frame on a floor
- * or ceiling turns its map with the frame's own rotation and the wall it hangs on, which this does not model.
+ * Finds larger pictures on walls: item frames facing the same way on one plane whose maps continue each other across
+ * their seams, at least two maps, at most {@link Piece#MAX_SIDE} across and down. Neighbours alone are not enough
+ * (two signs hang side by side): a seam joins when the pixels on both sides match ({@link #CONTINUOUS}), splits when
+ * they clearly don't ({@link #BROKEN}), and otherwise (a plain edge, or in between) joins only maps made one after
+ * the other ({@link #NEAR_IDS}) or named alike. Only walls: a frame on a floor or ceiling turns its map with the
+ * frame's own rotation and the wall it hangs on, which this does not model.
  */
 public final class PieceDetector {
     /** Least maps in a larger picture. */
     static final int MIN_MAPS = 2;
+    /** A seam whose pixel pairs match at least this share joins. */
+    static final double CONTINUOUS = 0.6;
+    /** A seam whose pixel pairs match less than this share splits. */
+    static final double BROKEN = 0.3;
+    /** Maps whose ids are at most this far apart were made together: an unclear seam between them joins. */
+    static final int NEAR_IDS = 256;
+    /** Seams remembered, so a wall in view isn't compared again every second. */
+    private static final int MAX_SEAMS = 4_096;
 
     private static final int QUARTER_TURNS = 4;
-
-    private PieceDetector() {}
+    /** The map id of a picture no longer collected: it is near no other. */
+    static final int UNKNOWN_ID = -1;
 
     /**
-     * An item frame the client sees.
+     * An item frame.
      *
      * @param x the frame's block
      * @param y the frame's block
@@ -36,9 +46,18 @@ public final class PieceDetector {
      * @param waiting it holds a map whose picture hasn't come yet: its wall waits for it
      * @param rotation the frame's rotation (0–7; a map turns a quarter for each step, so 4 is 0 again)
      * @param name its map's custom name, empty for none
+     * @param mapId its map's id ({@link #UNKNOWN_ID} when not known)
      */
     public record Frame(
-            int x, int y, int z, String facing, @Nullable String hash, boolean waiting, int rotation, String name) {
+            int x,
+            int y,
+            int z,
+            String facing,
+            @Nullable String hash,
+            boolean waiting,
+            int rotation,
+            String name,
+            int mapId) {
         boolean hasMap() {
             return hash != null || waiting;
         }
@@ -59,8 +78,26 @@ public final class PieceDetector {
 
     private record Spot(int across, int down) {}
 
+    private final IntUnaryOperator rgb;
+    private final Function<String, byte @Nullable []> colors;
+    private final Map<String, MapEdges.Seam> seams = new LinkedHashMap<>(MAX_SEAMS, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, MapEdges.Seam> eldest) {
+            return size() > MAX_SEAMS;
+        }
+    };
+
+    /**
+     * @param rgb a colour index's colour, {@code 0xRRGGBB}: the game's map palette
+     * @param colors a picture's 16,384 indices, {@code null} when unknown
+     */
+    public PieceDetector(IntUnaryOperator rgb, Function<String, byte @Nullable []> colors) {
+        this.rgb = rgb;
+        this.colors = colors;
+    }
+
     /** The larger pictures among the frames, each wall's in the order of its frames. */
-    public static List<Found> find(List<Frame> frames) {
+    public List<Found> find(List<Frame> frames) {
         Map<Wall, Map<Spot, Frame>> walls = new LinkedHashMap<>();
         for (Frame frame : frames) {
             Wall wall = wall(frame);
@@ -70,13 +107,7 @@ public final class PieceDetector {
         }
         List<Found> found = new ArrayList<>();
         for (Map.Entry<Wall, Map<Spot, Frame>> wall : walls.entrySet()) {
-            Set<Spot> done = new HashSet<>();
-            for (Map.Entry<Spot, Frame> start : wall.getValue().entrySet()) {
-                if (!start.getValue().hasMap() || done.contains(start.getKey())) {
-                    continue;
-                }
-                Set<Spot> component = component(wall.getValue(), start.getKey());
-                done.addAll(component);
+            for (List<Spot> component : components(wall.getValue())) {
                 Found piece = piece(wall.getKey(), wall.getValue(), component);
                 if (piece != null) {
                     found.add(piece);
@@ -86,29 +117,126 @@ public final class PieceDetector {
         return found;
     }
 
-    /** The frames with maps that touch the one at {@code start}, side by side. */
-    private static Set<Spot> component(Map<Spot, Frame> frames, Spot start) {
-        Set<Spot> component = new HashSet<>();
-        Deque<Spot> next = new ArrayDeque<>();
-        next.add(start);
-        component.add(start);
-        while (!next.isEmpty()) {
-            Spot spot = next.poll();
-            for (Spot side : List.of(
-                    new Spot(spot.across() + 1, spot.down()),
-                    new Spot(spot.across() - 1, spot.down()),
-                    new Spot(spot.across(), spot.down() + 1),
-                    new Spot(spot.across(), spot.down() - 1))) {
-                Frame frame = frames.get(side);
-                if (frame != null && frame.hasMap() && component.add(side)) {
-                    next.add(side);
+    /**
+     * Whether a larger picture's maps still hold together as one under the seam rules: a piece found by an earlier
+     * version, or before its seams were looked at, may not.
+     *
+     * @param mapIds a picture's map id, {@code null} when unknown
+     * @param names a picture's custom name, empty for none
+     */
+    public boolean holdsTogether(
+            Piece.Layout layout, Function<String, @Nullable Integer> mapIds, Function<String, String> names) {
+        Map<Spot, Frame> grid = new LinkedHashMap<>();
+        for (int i = 0; i < layout.cells().size(); i++) {
+            Piece.Cell cell = layout.cells().get(i);
+            if (cell != null) {
+                Integer id = mapIds.apply(cell.hash());
+                grid.put(
+                        new Spot(i % layout.width(), i / layout.width()),
+                        new Frame(
+                                0,
+                                0,
+                                0,
+                                "south",
+                                cell.hash(),
+                                false,
+                                cell.rotation(),
+                                names.apply(cell.hash()),
+                                id == null ? UNKNOWN_ID : id));
+            }
+        }
+        List<List<Spot>> parts = components(grid);
+        return parts.size() == 1 && parts.getFirst().size() == layout.maps();
+    }
+
+    /**
+     * The frames with maps joined over their seams, each group in the order of its frames. A frame whose picture
+     * hasn't come joins its neighbours, so their wall waits for it.
+     */
+    private List<List<Spot>> components(Map<Spot, Frame> frames) {
+        Map<Spot, Spot> parent = new HashMap<>();
+        for (Map.Entry<Spot, Frame> entry : frames.entrySet()) {
+            if (entry.getValue().hasMap()) {
+                parent.put(entry.getKey(), entry.getKey());
+            }
+        }
+        for (Spot spot : List.copyOf(parent.keySet())) {
+            Frame frame = frames.get(spot);
+            for (boolean across : new boolean[] {true, false}) {
+                Spot next =
+                        across ? new Spot(spot.across() + 1, spot.down()) : new Spot(spot.across(), spot.down() + 1);
+                Frame neighbour = frames.get(next);
+                if (frame != null && neighbour != null && parent.containsKey(next) && joins(frame, neighbour, across)) {
+                    parent.put(root(parent, spot), root(parent, next));
                 }
             }
         }
-        return component;
+        Map<Spot, List<Spot>> groups = new LinkedHashMap<>();
+        for (Spot spot : frames.keySet()) {
+            if (parent.containsKey(spot)) {
+                groups.computeIfAbsent(root(parent, spot), key -> new ArrayList<>())
+                        .add(spot);
+            }
+        }
+        return new ArrayList<>(groups.values());
     }
 
-    private static @Nullable Found piece(Wall wall, Map<Spot, Frame> frames, Set<Spot> component) {
+    private static Spot root(Map<Spot, Spot> parent, Spot spot) {
+        Spot at = spot;
+        Spot up = parent.get(at);
+        while (up != null && !up.equals(at)) {
+            at = up;
+            up = parent.get(at);
+        }
+        return at;
+    }
+
+    /**
+     * Whether two neighbouring maps are one picture.
+     *
+     * @param first the left (or upper) one
+     * @param across side by side, else one over the other
+     */
+    boolean joins(Frame first, Frame second, boolean across) {
+        String firstHash = first.hash();
+        String secondHash = second.hash();
+        if (firstHash == null || secondHash == null) {
+            return first.waiting() || second.waiting();
+        }
+        MapEdges.Seam seam = seam(firstHash, first.rotation(), secondHash, second.rotation(), across);
+        if (seam != null && seam.informative()) {
+            if (seam.continuity() >= CONTINUOUS) {
+                return true;
+            }
+            if (seam.continuity() < BROKEN) {
+                return false;
+            }
+        }
+        boolean known = first.mapId() != UNKNOWN_ID && second.mapId() != UNKNOWN_ID;
+        return (known && Math.abs((long) first.mapId() - second.mapId()) <= NEAR_IDS)
+                || (!first.name().isBlank()
+                        && first.name().strip().equals(second.name().strip()));
+    }
+
+    private MapEdges.@Nullable Seam seam(
+            String first, int firstRotation, String second, int secondRotation, boolean across) {
+        String key = first + "/" + Math.floorMod(firstRotation, QUARTER_TURNS) + (across ? ">" : "v") + second + "/"
+                + Math.floorMod(secondRotation, QUARTER_TURNS);
+        MapEdges.Seam known = seams.get(key);
+        if (known != null) {
+            return known;
+        }
+        byte[] a = colors.apply(first);
+        byte[] b = colors.apply(second);
+        if (a == null || b == null || a.length != MapColors.SIZE || b.length != MapColors.SIZE) {
+            return null;
+        }
+        MapEdges.Seam seam = MapEdges.seam(a, firstRotation, b, secondRotation, across, rgb);
+        seams.put(key, seam);
+        return seam;
+    }
+
+    private static @Nullable Found piece(Wall wall, Map<Spot, Frame> frames, List<Spot> component) {
         int left = Integer.MAX_VALUE;
         int right = Integer.MIN_VALUE;
         int top = Integer.MAX_VALUE;
@@ -148,7 +276,6 @@ public final class PieceDetector {
         int[] corner = block(wall, new Spot(left, top));
         return new Found(new Piece.Layout(width, height, cells), commonest(names), corner[0], corner[1], corner[2]);
     }
-
     /** The name most maps carry; the first of them on a tie. */
     private static String commonest(Map<String, Integer> names) {
         String best = "";

@@ -17,6 +17,7 @@ import net.minecraft.world.level.material.MapColor;
 
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapColors;
+import com.minecraftworks.pvctrades.mapart.MapEdges;
 import com.minecraftworks.pvctrades.mapart.Piece;
 
 /**
@@ -129,25 +130,12 @@ final class MapArtTextures {
         }
         made++;
         NativeImage image = new NativeImage(SIDE, SIDE, false);
-        int last = SIDE - 1;
-        for (int i = 0; i < colors.length; i++) {
-            int index = Byte.toUnsignedInt(colors[i]);
-            int x = i % SIDE;
-            int y = i / SIDE;
-            // Turned clockwise as the item frame draws it: the top-left corner goes to the top right
-            int toX = switch (rotation) {
-                case 1 -> last - y;
-                case 2 -> last - x;
-                case 3 -> y;
-                default -> x;
-            };
-            int toY = switch (rotation) {
-                case 1 -> x;
-                case 2 -> last - y;
-                case 3 -> last - x;
-                default -> y;
-            };
-            image.setPixel(toX, toY, index < MapColors.PALETTE_SIZE ? MapColor.getColorFromPackedId(index) : 0);
+        // Drawn as it hangs: the same turn the walls' seams are read with
+        for (int y = 0; y < SIDE; y++) {
+            for (int x = 0; x < SIDE; x++) {
+                int index = Byte.toUnsignedInt(colors[MapEdges.source(x, y, rotation)]);
+                image.setPixel(x, y, index < MapColors.PALETTE_SIZE ? MapColor.getColorFromPackedId(index) : 0);
+            }
         }
         Identifier id = Identifier.fromNamespaceAndPath(PvcTradesClient.MOD_ID, "map_art/" + hash + "_" + rotation);
         minecraft.getTextureManager().register(id, new DynamicTexture(() -> "PVC Trades map art " + hash, image));
