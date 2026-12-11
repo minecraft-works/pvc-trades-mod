@@ -46,11 +46,10 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
 ├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list
-├── MapArtController.java Collects map art pictures once a second (inventory, item frames, trade window), the chat notice, the trade window's "Map art" button, sending
-├── MapArtScreen.java     The map art gallery (/pvctrades maps): thumbnails (pictures and larger pictures), Ctrl/Shift+click selection, Add (one or many) / Add all / Link to… / Forget
-├── MapArtTextures.java   The gallery's DynamicTextures, one per picture and rotation, made with the game's map palette
+├── MapArtController.java Collects map art pictures once a second (inventory, item frames, trade window), finds larger pictures, sends everything by itself, the chat line
+├── MapArtScreen.java     The map art list (/pvctrades maps): one line per picture or larger picture (ObjectSelectionList), search, status counts, one preview
+├── MapArtPreview.java    The list's preview textures (DynamicTexture, the game's map palette): a few at most, released on close
 
-├── MapArtLinkScreen.java "Link to…": the map and bundle trades of the listed shops nearby
 ├── TextTable.java        Lines on a translucent box with their cells in columns: the panel and the shop labels
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
 ├── SettingsScreen.java   The settings, built from vanilla OptionInstance widgets (no config library)
@@ -60,7 +59,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
-├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (every add, one request at a time: pieces after their maps, 409/429/retries) and RequestPacer (one map art request per 2.5 s), GallerySelection, MapArtIndex; network: MapArtIndexFetcher
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, search, counts), MapArtIndex; network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -74,14 +73,17 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 - `sync/`, `route/`, `deals/`, `report/`, `mapart/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
 - Every map art request (`/map-art`, `/map-art/piece`, `/map-art/seen`) asks the
-  one `RequestPacer` first: the Worker allows 30 a minute for all three. Adding
-  goes through `MapArtSendQueue`, which says once in the chat how a run went.
+  one `RequestPacer` first: the Worker allows 30 a minute for all three.
 - Map art (ADR-049 in the web repo) is collected only on the trade server and
-  sent only when the player presses Add, linked or on its own (linking is
-  optional; a picture sent before it was linked can be sent again to add the
-  link, `Picture.needsLink`); a listed shop's trade window gets the
-  "Map art" button, an unlisted one ShopReporter's, never both. Thumbnails are
-  textures made only for those in view and released when the gallery closes.
+  sent by itself with a paired game (`MapArtSendQueue.fill`), only once the
+  website's index was asked for, skipping what it shows. Nothing is sent
+  again by itself once sent, also when the website removed it (corrections
+  happen on the website), except a link learnt since (`Picture.needsLink`).
+  No manual add, link or forget UI. Chat: `MapArtNotice`, one line at most
+  every 2 minutes. The list draws no thumbnails: one preview texture for the
+  selected line, a few kept (`MapArtPreview`). The cache keeps the index in
+  memory and the pictures on disk (`MapArtCache.colors` reads one when
+  needed); `FORGOTTEN` only comes from files of earlier versions.
 - Larger pictures come from walls only: a wall's "right" as seen facing it is
   the frame's facing turned counter-clockwise, a map's rotation is
   `ItemFrame.getRotation() % 4` quarter turns clockwise (both checked by the
@@ -89,11 +91,13 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   facing and y) are tried in the 4 turns and both rotation directions: the
   direction comes from the seams, the turn only from the names (`NameHints`;
   turning the whole picture keeps every seam), else the first. `MapEdges.source`
-  is that turn, used by the seams and the gallery's textures alike. Walls are
+  is that turn, used by the seams and the list's preview alike. Walls are
   found among the remembered frames within 96 blocks (`FrameMemory`), only when
   they changed; seam thresholds are constants in `PieceDetector`. A piece whose
   maps are all in a larger nearby (or name) piece is a sub-piece
-  (`MapArtCache.isSubPiece`): never queued or sent, dropped while new.
+  (`MapArtCache.isSubPiece`): never queued or sent, dropped (also when sent).
+  A piece is queued `MapArtSendQueue.SETTLE_MS` after it was found; a changed
+  layout is a new key, so it is sent again.
   `NamePieces` builds pieces from position names (`NameHints`) over the whole
   cache, on load and when pictures arrive; a frame piece with the same maps wins.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
@@ -135,7 +139,7 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 | Protocol messages | Tests read the examples in `src/test/resources/sync-protocol/examples/` (copies of the web repository's) |
 | Shop deals | Tests read `src/test/resources/shop-deals/example.json` (a copy of the web repository's `docs/shop-deals/example.json`) |
 | Map art index | Tests read `src/test/resources/map-art/example-index.json` (a copy of the web repository's `docs/map-art/example-index.json`) |
-| Game wiring, HUD, tick-off, deals, map art collection and gallery | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world, a fresh game directory each run |
+| Game wiring, HUD, tick-off, deals, map art collection and list | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world, a fresh game directory each run |
 
 - The game test never reaches the real sync server: it hands messages to
   `SyncController.message` / `DealsController.accept` and sets `syncUrl` and

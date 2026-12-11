@@ -189,8 +189,8 @@ public final class Piece {
         return state;
     }
 
-    /** Whether Add has something to send. */
-    public boolean canAdd() {
+    /** Whether it waits to be sent. */
+    public boolean needsSending() {
         return state == Picture.State.NEW;
     }
 

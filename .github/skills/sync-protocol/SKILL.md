@@ -47,7 +47,8 @@ must never break a version 1 server or client.
     them). The example is `http-shop.json`; `ShopReportTest` must write it exactly.
 11. **Map art** (`POST /map-art` of the sync Worker, `GET /map-art` of the
     history Worker, ADR-049 and docs/map-art.md in the web repo): one picture
-    per request, only when the player presses Add. Always `map`, `name` (the
+    per request, sent by itself (paired games) for every picture the
+    website's index lacks. Always `map`, `name` (the
     map's own) and `seen`; the link is optional, all or none: the **shop
     deals'** place of the shop and `item` for a `FILLED_MAP` or bundle offer
     of any colour (`BUNDLE`, `RED_BUNDLE`…, as the feed writes it),
@@ -71,6 +72,7 @@ must never break a version 1 server or client.
     reported place is queued (`PlaceQueue`, at most 200) and sent 1–32 at a time
     at most once a minute: 204/202 marks them reported, 400 drops them, anything
     else keeps them. `MapArtPlacesTest` writes `http-map-art-seen.json`.
-    Read the index with `If-None-Match` at most every 5 minutes, only while the
-    gallery or a notice needs it. Copy `docs/map-art/example-index.json` to
+    Read the index with `If-None-Match` at most every 5 minutes while on the
+    trade server. 401/403 on any map art request stops sending for the
+    session. Copy `docs/map-art/example-index.json` to
     `src/test/resources/map-art/` when it changes.

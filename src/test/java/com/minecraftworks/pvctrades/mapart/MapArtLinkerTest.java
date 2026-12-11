@@ -69,41 +69,6 @@ class MapArtLinkerTest {
     }
 
     @Test
-    void thePlayerChoosesAmongTheMapsAndBundleSlotsNearby() {
-        List<Link> known = List.of(
-                Link.bundle(ANN, Link.BUNDLE, "Garden", 0, 3, Link.Source.TRADE),
-                Link.bundle(ANN, Link.BUNDLE, "Garden", 1, 2, Link.Source.TRADE),
-                Link.map(ANN, "Shelf", Link.Source.NAME));
-
-        List<MapArtLinker.Choice> choices =
-                MapArtLinker.choices(SHOPS, new Position(104, 64, 200, Position.OVERWORLD), known);
-
-        // Ann: one Shelf (listed twice), three Garden slots; Bob: Shelf and a light blue Fish bundle of unknown
-        // size; not Cy
-        assertEquals(6, choices.size());
-        assertEquals("Shelf", choices.getFirst().link().describeItem());
-        assertEquals(Link.Source.HAND, choices.getFirst().link().source());
-        assertEquals("Bundle “Garden”, map 3 of 3", choices.get(3).link().describeItem());
-        assertFalse(choices.get(3).asksForSlot());
-        MapArtLinker.Choice fish = choices.get(5);
-        assertTrue(fish.asksForSlot());
-        assertEquals("Light blue bundle “Fish”", fish.link().describeItem());
-        assertEquals("LIGHT_BLUE_BUNDLE", fish.link().type());
-        assertEquals("Bob", fish.shop().seller());
-    }
-
-    @Test
-    void findsTheOfferOfALink() {
-        MapArtLinker.Sale shelf = MapArtLinker.sale(SHOPS, Link.map(BOB, "Shelf", Link.Source.NAME));
-        MapArtLinker.Sale gone = MapArtLinker.sale(SHOPS, Link.map(BOB, "Sold out", Link.Source.NAME));
-
-        assertEquals("Bob", shelf.shop().seller());
-        assertEquals("Shelf", shelf.offer().name());
-        assertNull(gone.offer());
-        assertNull(MapArtLinker.sale(SHOPS, Link.map(new Position(0, 0, 0, "the_end"), "Shelf", Link.Source.NAME)));
-    }
-
-    @Test
     void describesTheLinkedItem() {
         assertEquals("Unnamed map", Link.map(ANN, "", Link.Source.HAND).describeItem());
         assertEquals(
