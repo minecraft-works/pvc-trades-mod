@@ -47,9 +47,9 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
 ├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list
 ├── MapArtController.java Collects map art pictures once a second (inventory, item frames, trade window), the chat notice, the trade window's "Map art" button, sending
-├── MapArtScreen.java     The map art gallery (/pvctrades maps): thumbnails (pictures and larger pictures), the selected one, Add / Link to… / Forget
+├── MapArtScreen.java     The map art gallery (/pvctrades maps): thumbnails (pictures and larger pictures), Ctrl/Shift+click selection, Add (one or many) / Add all / Link to… / Forget
 ├── MapArtTextures.java   The gallery's DynamicTextures, one per picture and rotation, made with the game's map palette
-├── PieceUpload.java      Adds a larger picture: its missing maps, then POST /map-art/piece (409 retry, 429 waits)
+
 ├── MapArtLinkScreen.java "Link to…": the map and bundle trades of the listed shops nearby
 ├── TextTable.java        Lines on a translucent box with their cells in columns: the panel and the shop labels
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
@@ -60,7 +60,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
-├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtIndex; network: MapArtIndexFetcher
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (every add, one request at a time: pieces after their maps, 409/429/retries) and RequestPacer (one map art request per 2.5 s), GallerySelection, MapArtIndex; network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -73,6 +73,9 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   clear of each other and of the panel (`HudBox`).
 - `sync/`, `route/`, `deals/`, `report/`, `mapart/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
+- Every map art request (`/map-art`, `/map-art/piece`, `/map-art/seen`) asks the
+  one `RequestPacer` first: the Worker allows 30 a minute for all three. Adding
+  goes through `MapArtSendQueue`, which says once in the chat how a run went.
 - Map art (ADR-049 in the web repo) is collected only on the trade server and
   sent only when the player presses Add, linked or on its own (linking is
   optional; a picture sent before it was linked can be sent again to add the

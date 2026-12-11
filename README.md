@@ -95,12 +95,23 @@ of the sync account: don't share it.
   sells map art gets a **Map art (3 of 5)** button with that shop's pictures. What the
   website shows already (`GET /map-art` of the history Worker, at most every 5 minutes
   while needed) is marked on the website.
+- **Adding many at once**: in the gallery, **Ctrl+click** adds a picture to the selection
+  or takes it out, **Shift+click** selects the pictures from the last one clicked, a click
+  on empty space or **Esc** clears it (a second Esc closes the gallery). With several
+  selected (blue border and check) the buttons read **Add 12 to PVC Trades** (those not on
+  the website yet) and **Forget 12** (here only). **Add all 40**, under the filters, adds
+  every picture the filter shows that isn't sent; click it twice to be sure. Everything you
+  add, one or many, joins one queue that sends a request every 2.5 seconds (with the place
+  reports, under the server's 30 a minute), waits a minute after a 429, tries a picture
+  three times when the server can't be reached, and keeps going when you close the
+  gallery. The gallery shows "Adding 7 of 40…" with **Cancel**; when the queue is done
+  the chat says once how it went ("Added 38 map art pictures to PVC Trades, 2 failed.").
+  A picture that failed says why in its details.
 - **Larger pictures**: maps side by side in item frames on one wall (facing the same way,
   up to 16 × 16) are one picture. The gallery shows it whole, each map turned as its frame
   turns it, with its size ("3 × 2 maps"); its maps aren't listed again under All. **Add to
   PVC Trades** sends each of its maps the website lacks, then how they hang together
-  (`POST /map-art/piece`), showing "Adding 3 of 7…" (after too many at once it waits a
-  minute and goes on). The chat counts it as one ("6 new map art pictures (1 larger
+  (`POST /map-art/piece`), through the same queue. The chat counts it as one ("6 new map art pictures (1 larger
   picture, 4 for sale here)"). Frames on floors and ceilings are not joined.
 - **Where map art hangs**: once a picture or larger picture is on the website (yours or
   someone else's), each item frame you pass where it hangs more than 8 blocks from the
