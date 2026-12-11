@@ -37,6 +37,22 @@
         "z": -1204,
         "world": "overworld"
       },
+      "places": [
+        {
+          "x": 812,
+          "y": 70,
+          "z": -1204,
+          "world": "overworld",
+          "at": 1796940000
+        },
+        {
+          "x": 13,
+          "y": 79,
+          "z": -96,
+          "world": "the_nether",
+          "at": 1796853600
+        }
+      ],
       "at": 1796940000
     },
     {
@@ -48,6 +64,7 @@
         "z": 52,
         "world": "overworld"
       },
+      "places": [],
       "at": 1796936400
     }
   ],
@@ -61,6 +78,15 @@
         "z": 52,
         "world": "overworld"
       },
+      "places": [
+        {
+          "x": -55,
+          "y": 68,
+          "z": 52,
+          "world": "overworld",
+          "at": 1796940600
+        }
+      ],
       "at": 1796940600,
       "width": 2,
       "height": 2,

@@ -63,6 +63,14 @@ must never break a version 1 server or client.
     The key is SHA-256 of `<w>x<h>:` + cells as `<hash>/<rotation>` or `-`
     joined with `,` (`PieceTest` checks it against the example index). On 409
     `missing-pictures` send those and retry once; on 429 wait a minute.
+13. **Places** (`POST /map-art/seen`): `seen.kind` (`frame`, `inventory`,
+    `trade`) goes with every `POST /map-art`; a frame's `seen` there and a
+    piece's top-left frame count as reported places (`Picture`/`Piece`
+    `reportedPlaces`, kept in the cache file). A sent picture or piece seen in
+    a frame more than 8 blocks on any axis (or in another world) from every
+    reported place is queued (`PlaceQueue`, at most 200) and sent 1–32 at a time
+    at most once a minute: 204/202 marks them reported, 400 drops them, anything
+    else keeps them. `MapArtPlacesTest` writes `http-map-art-seen.json`.
     Read the index with `If-None-Match` at most every 5 minutes, only while the
     gallery or a notice needs it. Copy `docs/map-art/example-index.json` to
     `src/test/resources/map-art/` when it changes.

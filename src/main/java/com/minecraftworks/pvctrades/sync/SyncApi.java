@@ -138,6 +138,15 @@ public final class SyncApi {
         return publish("map-art/piece", token, piece);
     }
 
+    /**
+     * Reports item frames where sent pictures and larger pictures hang ({@code POST /map-art/seen}, game mods only).
+     *
+     * @return true when published, false when they wait for review (202)
+     */
+    public CompletableFuture<Boolean> reportMapArtSeen(String token, JsonObject places) {
+        return publish("map-art/seen", token, places);
+    }
+
     /** A report that is published (204) or waits for review (202). */
     private CompletableFuture<Boolean> publish(String path, String token, JsonObject body) {
         HttpRequest request = request(path)

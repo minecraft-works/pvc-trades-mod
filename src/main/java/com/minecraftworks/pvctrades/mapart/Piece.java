@@ -127,6 +127,8 @@ public final class Piece {
     private final long firstSeen;
     private long lastSeen;
     private Picture.State state = Picture.State.NEW;
+    /** The top-left frame places reported for it, oldest first. */
+    private final List<MapPlace> places = new ArrayList<>();
 
     Piece(Layout layout, String name, Picture.Seen seen, long firstSeen) {
         this.layout = layout;
@@ -173,6 +175,25 @@ public final class Piece {
         return state == Picture.State.NEW;
     }
 
+    /** Sent (published or waiting for review) or on the website. */
+    public boolean isSent() {
+        return state == Picture.State.SENT || state == Picture.State.PENDING || state == Picture.State.ON_SITE;
+    }
+
+    /** The top-left frame places reported for it: sent with it, or with {@code POST /map-art/seen}. */
+    public List<MapPlace> reportedPlaces() {
+        return Collections.unmodifiableList(places);
+    }
+
+    /** Whether it was sent and its top-left frame here is far from every place reported for it. */
+    public boolean isNewPlace(MapPlace place) {
+        return isSent() && !place.isNearAny(places);
+    }
+
+    void reported(MapPlace place) {
+        MapPlace.remember(places, place);
+    }
+
     void setName(String name) {
         this.name = name;
     }
@@ -196,6 +217,9 @@ public final class Piece {
         json.addProperty("first", firstSeen);
         json.addProperty("last", lastSeen);
         json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
+        if (!places.isEmpty()) {
+            json.add("places", MapPlace.toJson(places));
+        }
         return json;
     }
 
@@ -211,6 +235,7 @@ public final class Piece {
                     json.get("first").getAsLong());
             piece.lastSeen = json.get("last").getAsLong();
             piece.state = Picture.state(json.get("state").getAsString());
+            piece.places.addAll(MapPlace.listFromJson(json.get("places")));
             return piece;
         } catch (RuntimeException e) {
             return null;

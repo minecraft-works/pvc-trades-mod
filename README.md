@@ -102,6 +102,10 @@ of the sync account: don't share it.
   (`POST /map-art/piece`), showing "Adding 3 of 7…" (after too many at once it waits a
   minute and goes on). The chat counts it as one ("6 new map art pictures (1 larger
   picture, 4 for sale here)"). Frames on floors and ceilings are not joined.
+- **Where map art hangs**: once a picture or larger picture is on the website (yours or
+  someone else's), each item frame you pass where it hangs more than 8 blocks from the
+  places sent before is sent too (`POST /map-art/seen`, at most once a minute, no chat),
+  so the website's Map Art page can list every place to see it.
 - **Player name**: sets `prefs.player` so the web knows who "me" is.
 - **Connection**: one WebSocket while on the server; reconnects with backoff
   (1 s doubling to 60 s, jitter) and `since`, resends unacknowledged changes,

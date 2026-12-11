@@ -111,15 +111,15 @@ final class PieceUpload {
         }
         progress = "Adding " + (sent + 1) + " of " + total + "…";
         Link link = picture.link();
-        CompletableFuture<?> unused = api.reportMapArt(
-                        token, MapArtReport.of(picture, link, colors).toJson())
+        MapArtReport report = MapArtReport.of(picture, link, colors);
+        CompletableFuture<?> unused = api.reportMapArt(token, report.toJson())
                 .whenCompleteAsync(
                         (published, error) -> {
                             if (error != null) {
                                 refused(error, this::step);
                                 return;
                             }
-                            cache.sent(hash, link, Boolean.TRUE.equals(published), clock.getAsLong());
+                            cache.sent(hash, link, report.seen(), Boolean.TRUE.equals(published), clock.getAsLong());
                             queue.poll();
                             sent++;
                             step();
@@ -132,13 +132,13 @@ final class PieceUpload {
             return;
         }
         progress = "Adding " + total + " of " + total + "…";
-        CompletableFuture<?> unused = api.reportMapArtPiece(
-                        token, MapArtPieceReport.of(piece).toJson())
+        MapArtPieceReport report = MapArtPieceReport.of(piece);
+        CompletableFuture<?> unused = api.reportMapArtPiece(token, report.toJson())
                 .whenCompleteAsync(
                         (published, error) -> {
                             if (error == null) {
                                 boolean live = Boolean.TRUE.equals(published);
-                                cache.pieceSent(piece.key(), live, clock.getAsLong());
+                                cache.pieceSent(piece.key(), report.seen(), live, clock.getAsLong());
                                 String what = describe();
                                 finish(
                                         live ? MapArtController.Sent.PUBLISHED : MapArtController.Sent.PENDING,
