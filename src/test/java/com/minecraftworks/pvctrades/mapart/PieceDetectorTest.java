@@ -79,9 +79,6 @@ class PieceDetectorTest {
                 map(1, 80, 0, "north", "b", 0, ""),
                 map(0, 90, 0, "south", "a", 0, ""),
                 map(1, 90, 1, "south", "b", 0, ""),
-                // On a floor
-                map(0, 64, 20, "up", "a", 0, ""),
-                map(1, 64, 20, "up", "b", 0, ""),
                 // A wall whose map hasn't come yet
                 map(0, 100, 0, "south", "a", 0, ""),
                 new PieceDetector.Frame(1, 100, 0, "south", null, true, 0, "", 2)));

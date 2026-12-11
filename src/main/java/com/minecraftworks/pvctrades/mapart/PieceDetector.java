@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  * (two signs hang side by side): a seam joins when the pixels on both sides match ({@link #CONTINUOUS}), splits when
  * they clearly don't ({@link #BROKEN}), and otherwise (a plain edge, or in between) joins only maps made one after
  * the other ({@link #NEAR_IDS}) or named alike. Only walls: a frame on a floor or ceiling turns its map with the
- * frame's own rotation and the wall it hangs on, which this does not model.
+ * frame's rotation in a way not modelled, so a floor or ceiling is tried every way round (see {@link #floor}).
  */
 public final class PieceDetector {
     /** Least maps in a larger picture. */
@@ -31,6 +31,8 @@ public final class PieceDetector {
     private static final int MAX_SEAMS = 4_096;
 
     private static final int QUARTER_TURNS = 4;
+    /** Floors' layouts are compared by their seams to the hundredth. */
+    private static final double PERCENT = 100;
     /** The map id of a picture no longer collected: it is near no other. */
     static final int UNKNOWN_ID = -1;
 
@@ -96,27 +98,171 @@ public final class PieceDetector {
         this.colors = colors;
     }
 
-    /** The larger pictures among the frames, each wall's in the order of its frames. */
+    /** The larger pictures among the frames, each wall's in the order of its frames, then the floors and ceilings. */
     public List<Found> find(List<Frame> frames) {
         Map<Wall, Map<Spot, Frame>> walls = new LinkedHashMap<>();
+        Map<Wall, List<Frame>> floors = new LinkedHashMap<>();
         for (Frame frame : frames) {
             Wall wall = wall(frame);
             if (wall != null) {
                 walls.computeIfAbsent(wall, key -> new LinkedHashMap<>()).putIfAbsent(spot(frame), frame);
+            } else if (frame.facing().equals("up") || frame.facing().equals("down")) {
+                floors.computeIfAbsent(new Wall(frame.facing(), frame.y()), key -> new ArrayList<>())
+                        .add(frame);
             }
         }
         List<Found> found = new ArrayList<>();
         for (Map.Entry<Wall, Map<Spot, Frame>> wall : walls.entrySet()) {
             for (List<Spot> component : components(wall.getValue())) {
-                Found piece = piece(wall.getKey(), wall.getValue(), component);
+                Found piece = piece(wall.getValue(), component, spot -> block(wall.getKey(), spot));
                 if (piece != null) {
                     found.add(piece);
                 }
             }
         }
+        for (Map.Entry<Wall, List<Frame>> floor : floors.entrySet()) {
+            found.addAll(floor(floor.getKey().plane(), floor.getValue()));
+        }
         return found;
     }
 
+    /**
+     * How a floor (or ceiling) is laid out: from above, x across and z down; which way is up for its picture, and
+     * which way a frame's rotation turns a map there, is not known. So the grid is tried turned by each quarter with
+     * every map's rotation along, the rotation counted either way: the way whose seams continue best wins, then the
+     * one the maps' names agree with, then the plain one. (Turning the whole picture keeps its seams, so only names
+     * can tell which side is its top.)
+     */
+    private record Layout(int sign, int turns, Map<Spot, Frame> grid, double continuity, int names) {}
+
+    private List<Found> floor(int y, List<Frame> frames) {
+        Layout best = null;
+        for (int sign : new int[] {1, -1}) {
+            for (int turns = 0; turns < QUARTER_TURNS; turns++) {
+                Map<Spot, Frame> grid = new LinkedHashMap<>();
+                for (Frame frame : frames) {
+                    grid.putIfAbsent(
+                            turn(new Spot(frame.x(), frame.z()), turns),
+                            turned(frame, sign * frame.rotation() + turns));
+                }
+                Layout layout = new Layout(
+                        sign, turns, grid, Math.round(meanContinuity(grid) * PERCENT) / PERCENT, nameAgreement(grid));
+                if (best == null
+                        || layout.continuity() > best.continuity()
+                        || (layout.continuity() == best.continuity() && layout.names() > best.names())) {
+                    best = layout;
+                }
+            }
+        }
+        List<Found> found = new ArrayList<>();
+        if (best == null) {
+            return found;
+        }
+        int back = Math.floorMod(-best.turns(), QUARTER_TURNS);
+        for (List<Spot> component : components(best.grid())) {
+            Found piece = piece(best.grid(), component, spot -> {
+                Spot base = turn(spot, back);
+                return new int[] {base.across(), y, base.down()};
+            });
+            if (piece != null) {
+                found.add(piece);
+            }
+        }
+        return found;
+    }
+
+    /** A place on a grid turned a number of quarters clockwise. */
+    private static Spot turn(Spot spot, int turns) {
+        Spot at = spot;
+        for (int i = 0; i < turns; i++) {
+            at = new Spot(-at.down(), at.across());
+        }
+        return at;
+    }
+
+    private static Frame turned(Frame frame, int rotation) {
+        return new Frame(
+                frame.x(),
+                frame.y(),
+                frame.z(),
+                frame.facing(),
+                frame.hash(),
+                frame.waiting(),
+                Math.floorMod(rotation, QUARTER_TURNS),
+                frame.name(),
+                frame.mapId());
+    }
+
+    /** How well a grid's neighbours continue each other: the mean share over its seams, -1 when none is known. */
+    private double meanContinuity(Map<Spot, Frame> grid) {
+        double sum = 0;
+        int seen = 0;
+        for (Map.Entry<Spot, Frame> entry : grid.entrySet()) {
+            String first = entry.getValue().hash();
+            for (boolean across : new boolean[] {true, false}) {
+                Spot spot = entry.getKey();
+                Frame next = grid.get(
+                        across ? new Spot(spot.across() + 1, spot.down()) : new Spot(spot.across(), spot.down() + 1));
+                String second = next == null ? null : next.hash();
+                if (first == null || next == null || second == null) {
+                    continue;
+                }
+                MapEdges.Seam seam = seam(first, entry.getValue().rotation(), second, next.rotation(), across);
+                if (seam != null) {
+                    sum += seam.continuity();
+                    seen++;
+                }
+            }
+        }
+        return seen == 0 ? -1 : sum / seen;
+    }
+
+    /** How well a layout's neighbours continue each other: the mean share over its seams, -1 when none is known. */
+    public double meanContinuity(Piece.Layout layout) {
+        Map<Spot, Frame> grid = new LinkedHashMap<>();
+        for (int i = 0; i < layout.cells().size(); i++) {
+            Piece.Cell cell = layout.cells().get(i);
+            if (cell != null) {
+                grid.put(
+                        new Spot(i % layout.width(), i / layout.width()),
+                        new Frame(0, 0, 0, "south", cell.hash(), false, cell.rotation(), "", UNKNOWN_ID));
+            }
+        }
+        return meanContinuity(grid);
+    }
+
+    /**
+     * How far the maps' names agree with their places on a grid: for each two maps whose names place them
+     * ({@link NameHints}, the same base), one for each direction they agree on, less one for each they contradict.
+     */
+    private static int nameAgreement(Map<Spot, Frame> grid) {
+        List<Map.Entry<Spot, NameHints.Hint>> named = new ArrayList<>();
+        for (Map.Entry<Spot, Frame> entry : grid.entrySet()) {
+            NameHints.Hint hint = NameHints.of(entry.getValue().name());
+            if (hint != null) {
+                named.add(Map.entry(entry.getKey(), hint));
+            }
+        }
+        int agreement = 0;
+        for (int i = 0; i < named.size(); i++) {
+            for (int j = i + 1; j < named.size(); j++) {
+                NameHints.Hint first = named.get(i).getValue();
+                NameHints.Hint second = named.get(j).getValue();
+                if (!first.group().equals(second.group())) {
+                    continue;
+                }
+                Spot a = named.get(i).getKey();
+                Spot b = named.get(j).getKey();
+                agreement += agree(first.column() - second.column(), a.across() - b.across());
+                agreement += agree(first.row() - second.row(), a.down() - b.down());
+            }
+        }
+        return agreement;
+    }
+
+    private static int agree(int named, int placed) {
+        return named == 0 || placed == 0 ? 0 : Integer.signum(named) == Integer.signum(placed) ? 1 : -1;
+    }
     /**
      * Whether a larger picture's maps still hold together as one under the seam rules: a piece found by an earlier
      * version, or before its seams were looked at, may not.
@@ -236,7 +382,7 @@ public final class PieceDetector {
         return seam;
     }
 
-    private static @Nullable Found piece(Wall wall, Map<Spot, Frame> frames, List<Spot> component) {
+    private static @Nullable Found piece(Map<Spot, Frame> frames, List<Spot> component, Function<Spot, int[]> block) {
         int left = Integer.MAX_VALUE;
         int right = Integer.MIN_VALUE;
         int top = Integer.MAX_VALUE;
@@ -269,11 +415,13 @@ public final class PieceDetector {
                 }
                 cells.add(new Piece.Cell(hash, Math.floorMod(frame.rotation(), QUARTER_TURNS)));
                 if (!frame.name().isBlank()) {
-                    names.merge(frame.name().strip(), 1, Integer::sum);
+                    // "Napoleon 1_0" and "Napoleon 0_0" are both "Napoleon"
+                    NameHints.Hint hint = NameHints.of(frame.name());
+                    names.merge(hint == null ? frame.name().strip() : hint.base(), 1, Integer::sum);
                 }
             }
         }
-        int[] corner = block(wall, new Spot(left, top));
+        int[] corner = block.apply(new Spot(left, top));
         return new Found(new Piece.Layout(width, height, cells), commonest(names), corner[0], corner[1], corner[2]);
     }
     /** The name most maps carry; the first of them on a tie. */

@@ -60,7 +60,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
-├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (every add, one request at a time: pieces after their maps, 409/429/retries) and RequestPacer (one map art request per 2.5 s), GallerySelection, MapArtIndex; network: MapArtIndexFetcher
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (every add, one request at a time: pieces after their maps, 409/429/retries) and RequestPacer (one map art request per 2.5 s), GallerySelection, MapArtIndex; network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -85,11 +85,17 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 - Larger pictures come from walls only: a wall's "right" as seen facing it is
   the frame's facing turned counter-clockwise, a map's rotation is
   `ItemFrame.getRotation() % 4` quarter turns clockwise (both checked by the
-  game test's screenshot `pvctrades-map-art-wall`). Floors and ceilings are
-  left out: their maps turn with the frame, which isn't modelled. `MapEdges.source`
+  game test's screenshot `pvctrades-map-art-wall`). Floors and ceilings (same
+  facing and y) are tried in the 4 turns and both rotation directions: the
+  direction comes from the seams, the turn only from the names (`NameHints`;
+  turning the whole picture keeps every seam), else the first. `MapEdges.source`
   is that turn, used by the seams and the gallery's textures alike. Walls are
   found among the remembered frames within 96 blocks (`FrameMemory`), only when
-  they changed; seam thresholds are constants in `PieceDetector`.
+  they changed; seam thresholds are constants in `PieceDetector`. A piece whose
+  maps are all in a larger nearby (or name) piece is a sub-piece
+  (`MapArtCache.isSubPiece`): never queued or sent, dropped while new.
+  `NamePieces` builds pieces from position names (`NameHints`) over the whole
+  cache, on load and when pictures arrive; a frame piece with the same maps wins.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
 - A setting is a field of `ModConfig` (clamped in `load`), an `OptionInstance` in
