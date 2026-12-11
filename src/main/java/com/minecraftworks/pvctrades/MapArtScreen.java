@@ -577,6 +577,9 @@ final class MapArtScreen extends Screen {
         if (piece != null) {
             y = text(graphics, piece.name().isEmpty() ? "Unnamed picture" : piece.name(), y, WHITE);
             y = text(graphics, piece.layout().describe(), y, GREY);
+            if (piece.source() == Piece.Source.NAME) {
+                y = text(graphics, "Put together by its maps' names", y, GREY);
+            }
             y = text(graphics, piece.seen().describe() + " (top left), " + ago(piece.lastSeen()), y, GREY);
         } else if (picture != null) {
             y = pictureText(graphics, picture, y);
