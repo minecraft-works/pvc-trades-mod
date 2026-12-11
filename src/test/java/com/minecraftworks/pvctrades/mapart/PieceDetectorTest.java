@@ -11,12 +11,15 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class PieceDetectorTest {
+    /** Without the pictures' colours every seam is unclear: maps made together (ids close) join. */
+    private static final PieceDetector DETECTOR = new PieceDetector(index -> index, hash -> null);
+
     private static PieceDetector.Frame map(int x, int y, int z, String facing, String hash, int rotation, String name) {
-        return new PieceDetector.Frame(x, y, z, facing, hash, false, rotation, name);
+        return new PieceDetector.Frame(x, y, z, facing, hash, false, rotation, name, 1);
     }
 
     private static PieceDetector.Frame empty(int x, int y, int z, String facing) {
-        return new PieceDetector.Frame(x, y, z, facing, null, false, 0, "");
+        return new PieceDetector.Frame(x, y, z, facing, null, false, 0, "", 0);
     }
 
     private static List<Piece.@Nullable Cell> cells(Piece.@Nullable Cell... cells) {
@@ -32,7 +35,7 @@ class PieceDetectorTest {
                 empty(10, 64, 0, "west"),
                 map(10, 64, 1, "west", "c", 3, "Other"));
 
-        List<PieceDetector.Found> found = PieceDetector.find(frames);
+        List<PieceDetector.Found> found = DETECTOR.find(frames);
 
         assertEquals(1, found.size());
         PieceDetector.Found wall = found.getFirst();
@@ -52,12 +55,12 @@ class PieceDetectorTest {
                 List.of(map(2, 70, 5, "north", "b", 0, ""), map(3, 70, 5, "north", "a", 0, "")),
                 List.of(map(4, 70, 6, "south", "b", 0, ""), map(3, 70, 6, "south", "a", 0, "")),
                 List.of(map(7, 70, 1, "east", "b", 0, ""), map(7, 70, 2, "east", "a", 0, "")))) {
-            List<PieceDetector.Found> found = PieceDetector.find(wall);
+            List<PieceDetector.Found> found = DETECTOR.find(wall);
             assertEquals(1, found.size(), wall.toString());
             assertEquals(ab, found.getFirst().layout(), wall.toString());
             assertEquals(70, found.getFirst().y());
         }
-        PieceDetector.Found north = PieceDetector.find(
+        PieceDetector.Found north = DETECTOR.find(
                         List.of(map(2, 70, 5, "north", "b", 0, ""), map(3, 70, 5, "north", "a", 0, "")))
                 .getFirst();
         assertEquals(List.of(3, 70, 5), List.of(north.x(), north.y(), north.z()));
@@ -81,13 +84,13 @@ class PieceDetectorTest {
                 map(1, 64, 20, "up", "b", 0, ""),
                 // A wall whose map hasn't come yet
                 map(0, 100, 0, "south", "a", 0, ""),
-                new PieceDetector.Frame(1, 100, 0, "south", null, true, 0, "")));
+                new PieceDetector.Frame(1, 100, 0, "south", null, true, 0, "", 2)));
         // Wider than 16 frames
         for (int x = 0; x < Piece.MAX_SIDE + 1; x++) {
             frames.add(map(x, 120, 0, "south", "h" + x, 0, ""));
         }
 
-        assertTrue(PieceDetector.find(frames).isEmpty());
+        assertTrue(DETECTOR.find(frames).isEmpty());
     }
 
     @Test
@@ -97,7 +100,7 @@ class PieceDetectorTest {
         List<PieceDetector.Frame> reversed = List.of(frames.get(1), frames.get(0));
 
         assertEquals(
-                PieceDetector.find(frames).getFirst().layout().key(),
-                PieceDetector.find(reversed).getFirst().layout().key());
+                DETECTOR.find(frames).getFirst().layout().key(),
+                DETECTOR.find(reversed).getFirst().layout().key());
     }
 }

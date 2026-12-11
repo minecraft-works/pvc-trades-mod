@@ -322,6 +322,12 @@ final class MapArtScreen extends Screen {
         Picture picture = entry == null ? null : entry.picture();
         Piece piece = entry == null ? null : entry.piece();
         linkButton.active = picture != null;
+        if (piece != null) {
+            forgetButton.setMessage(Component.literal("Not one picture"));
+            forgetButton.setTooltip(Tooltip.create(Component.literal(
+                    "These maps only hang side by side: it isn't offered as one picture again. Its maps stay, to add"
+                            + " one by one.")));
+        }
         linkButton.setTooltip(Tooltip.create(Component.literal(
                 piece != null
                         ? "A larger picture's maps are linked one by one: find them under For sale."
