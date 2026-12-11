@@ -352,22 +352,101 @@ public final class MapArtCache {
             }
             return false;
         }
-        Set<String> hashes = layout.hashes();
-        pieces.values()
-                .removeIf(old -> old.state() == Picture.State.NEW
-                        && old.seen().world().equals(world)
-                        && old.seen().place().distanceTo(seen.place()) <= 2 * Piece.MAX_SIDE
-                        && hashes.containsAll(old.layout().hashes()));
-        piece = new Piece(layout, found.name(), seen, now);
+        return keep(new Piece(layout, found.name(), seen, now), now);
+    }
+
+    /**
+     * Keeps a new larger picture unless a bigger one holds all its maps, and drops the smaller ones not sent whose
+     * maps it holds (a wall's columns found before the whole wall).
+     *
+     * @return whether it was kept
+     */
+    private boolean keep(Piece piece, long now) {
         pieces.put(piece.key(), piece);
         changed(now);
+        dropSubPieces(now);
         if (pieces.size() > MAX_PIECES) {
             pieces.values().stream()
                     .filter(old -> old.state() == Picture.State.NEW)
                     .min(Comparator.comparingLong(Piece::lastSeen))
                     .ifPresent(old -> pieces.remove(old.key()));
         }
-        return true;
+        return pieces.containsKey(piece.key());
+    }
+
+    /**
+     * Keeps a larger picture its maps' names make ({@link NamePieces}), unless one with these maps is known already
+     * (found on a wall, or forgotten), or a bigger one holds them. Its place is where its top-left map was seen.
+     *
+     * @return whether the cache didn't have it
+     */
+    public boolean seeNamePiece(NamePieces.Found found, long now) {
+        load();
+        Picture topLeft = picture(found.topLeft());
+        if (topLeft == null || pieces.containsKey(found.layout().key())) {
+            return false;
+        }
+        Set<String> hashes = found.layout().hashes();
+        for (Piece known : pieces.values()) {
+            if (known.layout().hashes().equals(hashes)) {
+                return false;
+            }
+        }
+        return keep(new Piece(found.layout(), found.name(), topLeft.seen(), now, Piece.Source.NAME), now);
+    }
+
+    /**
+     * Whether a bigger larger picture that isn't forgotten holds all of this one's maps, or one found on a wall holds
+     * the same maps as this one by names: then this one is a part of it, never sent.
+     */
+    public boolean isSubPiece(Piece piece) {
+        load();
+        Set<String> hashes = piece.layout().hashes();
+        for (Piece other : pieces.values()) {
+            if (other == piece || other.state() == Picture.State.FORGOTTEN) {
+                continue;
+            }
+            int maps = piece.layout().maps();
+            int otherMaps = other.layout().maps();
+            if (other.layout().hashes().containsAll(hashes)
+                    && overlaps(piece, other)
+                    && (otherMaps > maps
+                            || (otherMaps == maps
+                                    && piece.source() == Piece.Source.NAME
+                                    && other.source() == Piece.Source.FRAME))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether two larger pictures can be one: walls in one world close together (the same maps may hang as another
+     * picture elsewhere); a picture by names is where its maps are.
+     */
+    private static boolean overlaps(Piece piece, Piece other) {
+        if (piece.source() == Piece.Source.NAME || other.source() == Piece.Source.NAME) {
+            return true;
+        }
+        return piece.seen().world().equals(other.seen().world())
+                && piece.seen().place().distanceTo(other.seen().place()) <= 2 * Piece.MAX_SIDE;
+    }
+
+    /**
+     * Drops the larger pictures not sent that are parts of others ({@link #isSubPiece}).
+     *
+     * @return how many went
+     */
+    public int dropSubPieces(long now) {
+        load();
+        List<Piece> parts = pieces.values().stream()
+                .filter(piece -> piece.state() == Picture.State.NEW && isSubPiece(piece))
+                .toList();
+        parts.forEach(part -> pieces.remove(part.key()));
+        if (!parts.isEmpty()) {
+            changed(now);
+        }
+        return parts.size();
     }
 
     /** A larger picture that isn't forgotten, or {@code null}. */

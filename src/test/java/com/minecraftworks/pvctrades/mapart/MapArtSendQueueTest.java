@@ -249,4 +249,43 @@ class MapArtSendQueueTest {
         assertFalse(pacer.ready(RequestPacer.TOO_MANY_WAIT_MS));
         assertTrue(new RequestPacer().ready(0));
     }
+
+    @Test
+    void aWallsColumnsFoundBeforeTheWholeWallAreNeverSent() {
+        // Napoleon 0_0, 0_1, 1_0, 1_1: its two columns' frames came in a moment before the whole wall
+        List<String> maps = pictures(4);
+        Piece.Layout left =
+                new Piece.Layout(1, 2, List.of(new Piece.Cell(maps.get(0), 0), new Piece.Cell(maps.get(1), 0)));
+        Piece.Layout right =
+                new Piece.Layout(1, 2, List.of(new Piece.Cell(maps.get(2), 0), new Piece.Cell(maps.get(3), 0)));
+        Piece.Layout whole = new Piece.Layout(
+                2,
+                2,
+                List.of(
+                        new Piece.Cell(maps.get(0), 0),
+                        new Piece.Cell(maps.get(2), 0),
+                        new Piece.Cell(maps.get(1), 0),
+                        new Piece.Cell(maps.get(3), 0)));
+        cache.seePiece(new PieceDetector.Found(left, "Napoleon", -45, 67, 54), Position.OVERWORLD, 0);
+        cache.seePiece(new PieceDetector.Found(right, "Napoleon", -44, 67, 54), Position.OVERWORLD, 0);
+        // A column queued before the whole wall was found
+        queue.add(List.of(), List.of(left.key()));
+        run(0, 0);
+
+        assertTrue(cache.seePiece(new PieceDetector.Found(whole, "Napoleon", -45, 67, 54), Position.OVERWORLD, 100));
+        assertNull(cache.piece(left.key()));
+        assertNull(cache.piece(right.key()));
+        // A column found again later is a part of the wall: not kept
+        assertFalse(cache.seePiece(new PieceDetector.Found(right, "Napoleon", -44, 67, 54), Position.OVERWORLD, 200));
+        // Add all
+        queue.add(List.of(), cache.pieces().stream().map(Piece::key).toList());
+        run(100, 30_000);
+
+        assertEquals(1, api.paths.stream().filter("map-art/piece"::equals).count());
+        assertEquals(4, api.paths.stream().filter("map-art"::equals).count());
+        JsonObject piece = api.sent.get(api.paths.indexOf("map-art/piece"));
+        assertEquals(2, piece.get("width").getAsInt());
+        assertEquals(2, piece.get("height").getAsInt());
+        assertEquals(Picture.State.SENT, cache.piece(whole.key()).state());
+    }
 }

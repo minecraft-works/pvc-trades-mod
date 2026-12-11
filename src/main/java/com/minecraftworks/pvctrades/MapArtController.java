@@ -62,6 +62,7 @@ import com.minecraftworks.pvctrades.mapart.MapArtLinker;
 import com.minecraftworks.pvctrades.mapart.MapArtNotice;
 import com.minecraftworks.pvctrades.mapart.MapArtSendQueue;
 import com.minecraftworks.pvctrades.mapart.MapColors;
+import com.minecraftworks.pvctrades.mapart.NamePieces;
 import com.minecraftworks.pvctrades.mapart.Picture;
 import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.mapart.PieceDetector;
@@ -206,7 +207,11 @@ public final class MapArtController {
         List<PieceDetector.Frame> waiting = new ArrayList<>();
         List<String> added = scan(client, level, player, current, waiting, now);
         notice.arrived(added, now);
-        notice.arrivedPieces(findWalls(current, PvcTradesClient.world(level), player, waiting, now), now);
+        List<String> pieces = new ArrayList<>(findWalls(current, PvcTradesClient.world(level), player, waiting, now));
+        if (!added.isEmpty()) {
+            pieces.addAll(namePieces(current, now));
+        }
+        notice.arrivedPieces(pieces, now);
         ShopDeals document = deals.deals();
         if (document.at() != linkedAt) {
             linkedAt = document.at();
@@ -564,10 +569,14 @@ public final class MapArtController {
             MapArtCache cache, String world, LocalPlayer player, List<PieceDetector.Frame> waiting, long now) {
         if (!piecesChecked) {
             piecesChecked = true;
-            int dropped = cache.dropPieces(piece -> !holdsTogether(cache, piece.layout()), now);
+            int dropped = cache.dropPieces(
+                    piece -> piece.source() == Piece.Source.FRAME && !holdsTogether(cache, piece.layout()), now);
+            dropped += cache.dropSubPieces(now);
             if (dropped > 0) {
                 LOG.info("Dropped {} larger map art pictures whose maps don't go together", dropped);
             }
+            // The pictures collected before: their names may make larger pictures (no notice for those)
+            namePieces(cache, now);
         }
         long revision = cache.frames().revision();
         if (revision == wallsRevision && waiting.isEmpty() && ticks % WALLS_EVERY_TICKS != 0) {
@@ -588,6 +597,21 @@ public final class MapArtController {
             }
         }
         return walls;
+    }
+
+    /**
+     * Keeps the larger pictures the collected pictures' names make ("Napoleon 1_0", "BIF Logo TR").
+     *
+     * @return the keys of those new to the cache
+     */
+    private List<String> namePieces(MapArtCache cache, long now) {
+        List<String> made = new ArrayList<>();
+        for (NamePieces.Found found : NamePieces.find(cache.pictures(), detector)) {
+            if (cache.seeNamePiece(found, now)) {
+                made.add(found.layout().key());
+            }
+        }
+        return made;
     }
 
     private boolean holdsTogether(MapArtCache cache, Piece.Layout layout) {

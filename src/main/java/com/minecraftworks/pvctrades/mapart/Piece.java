@@ -130,6 +130,21 @@ public final class Piece {
     /** The top-left frame places reported for it, oldest first. */
     private final List<MapPlace> places = new ArrayList<>();
 
+    /** How a larger picture was found. */
+    public enum Source {
+        /** Its maps hang side by side on a wall. */
+        FRAME,
+        /** Its maps' names say where each goes ("Napoleon 1_0", "BIF Logo TR"). */
+        NAME
+    }
+
+    private Source source = Source.FRAME;
+
+    Piece(Layout layout, String name, Picture.Seen seen, long firstSeen, Source source) {
+        this(layout, name, seen, firstSeen);
+        this.source = source;
+    }
+
     Piece(Layout layout, String name, Picture.Seen seen, long firstSeen) {
         this.layout = layout;
         this.key = layout.key();
@@ -137,6 +152,10 @@ public final class Piece {
         this.seen = seen;
         this.firstSeen = firstSeen;
         this.lastSeen = firstSeen;
+    }
+
+    public Source source() {
+        return source;
     }
 
     public Layout layout() {
@@ -217,6 +236,9 @@ public final class Piece {
         json.addProperty("first", firstSeen);
         json.addProperty("last", lastSeen);
         json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
+        if (source == Source.NAME) {
+            json.addProperty("source", "name");
+        }
         if (!places.isEmpty()) {
             json.add("places", MapPlace.toJson(places));
         }
@@ -235,6 +257,8 @@ public final class Piece {
                     json.get("first").getAsLong());
             piece.lastSeen = json.get("last").getAsLong();
             piece.state = Picture.state(json.get("state").getAsString());
+            JsonElement source = json.get("source");
+            piece.source = source != null && "name".equals(source.getAsString()) ? Source.NAME : Source.FRAME;
             piece.places.addAll(MapPlace.listFromJson(json.get("places")));
             return piece;
         } catch (RuntimeException e) {
