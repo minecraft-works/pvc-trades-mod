@@ -691,6 +691,11 @@ public final class MapArtController {
                         Minecraft.getInstance());
     }
 
+    /** The website's index, {@code null} before it was fetched. */
+    public @Nullable MapArtIndex index() {
+        return index;
+    }
+
     /** Uses the website's index (from the Worker, or the game test). */
     void accept(MapArtIndex fetched) {
         index = fetched;

@@ -1,8 +1,11 @@
 package com.minecraftworks.pvctrades.mapart;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,8 +16,9 @@ import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The rows of the map art list: every larger picture and every picture that is no map of one, newest first, with
- * what became of each.
+ * The rows of the map art list, newest first, following the website (ADR-049 §11 in the web repository): the larger
+ * pictures the website shows with any map collected here, as the website lays them out; the mod's own larger
+ * pictures the website hasn't replaced or removed; and every picture that is no map of a larger picture listed.
  */
 public final class MapArtListing {
     private MapArtListing() {}
@@ -49,17 +53,20 @@ public final class MapArtListing {
      * A row.
      *
      * @param id a picture's hash or a larger picture's key
+     * @param site a larger picture as the website shows it
      * @param name its name, empty for none
      * @param layout a larger picture's frames; a picture alone is one cell
+     * @param seen where it was seen, {@code null} when not known (a website's larger picture nobody placed)
      * @param link a picture's link to a shop's item, {@code null} for none (and for larger pictures)
      */
     public record Row(
             String id,
             boolean piece,
+            boolean site,
             String name,
             Piece.Layout layout,
             Picture.State state,
-            Picture.Seen seen,
+            Picture.@Nullable Seen seen,
             long firstSeen,
             long lastSeen,
             @Nullable Link link) {
@@ -70,6 +77,9 @@ public final class MapArtListing {
 
         /** Its status, from its state and the send queue. */
         public Status status(Predicate<String> queued, Function<String, @Nullable String> failure) {
+            if (site) {
+                return Status.ON_SITE;
+            }
             if (failure.apply(id) != null) {
                 return Status.FAILED;
             }
@@ -85,13 +95,55 @@ public final class MapArtListing {
         }
     }
 
-    /** Every larger picture and every picture that is no map of one, newest first. */
-    public static List<Row> rows(MapArtCache cache) {
-        List<Row> rows = new ArrayList<>();
+    /**
+     * The rows, newest first.
+     *
+     * @param index the website's index, {@code null} before it was fetched
+     */
+    public static List<Row> rows(MapArtCache cache, @Nullable MapArtIndex index) {
+        Map<String, MapArtIndex.SitePiece> site = index == null ? Map.of() : index.pieces();
+        Map<String, Piece> mine = new LinkedHashMap<>();
         for (Piece piece : cache.pieces()) {
+            mine.put(piece.key(), piece);
+        }
+        Set<String> collected = new HashSet<>();
+        for (Picture picture : cache.pictures()) {
+            collected.add(picture.hash());
+        }
+        List<Row> rows = new ArrayList<>();
+        Set<String> onSite = new HashSet<>();
+        Set<String> listed = new HashSet<>();
+        for (MapArtIndex.SitePiece shown : site.values()) {
+            Set<String> maps = shown.layout().hashes();
+            onSite.addAll(maps);
+            Piece own = mine.get(shown.key());
+            if (own == null && Collections.disjoint(maps, collected)) {
+                continue;
+            }
+            listed.addAll(maps);
+            rows.add(new Row(
+                    shown.key(),
+                    true,
+                    true,
+                    shown.name(),
+                    shown.layout(),
+                    Picture.State.ON_SITE,
+                    own == null ? shown.seen() : own.seen(),
+                    own == null ? shown.at() : own.firstSeen(),
+                    own == null ? shown.at() : own.lastSeen(),
+                    null));
+        }
+        for (Piece piece : mine.values()) {
+            Set<String> maps = piece.layout().hashes();
+            // Shown above as the website has it, replaced there by another using its maps, or removed there
+            if (site.containsKey(piece.key()) || piece.isRemovedOnSite() || !Collections.disjoint(maps, onSite)) {
+                continue;
+            }
+            listed.addAll(maps);
             rows.add(new Row(
                     piece.key(),
                     true,
+                    false,
                     piece.name(),
                     piece.layout(),
                     piece.state(),
@@ -100,11 +152,11 @@ public final class MapArtListing {
                     piece.lastSeen(),
                     null));
         }
-        Set<String> inPieces = cache.pieceHashes();
         for (Picture picture : cache.pictures()) {
-            if (!inPieces.contains(picture.hash())) {
+            if (!listed.contains(picture.hash())) {
                 rows.add(new Row(
                         picture.hash(),
+                        false,
                         false,
                         picture.name(),
                         new Piece.Layout(1, 1, List.of(new Piece.Cell(picture.hash(), 0))),

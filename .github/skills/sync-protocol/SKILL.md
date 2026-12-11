@@ -57,7 +57,10 @@ must never break a version 1 server or client.
     `MapArtReportTest` compares with `http-map-art.json` and
     `http-map-art-unlinked.json` after inflating (any deflate level will do:
     only the inflated indices count). The index's `gallery` lists every
-    published picture, linked or not, and `pieces` the larger pictures by key.
+    published picture, linked or not, and `pieces` the larger pictures as the
+    website shows them (`key`, `name`, `width`, `height`, `cells` as
+    `[hash, rotation]` or `null`; laid out by hand there or not): the mod's
+    list follows them (`MapArtIndex.SitePiece`, `MapArtListing`).
 12. **Larger pictures** (`POST /map-art/piece`): send the maps first, then
     `width`, `height`, `cells` row by row from the top left as seen facing the
     wall (`{ hash, rotation }` or `null`), `seen` (top-left frame) and `name`.

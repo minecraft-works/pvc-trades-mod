@@ -59,7 +59,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
-├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, search, counts), MapArtIndex; network: MapArtIndexFetcher
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, following the website's pieces; search, counts), MapArtIndex (with the website's pieces' layouts, SitePiece); network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -84,6 +84,13 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   selected line, a few kept (`MapArtPreview`). The cache keeps the index in
   memory and the pictures on disk (`MapArtCache.colors` reads one when
   needed); `FORGOTTEN` only comes from files of earlier versions.
+- The list follows the website (ADR-049 §11 in the web repo): `MapArtListing.rows`
+  lists the index's pieces that use a collected map as the site lays them out,
+  hides the mod's pieces the site replaced (a site piece shares a map) or
+  removed (`Piece.isRemovedOnSite`, set by `markOnSite` when an on-site piece
+  leaves the index, kept in the cache file), and every map of a listed piece.
+  Sending is unchanged: the Worker ignores a mod piece overlapping one laid
+  out by hand.
 - Larger pictures come from walls only: a wall's "right" as seen facing it is
   the frame's facing turned counter-clockwise, a map's rotation is
   `ItemFrame.getRotation() % 4` quarter turns clockwise (both checked by the
