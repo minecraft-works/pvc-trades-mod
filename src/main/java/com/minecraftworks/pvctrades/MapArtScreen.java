@@ -3,6 +3,7 @@ package com.minecraftworks.pvctrades;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
@@ -18,7 +19,9 @@ import net.minecraft.util.FormattedCharSequence;
 
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
+import com.minecraftworks.pvctrades.mapart.MapArtIndex;
 import com.minecraftworks.pvctrades.mapart.MapArtListing;
+import com.minecraftworks.pvctrades.mapart.Picture;
 
 /**
  * The map art collected ({@code /pvctrades maps}): one line per picture or larger picture (name, size, status,
@@ -63,6 +66,7 @@ final class MapArtScreen extends Screen {
     private List<MapArtListing.Row> rows = List.of();
     private String summary = "";
     private long shownRevision = -1;
+    private @Nullable MapArtIndex shownIndex;
     private int ticks;
     private @Nullable RowList list;
     private @Nullable EditBox search;
@@ -106,11 +110,13 @@ final class MapArtScreen extends Screen {
         }
     }
 
-    /** Reads the cache again when it changed, and the statuses' counts. */
+    /** Reads the cache again when it or the website's index changed, and the statuses' counts. */
     private void refresh() {
-        if (cache.revision() != shownRevision) {
+        MapArtIndex index = controller.index();
+        if (cache.revision() != shownRevision || !Objects.equals(index, shownIndex)) {
             shownRevision = cache.revision();
-            rows = MapArtListing.rows(cache);
+            shownIndex = index;
+            rows = MapArtListing.rows(cache, index);
             show();
         }
         Map<MapArtListing.Status, Integer> counts = MapArtListing.counts(rows, this::status);
@@ -174,14 +180,18 @@ final class MapArtScreen extends Screen {
             y = text(graphics, row.layout().describe(), y, GREY);
         }
         MapArtListing.Status status = status(row);
-        String failure = controller.failure(row.id());
-        y = text(graphics, failure == null ? describe(status) : "Failed: " + failure, y, color(status));
-        String age = ago(row.lastSeen());
-        y = text(
-                graphics,
-                "Seen " + row.seen().describe() + ", " + (age.equals("now") ? "just now" : age + " ago"),
-                y,
-                GREY);
+        String failure = row.site() ? null : controller.failure(row.id());
+        String said = row.site() ? "On the website, as laid out there" : describe(status);
+        y = text(graphics, failure == null ? said : "Failed: " + failure, y, color(status));
+        Picture.Seen seen = row.seen();
+        if (seen != null) {
+            String age = ago(row.lastSeen());
+            y = text(
+                    graphics,
+                    "Seen " + seen.describe() + ", " + (age.equals("now") ? "just now" : age + " ago"),
+                    y,
+                    GREY);
+        }
         Link link = row.link();
         if (link != null) {
             text(

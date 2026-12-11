@@ -2,11 +2,14 @@ package com.minecraftworks.pvctrades.mapart;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -14,15 +17,29 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The website's map art, version 1: the history Worker's {@code GET /map-art} (docs/map-art.md in the web
- * repository). Unknown fields are ignored; an invalid shop or item is skipped.
+ * repository). Unknown fields are ignored; an invalid shop, item or larger picture is skipped.
  *
  * @param shops every shop with published pictures linked to its items
  * @param gallery the hashes of every published picture, linked or not
- * @param pieces the keys of the published larger pictures ({@link Piece.Layout#key()})
+ * @param pieces the larger pictures the website shows (also those laid out there by hand), by key, newest first
  */
-public record MapArtIndex(List<Shop> shops, Set<String> gallery, Set<String> pieces) {
+public record MapArtIndex(List<Shop> shops, Set<String> gallery, Map<String, SitePiece> pieces) {
     public static final int VERSION = 1;
-    public static final MapArtIndex EMPTY = new MapArtIndex(List.of(), Set.of(), Set.of());
+    public static final MapArtIndex EMPTY = new MapArtIndex(List.of(), Set.of(), Map.of());
+
+    private static final long MS = 1_000;
+    private static final int QUARTER_TURNS = 4;
+
+    /**
+     * A larger picture as the website shows it.
+     *
+     * @param key as the website gives it
+     * @param name empty for none
+     * @param layout its frames
+     * @param seen the top-left frame's block, {@code null} when nobody said
+     * @param at the day it was last sent, in milliseconds
+     */
+    public record SitePiece(String key, String name, Piece.Layout layout, Picture.@Nullable Seen seen, long at) {}
 
     /** A shop with pictures, at its place as the shop deals give it. */
     public record Shop(int x, int y, int z, String world, List<Item> items) {}
@@ -62,7 +79,63 @@ public record MapArtIndex(List<Shop> shops, Set<String> gallery, Set<String> pie
                 }
             }
         }
-        return new MapArtIndex(List.copyOf(shops), strings(root, "gallery", "hash"), strings(root, "pieces", "key"));
+        Map<String, SitePiece> pieces = new LinkedHashMap<>();
+        JsonElement walls = root.get("pieces");
+        if (walls != null && walls.isJsonArray()) {
+            for (JsonElement wall : walls.getAsJsonArray()) {
+                SitePiece parsed = piece(wall);
+                if (parsed != null) {
+                    pieces.putIfAbsent(parsed.key(), parsed);
+                }
+            }
+        }
+        return new MapArtIndex(
+                List.copyOf(shops), strings(root, "gallery", "hash"), Collections.unmodifiableMap(pieces));
+    }
+
+    /** A larger picture of the index; {@code null} when it can't be read. */
+    private static @Nullable SitePiece piece(JsonElement element) {
+        try {
+            JsonObject json = element.getAsJsonObject();
+            List<Piece.@Nullable Cell> cells = new ArrayList<>();
+            for (JsonElement cell : json.getAsJsonArray("cells")) {
+                if (cell.isJsonNull()) {
+                    cells.add(null);
+                    continue;
+                }
+                JsonArray pair = cell.getAsJsonArray();
+                int rotation = pair.get(1).getAsInt();
+                if (pair.size() != 2 || rotation < 0 || rotation >= QUARTER_TURNS) {
+                    return null;
+                }
+                cells.add(new Piece.Cell(pair.get(0).getAsString(), rotation));
+            }
+            Piece.Layout layout = new Piece.Layout(
+                    json.get("width").getAsInt(), json.get("height").getAsInt(), cells);
+            if (layout.maps() == 0) {
+                return null;
+            }
+            JsonElement name = json.get("name");
+            JsonElement seen = json.get("seen");
+            JsonElement at = json.get("at");
+            return new SitePiece(
+                    Objects.requireNonNull(json.get("key")).getAsString(),
+                    name == null || name.isJsonNull() ? "" : name.getAsString(),
+                    layout,
+                    seen == null || !seen.isJsonObject() ? null : seen(seen.getAsJsonObject()),
+                    at == null || !at.isJsonPrimitive() ? 0 : at.getAsLong() * MS);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Picture.Seen seen(JsonObject where) {
+        return new Picture.Seen(
+                Picture.Kind.FRAME,
+                where.get("x").getAsInt(),
+                where.get("y").getAsInt(),
+                where.get("z").getAsInt(),
+                where.get("world").getAsString());
     }
 
     /** A text field of every object in a list, e.g. the hashes of {@code gallery}. */
@@ -83,7 +156,7 @@ public record MapArtIndex(List<Shop> shops, Set<String> gallery, Set<String> pie
 
     /** Whether the website shows the larger picture. */
     public boolean hasPiece(String key) {
-        return pieces.contains(key);
+        return pieces.containsKey(key);
     }
 
     /** Whether the website's gallery shows the picture. */

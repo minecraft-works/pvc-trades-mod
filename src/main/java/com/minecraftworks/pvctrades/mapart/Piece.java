@@ -127,6 +127,8 @@ public final class Piece {
     private final long firstSeen;
     private long lastSeen;
     private Picture.State state = Picture.State.NEW;
+    /** The website showed it and no longer does: removed or replaced there. */
+    private boolean removedOnSite;
     /** The top-left frame places reported for it, oldest first. */
     private final List<MapPlace> places = new ArrayList<>();
 
@@ -189,6 +191,11 @@ public final class Piece {
         return state;
     }
 
+    /** Whether the website showed it and no longer does (removed or replaced there): the list leaves it out. */
+    public boolean isRemovedOnSite() {
+        return removedOnSite;
+    }
+
     /** Whether it waits to be sent. */
     public boolean needsSending() {
         return state == Picture.State.NEW;
@@ -229,6 +236,10 @@ public final class Piece {
         this.state = state;
     }
 
+    void setRemovedOnSite(boolean removed) {
+        this.removedOnSite = removed;
+    }
+
     JsonObject toJson() {
         JsonObject json = layout.toJson();
         json.addProperty("name", name);
@@ -238,6 +249,9 @@ public final class Piece {
         json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
         if (source == Source.NAME) {
             json.addProperty("source", "name");
+        }
+        if (removedOnSite) {
+            json.addProperty("removed", true);
         }
         if (!places.isEmpty()) {
             json.add("places", MapPlace.toJson(places));
@@ -259,6 +273,8 @@ public final class Piece {
             piece.state = Picture.state(json.get("state").getAsString());
             JsonElement source = json.get("source");
             piece.source = source != null && "name".equals(source.getAsString()) ? Source.NAME : Source.FRAME;
+            JsonElement removed = json.get("removed");
+            piece.removedOnSite = removed != null && removed.getAsBoolean();
             piece.places.addAll(MapPlace.listFromJson(json.get("places")));
             return piece;
         } catch (RuntimeException e) {

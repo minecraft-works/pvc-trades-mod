@@ -275,9 +275,12 @@ public final class MapArtCache {
             boolean listed = index.hasPiece(piece.key());
             if (listed && piece.state() != Picture.State.ON_SITE && piece.state() != Picture.State.FORGOTTEN) {
                 piece.setState(Picture.State.ON_SITE);
+                piece.setRemovedOnSite(false);
                 changed(now);
             } else if (!listed && piece.state() == Picture.State.ON_SITE) {
+                // Removed or replaced there: never sent again by itself, and the list leaves it out
                 piece.setState(Picture.State.SENT);
+                piece.setRemovedOnSite(true);
                 changed(now);
             }
         }
