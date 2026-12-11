@@ -2,6 +2,7 @@ package com.minecraftworks.pvctrades;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -12,7 +13,13 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
@@ -126,6 +133,8 @@ public final class RouteClientGameTest implements FabricClientGameTest {
 
             mapArt(context, singleplayer, mod, here);
             mapArtWall(context, singleplayer, mod, here);
+            mapArtDisplays(context, singleplayer, mod, here);
+            mapArtUnlocked(context, singleplayer, mod, here);
 
             // The settings screen opens by command, and its settings apply at once
             context.runOnClient(client -> player(client).connection.sendCommand("pvctrades settings"));
@@ -228,6 +237,170 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         singleplayer
                 .getServer()
                 .runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f -90 0", here.x(), here.y(), here.z()));
+    }
+
+    /**
+     * Maps a server shows large with item displays, as in the art district ("RickMap: Bottom Left" about 3 ? 3 blocks):
+     * each is collected like a framed map, at the display's block, but never joined as a wall; their names make the
+     * larger picture. The screenshot shows them.
+     */
+    private static void mapArtDisplays(
+            ClientGameTestContext context,
+            TestSingleplayerContext singleplayer,
+            PvcTradesClient.Running mod,
+            Position here) {
+        String[] places = {"Top Left", "Top Right", "Bottom Left", "Bottom Right"};
+        int[] ids = singleplayer.getServer().computeOnServer(server -> new int[] {
+            corneredMap(server.overworld(), 5, 12),
+            corneredMap(server.overworld(), 6, 13),
+            corneredMap(server.overworld(), 7, 14),
+            corneredMap(server.overworld(), 9, 15)
+        });
+        int x = (int) Math.floor(here.x()) + 8;
+        int y = (int) Math.floor(here.y()) + 2;
+        int z = (int) Math.floor(here.z()) - 6;
+        singleplayer.getServer().runOnServer(server -> {
+            ServerLevel level = server.overworld();
+            for (int i = 0; i < ids.length; i++) {
+                // Spread out: nothing about where they stand says how they go together
+                ItemStack map = new ItemStack(Items.FILLED_MAP);
+                map.set(DataComponents.MAP_ID, new MapId(ids[i]));
+                map.set(DataComponents.CUSTOM_NAME, Component.literal("RickMap: " + places[i]));
+                Display.ItemDisplay display = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
+                display.setItemStack(map.copy());
+                display.setPos(x + 0.5, y + (i / 2) * 4 + 0.5, z + (i % 2) * 5 + 0.5);
+                level.addFreshEntity(display);
+                // A vanilla server sends a map's colours for frames and inventories, not for displays: the client
+                // gets them here, as it would from any copy it saw
+                server.getPlayerList()
+                        .getPlayers()
+                        .forEach(player -> player.getInventory().add(map.copy()));
+            }
+        });
+        context.waitFor(
+                client -> {
+                    MapArtCache cache = mod.mapArt().cache();
+                    return cache != null
+                            && cache.pictures().stream()
+                                            .filter(picture -> picture.name().startsWith("RickMap: "))
+                                            .count()
+                                    == places.length
+                            && cache.pieces().stream()
+                                    .anyMatch(piece -> piece.name().equals("RickMap"))
+                            && cache.pictures().stream()
+                                    .filter(picture -> picture.name().startsWith("RickMap: "))
+                                    .allMatch(picture -> picture.seen().kind() == Picture.Kind.FRAME);
+                },
+                600);
+        singleplayer.getServer().runCommand("clear @a minecraft:filled_map");
+        context.runOnClient(client -> {
+            MapArtCache cache = Objects.requireNonNull(mod.mapArt().cache());
+            for (int i = 0; i < ids.length; i++) {
+                Picture picture = Objects.requireNonNull(cache.byMapId(ids[i]));
+                Picture.Seen expected =
+                        new Picture.Seen(Picture.Kind.FRAME, x, y + (i / 2) * 4, z + (i % 2) * 5, Position.OVERWORLD);
+                if (!picture.seen().equals(expected) || !picture.name().equals("RickMap: " + places[i])) {
+                    throw new AssertionError("The display's map is not kept at its place: " + picture.seen());
+                }
+                if (!cache.frames()
+                        .near(Position.OVERWORLD, expected.x(), expected.y(), expected.z(), 1)
+                        .isEmpty()) {
+                    throw new AssertionError("A display was taken for an item frame of a wall");
+                }
+            }
+            Piece rick = cache.pieces().stream()
+                    .filter(piece -> piece.name().equals("RickMap"))
+                    .findFirst()
+                    .orElseThrow();
+            List<Piece.Cell> cells = new ArrayList<>();
+            for (int id : ids) {
+                cells.add(
+                        new Piece.Cell(Objects.requireNonNull(cache.byMapId(id)).hash(), 0));
+            }
+            if (rick.source() != Piece.Source.NAME || !rick.layout().equals(new Piece.Layout(2, 2, cells))) {
+                throw new AssertionError("The RickMap names don't make the 2 ? 2 picture: " + rick.layout());
+            }
+        });
+        singleplayer
+                .getServer()
+                .runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f -60 -10", here.x(), here.y(), here.z()));
+        context.waitTicks(5);
+        context.takeScreenshot("pvctrades-map-art-displays");
+    }
+
+    /**
+     * Older shops hang map art that was never locked: a named unlocked map in a frame is collected, an unnamed one
+     * (an explorer's map) isn't, and when the named map changes its new picture takes the old one's place.
+     */
+    private static void mapArtUnlocked(
+            ClientGameTestContext context,
+            TestSingleplayerContext singleplayer,
+            PvcTradesClient.Running mod,
+            Position here) {
+        int[] ids = singleplayer.getServer().computeOnServer(server -> {
+            int[] made = new int[2];
+            for (int map = 0; map < made.length; map++) {
+                MapItemSavedData fresh = MapItemSavedData.createFresh(0, 0, (byte) 0, false, false, Level.OVERWORLD);
+                for (int pixel = 0; pixel < fresh.colors.length; pixel++) {
+                    fresh.colors[pixel] = (byte) ((pixel % 128 / 16 + map * 9 + 20) * 4 + 1);
+                }
+                MapId id = server.overworld().getFreeMapId();
+                server.overworld().setMapData(id, fresh);
+                made[map] = id.id();
+            }
+            return made;
+        });
+        int x = (int) Math.floor(here.x()) + 3;
+        int y = (int) Math.floor(here.y()) + 6;
+        int z = (int) Math.floor(here.z());
+        String[] items = {
+            "{id:\"minecraft:filled_map\",count:1,components:{\"minecraft:map_id\":" + ids[0]
+                    + ",\"minecraft:custom_name\":\"Old Shop Art\"}}",
+            "{id:\"minecraft:filled_map\",count:1,components:{\"minecraft:map_id\":" + ids[1] + "}}"
+        };
+        for (int i = 0; i < items.length; i++) {
+            singleplayer
+                    .getServer()
+                    .runCommand(String.format(
+                            Locale.ROOT,
+                            "summon item_frame %d %d %d {Facing:4b,Fixed:1b,Item:%s}",
+                            x,
+                            y,
+                            z - 3 - 3 * i,
+                            items[i]));
+        }
+        context.waitFor(client -> Objects.requireNonNull(mod.mapArt().cache()).byMapId(ids[0]) != null, 600);
+        context.waitTicks(40);
+        String before = context.computeOnClient(client -> {
+            MapArtCache cache = Objects.requireNonNull(mod.mapArt().cache());
+            if (cache.byMapId(ids[1]) != null) {
+                throw new AssertionError("An unnamed unlocked map was collected");
+            }
+            Picture named = Objects.requireNonNull(cache.byMapId(ids[0]));
+            if (!named.isUnlocked() || !named.name().equals("Old Shop Art")) {
+                throw new AssertionError("The named unlocked map is not kept as such: " + named.name());
+            }
+            return named.hash();
+        });
+        // The build the map shows changed: the server sends the new colours to those who see the frame
+        singleplayer.getServer().runOnServer(server -> {
+            MapItemSavedData data = Objects.requireNonNull(server.overworld().getMapData(new MapId(ids[0])));
+            for (int pixel = 0; pixel < 64; pixel++) {
+                data.setColor(pixel, pixel, (byte) (30 * 4 + 2));
+            }
+        });
+        context.waitFor(
+                client -> {
+                    Picture now = Objects.requireNonNull(mod.mapArt().cache()).byMapId(ids[0]);
+                    return now != null && !now.hash().equals(before);
+                },
+                600);
+        context.runOnClient(client -> {
+            MapArtCache cache = Objects.requireNonNull(mod.mapArt().cache());
+            if (cache.picture(before) != null) {
+                throw new AssertionError("The changed map's old picture is still kept beside its new one");
+            }
+        });
     }
 
     /** A locked map of one colour with its top-left quarter in another (map colour ids, normal shade). */

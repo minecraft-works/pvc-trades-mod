@@ -74,6 +74,8 @@ public final class Picture {
     private long lastSeen;
     private @Nullable Link link;
     private State state = State.NEW;
+    /** Collected from an unlocked (named) map: its map may still change, and then its picture is replaced. */
+    private boolean unlocked;
     /** The link the last send carried; {@code null} when it went on its own or wasn't sent. */
     private @Nullable Link sentLink;
     /** Whether the website shows it with its linked item. */
@@ -173,6 +175,19 @@ public final class Picture {
         return link != null || isSent();
     }
 
+    /** Whether it came from an unlocked map, whose picture may still change. */
+    public boolean isUnlocked() {
+        return unlocked;
+    }
+
+    void setUnlocked(boolean unlocked) {
+        this.unlocked = unlocked;
+    }
+
+    void removeMapId(int id) {
+        mapIds.remove(id);
+    }
+
     void addMapId(int id) {
         mapIds.add(id);
     }
@@ -242,6 +257,9 @@ public final class Picture {
         }
 
         json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
+        if (unlocked) {
+            json.addProperty("unlocked", true);
+        }
         Link carried = sentLink;
         if (carried != null) {
             json.add("sentLink", carried.toJson());
@@ -279,6 +297,7 @@ public final class Picture {
             picture.link = Link.fromJson(json.get("link"));
 
             picture.state = state(json.get("state").getAsString());
+            picture.unlocked = json.has("unlocked") && json.get("unlocked").getAsBoolean();
             picture.sentLink = Link.fromJson(json.get("sentLink"));
             picture.places.addAll(MapPlace.listFromJson(json.get("places")));
             picture.linkOnSite =
