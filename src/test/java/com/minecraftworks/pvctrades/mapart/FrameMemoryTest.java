@@ -76,23 +76,18 @@ class FrameMemoryTest {
     }
 
     @Test
-    void piecesThatFallApartGoUnlessSentOrForgotten() {
+    void piecesThatFallApartGoUnlessSent() {
         MapArtCache cache = new MapArtCache(folder, Runnable::run);
         Piece.Layout sent = new Piece.Layout(2, 1, List.of(new Piece.Cell("a", 0), new Piece.Cell("b", 0)));
-        Piece.Layout notOne = new Piece.Layout(2, 1, List.of(new Piece.Cell("c", 0), new Piece.Cell("d", 0)));
         Piece.Layout dropped = new Piece.Layout(2, 1, List.of(new Piece.Cell("e", 0), new Piece.Cell("f", 0)));
-        for (Piece.Layout layout : List.of(sent, notOne, dropped)) {
+        for (Piece.Layout layout : List.of(sent, dropped)) {
             cache.seePiece(new PieceDetector.Found(layout, "", 0, 64, 0), Position.OVERWORLD, 0);
         }
         cache.pieceSent(sent.key(), cache.piece(sent.key()).seen(), true, 0);
-        cache.forgetPiece(notOne.key(), 0);
 
         assertEquals(1, cache.dropPieces(piece -> true, 0));
 
         assertNull(cache.piece(dropped.key()));
         assertEquals(Picture.State.SENT, cache.piece(sent.key()).state());
-        // "Not one picture" stays so, also when its wall is seen again
-        assertFalse(cache.seePiece(new PieceDetector.Found(notOne, "", 0, 64, 0), Position.OVERWORLD, 1_000));
-        assertNull(cache.piece(notOne.key()));
     }
 }

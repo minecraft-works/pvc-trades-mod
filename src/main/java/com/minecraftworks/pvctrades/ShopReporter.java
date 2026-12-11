@@ -39,7 +39,7 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
  * is not a shop of the shop deals, its trade window gets an "Add to PVC Trades" button that reports
  * every trade it offers ({@code POST /shops}). The website lists it among the admin shops within a few
  * minutes. Only while synced on the trade server. Every trade window of a clicked shopkeeper is also handed to
- * {@link MapArtController}, which gives a listed shop's window its map art button. Used on the client thread.
+ * {@link MapArtController}, which looks at its map art offers. Used on the client thread.
  */
 public final class ShopReporter {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
@@ -116,7 +116,6 @@ public final class ShopReporter {
         BlockPos block = shop.block();
         Position place = new Position(block.getX(), block.getY(), block.getZ(), shop.world());
         mapArt.tradeWindowOpened(merchant, place);
-        // A listed shop's window may get the map art button instead: never both
         if (!controller.isActive()
                 || deals.deals().at() == 0
                 || ShopReport.isListed(deals.deals().shops(), place)) {

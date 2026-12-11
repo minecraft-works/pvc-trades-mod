@@ -70,31 +70,29 @@ class MapArtCacheTest {
     }
 
     @Test
-    void aTradeWindowLinksItsMapsExactlyAndTheirBundles() {
+    void aTradeWindowLinksItsMapsExactly() {
         MapArtCache cache = cache();
         byte[] garden = picture(2);
         String hash = MapColors.hash(garden);
         Link slot = Link.bundle(SHOP, Link.BUNDLE, "Garden", 1, 3, Link.Source.TRADE);
-        Picture.Bundle bundle = new Picture.Bundle(Link.BUNDLE, "Garden", 1, 3);
 
         // Offered before its picture came: linked once a frame shows it
-        cache.offer(9, slot, bundle, 1_000);
+        cache.offer(9, slot, 1_000);
         assertEquals(slot, cache.offered(9));
         cache.see(sighting(garden, 9, "", FRAME), garden, 2_000);
         assertEquals(slot, cache.picture(hash).link());
         assertEquals(Picture.State.NEW, cache.picture(hash).state());
-        assertTrue(cache.picture(hash).isLinked());
 
+        // Offered after: linked at once
         byte[] shelf = picture(3);
+        Link map = Link.map(SHOP, "Shelf", Link.Source.TRADE);
         cache.see(sighting(shelf, 10, "Shelf", FRAME), shelf, 3_000);
-        cache.offer(10, null, bundle, 3_000);
-        assertEquals(bundle, cache.picture(MapColors.hash(shelf)).bundle());
-        assertNull(cache.picture(MapColors.hash(shelf)).link());
-        assertTrue(cache.links().contains(slot));
+        cache.offer(10, map, 3_000);
+        assertEquals(map, cache.picture(MapColors.hash(shelf)).link());
     }
 
     @Test
-    void namesLinkUntilABetterLinkComes() {
+    void namesLinkUntilATradeWindowLinksExactly() {
         MapArtCache cache = cache();
         byte[] shelf = picture(4);
         String hash = MapColors.hash(shelf);
@@ -109,12 +107,10 @@ class MapArtCacheTest {
         assertEquals(Link.Source.NAME, cache.picture(hash).link().source());
         assertEquals(0, cache.linkByName(shops, 1_000).size());
 
-        Link hand = Link.map(SHOP, "Other", Link.Source.HAND);
-        cache.link(hash, hand, 2_000);
+        Link exact = Link.map(SHOP, "Other", Link.Source.TRADE);
+        cache.offer(5, exact, 2_000);
         assertEquals(0, cache.linkByName(shops, 2_000).size());
-        assertEquals(hand, cache.picture(hash).link());
-        cache.link(hash, null, 3_000);
-        assertEquals(Picture.State.NEW, cache.picture(hash).state());
+        assertEquals(exact, cache.picture(hash).link());
     }
 
     @Test
@@ -122,38 +118,32 @@ class MapArtCacheTest {
         MapArtCache cache = cache();
         byte[] sunset = MapArtReportTest.examplePicture();
         String hash = MapColors.hash(sunset);
-        Link link = Link.map(SHOP, "Sunset", Link.Source.HAND);
+        Link link = Link.map(SHOP, "Sunset", Link.Source.TRADE);
         cache.see(sighting(sunset, 4711, "Sunset", FRAME), sunset, 1_000);
-        assertTrue(cache.picture(hash).canAdd());
+        assertTrue(cache.picture(hash).needsSending());
 
-        // On its own, waiting for review: nothing to add until it is linked
+        // On its own, waiting for review: nothing to send until it is linked
         cache.sent(hash, null, false, 2_000);
         assertEquals(Picture.State.PENDING, cache.picture(hash).state());
-        assertFalse(cache.picture(hash).canAdd());
-        cache.link(hash, link, 2_000);
+        assertFalse(cache.picture(hash).needsSending());
+        cache.offer(4711, link, 2_000);
         assertTrue(cache.picture(hash).needsLink());
         cache.sent(hash, link, true, 2_500);
-        assertFalse(cache.picture(hash).canAdd());
+        assertFalse(cache.picture(hash).needsSending());
 
         // The index lists it in the gallery and for the item
         cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 3_000);
         assertEquals(Picture.State.ON_SITE, cache.picture(hash).state());
         assertTrue(cache.picture(hash).isLinkOnSite());
-        // Linked to the same item again: still there; to another, its link can be added
-        cache.link(hash, Link.map(SHOP, "Sunset", Link.Source.TRADE), 4_000);
-        assertTrue(cache.picture(hash).isLinkOnSite());
-        cache.link(hash, Link.map(SHOP, "Elsewhere", Link.Source.HAND), 4_500);
-        assertTrue(cache.picture(hash).needsLink());
-        cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 4_600);
-        assertTrue(cache.picture(hash).needsLink());
-        assertEquals(Picture.State.ON_SITE, cache.picture(hash).state());
 
-        // Gone from the website: it may be sent again
-        cache.markOnSite(MapArtIndex.EMPTY, 5_000);
-        assertEquals(Picture.State.NEW, cache.picture(hash).state());
-        assertNull(cache.picture(hash).sentLink());
-        assertTrue(cache.picture(hash).canAdd());
-        assertFalse(cache.picture(hash).needsLink());
+        // Removed from the website: it stays sent and isn't sent again by itself
+        cache.markOnSite(MapArtIndex.EMPTY, 4_000);
+        assertEquals(Picture.State.SENT, cache.picture(hash).state());
+        assertFalse(cache.picture(hash).needsSending());
+
+        // Offered as another item: that link is sent
+        cache.offer(4711, Link.map(SHOP, "Elsewhere", Link.Source.TRADE), 5_000);
+        assertTrue(cache.picture(hash).needsSending());
     }
 
     @Test
@@ -169,11 +159,12 @@ class MapArtCacheTest {
         cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 3_000);
 
         assertEquals(Picture.State.ON_SITE, cache.picture(hash).state());
-        assertFalse(cache.picture(hash).canAdd());
-        cache.link(hash, Link.map(SHOP, "Chess", Link.Source.HAND), 4_000);
+        assertFalse(cache.picture(hash).needsSending());
+        Link chessLink = Link.map(SHOP, "Chess", Link.Source.TRADE);
+        cache.offer(902, chessLink, 4_000);
         assertTrue(cache.picture(hash).needsLink());
-        cache.sent(hash, Link.map(SHOP, "Chess", Link.Source.HAND), false, 5_000);
-        assertFalse(cache.picture(hash).canAdd());
+        cache.sent(hash, chessLink, false, 5_000);
+        assertFalse(cache.picture(hash).needsSending());
         cache.save();
         Picture kept = cache().picture(hash);
         assertEquals(Picture.State.ON_SITE, kept.state());
@@ -181,21 +172,22 @@ class MapArtCacheTest {
     }
 
     @Test
-    void aForgottenPictureIsNotCollectedAgain() {
+    void aPictureForgottenInAnEarlierVersionIsNotCollectedAgain() throws Exception {
         MapArtCache cache = cache();
         byte[] mine = picture(5);
         String hash = MapColors.hash(mine);
         cache.see(sighting(mine, 1, "", BAG), mine, 1_000);
         cache.save();
+        Path index = folder.resolve("index.json");
+        Files.writeString(index, Files.readString(index).replace("\"state\":\"new\"", "\"state\":\"forgotten\""));
 
-        cache.forget(hash, 2_000);
+        MapArtCache again = cache();
 
-        assertNull(cache.picture(hash));
-        assertNull(cache.byMapId(1));
-        assertTrue(cache.isForgotten(hash));
-        assertFalse(cache.see(sighting(mine, 2, "", FRAME), mine, 3_000));
-        assertTrue(cache.pictures().isEmpty());
-        assertFalse(Files.exists(folder.resolve("pictures").resolve(hash + ".bin")));
+        assertNull(again.picture(hash));
+        assertNull(again.byMapId(1));
+        assertTrue(again.isForgotten(hash));
+        assertFalse(again.see(sighting(mine, 2, "", FRAME), mine, 3_000));
+        assertTrue(again.pictures().isEmpty());
     }
 
     @Test
@@ -203,7 +195,7 @@ class MapArtCacheTest {
         MapArtCache cache = new MapArtCache(folder, Runnable::run, 3);
         byte[] linked = picture(10);
         cache.see(sighting(linked, 10, "", FRAME), linked, 0);
-        cache.link(MapColors.hash(linked), Link.map(SHOP, "Kept", Link.Source.HAND), 0);
+        cache.offer(10, Link.map(SHOP, "Kept", Link.Source.TRADE), 0);
         for (int seed = 11; seed <= 14; seed++) {
             byte[] colors = picture(seed);
             cache.see(sighting(colors, seed, "", FRAME), colors, seed * MapArtCache.LAST_SEEN_STEP_MS);
@@ -218,47 +210,31 @@ class MapArtCacheTest {
     }
 
     @Test
-    void keepsLinksBundlesAndForgottenPicturesAcrossSessions() {
+    void keepsLinksAndPlacesAcrossSessions() {
         MapArtCache cache = cache();
         byte[] garden = picture(20);
-        byte[] gone = picture(21);
         Link slot = Link.bundle(SHOP, "RED_BUNDLE", "Garden", 1, 3, Link.Source.TRADE);
-        Picture.Bundle bundle = new Picture.Bundle("RED_BUNDLE", "Garden", 1, 3);
         Picture.Seen trade = new Picture.Seen(Picture.Kind.TRADE, 5, 64, 5, Position.NETHER);
-        cache.offer(7, slot, bundle, 0);
+        cache.offer(7, slot, 0);
         cache.see(sighting(garden, 7, "", BAG), garden, 0);
         // A frame tells where it hangs; a trade window later doesn't take its place
         cache.see(sighting(garden, 7, "", FRAME), garden, 1_000);
         cache.see(sighting(garden, 7, "", trade), garden, 2_000);
-        cache.see(sighting(gone, 8, "", BAG), gone, 0);
-        cache.forget(MapColors.hash(gone), 0);
         cache.save();
 
         MapArtCache again = cache();
         Picture kept = again.picture(MapColors.hash(garden));
 
         assertEquals(slot, kept.link());
-        assertEquals(bundle, kept.bundle());
         assertEquals(FRAME, kept.seen());
         assertEquals(Picture.State.NEW, kept.state());
         assertEquals(slot, again.offered(7));
-        assertTrue(again.isForgotten(MapColors.hash(gone)));
         assertEquals("item frame at -56 67 57", FRAME.describe());
         assertEquals("in your inventory at 0 64 0", BAG.describe());
         assertEquals("in a trade window at 5 64 5 in the Nether", trade.describe());
         assertEquals(
                 "in your inventory at 1 2 3 in the End",
                 new Picture.Seen(Picture.Kind.INVENTORY, 1, 2, 3, Position.END).describe());
-    }
-
-    @Test
-    void remembersWhenTheGalleryLastOpened() {
-        MapArtCache cache = cache();
-
-        assertEquals(0, cache.openGallery(5_000));
-        cache.save();
-
-        assertEquals(5_000, cache().openGallery(6_000));
     }
 
     @Test

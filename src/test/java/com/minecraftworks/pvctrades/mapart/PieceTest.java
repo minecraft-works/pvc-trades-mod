@@ -75,7 +75,7 @@ class PieceTest {
 
         cache.pieceSent(EXAMPLE_KEY, cache.piece(EXAMPLE_KEY).seen(), false, 3_000);
         assertEquals(Picture.State.PENDING, cache.piece(EXAMPLE_KEY).state());
-        assertFalse(cache.piece(EXAMPLE_KEY).canAdd());
+        assertFalse(cache.piece(EXAMPLE_KEY).needsSending());
         cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 4_000);
         assertEquals(Picture.State.ON_SITE, cache.piece(EXAMPLE_KEY).state());
         cache.save();
@@ -85,13 +85,10 @@ class PieceTest {
         assertEquals(EXAMPLE, kept.layout());
         assertEquals(new Picture.Seen(Picture.Kind.FRAME, -55, 68, 52, Position.OVERWORLD), kept.seen());
         assertEquals(Picture.State.ON_SITE, kept.state());
+        // Removed from the website: it stays sent, never sent again by itself
         again.markOnSite(MapArtIndex.EMPTY, 5_000);
-        assertTrue(again.piece(EXAMPLE_KEY).canAdd());
-
-        again.forgetPiece(EXAMPLE_KEY, 6_000);
-        assertNull(again.piece(EXAMPLE_KEY));
-        assertFalse(again.seePiece(found(EXAMPLE, "Sunset", -55, 68, 52), Position.OVERWORLD, 7_000));
-        assertEquals(1, again.pieces().size());
+        assertEquals(Picture.State.SENT, again.piece(EXAMPLE_KEY).state());
+        assertFalse(again.piece(EXAMPLE_KEY).needsSending());
     }
 
     private static PieceDetector.Found found(Piece.Layout layout, String name, int x, int y, int z) {

@@ -36,7 +36,7 @@ public final class Picture {
         PENDING,
         /** The website's gallery shows it. */
         ON_SITE,
-        /** The player removed it: kept only so it isn't collected again. */
+        /** Removed by the player in an earlier version: kept so it isn't collected or sent again. */
         FORGOTTEN
     }
 
@@ -66,15 +66,6 @@ public final class Picture {
         }
     }
 
-    /**
-     * The bundle a trade window offered it in.
-     *
-     * @param type the bundle's type as the feed writes it: {@code BUNDLE}, {@code RED_BUNDLE}…
-     * @param slot its place among the bundle's maps, 0 first
-     * @param size how many maps the bundle holds
-     */
-    public record Bundle(String type, String name, int slot, int size) {}
-
     private final String hash;
     private final Set<Integer> mapIds = new LinkedHashSet<>();
     private String name = "";
@@ -82,7 +73,6 @@ public final class Picture {
     private final long firstSeen;
     private long lastSeen;
     private @Nullable Link link;
-    private @Nullable Bundle bundle;
     private State state = State.NEW;
     /** The link the last send carried; {@code null} when it went on its own or wasn't sent. */
     private @Nullable Link sentLink;
@@ -133,17 +123,8 @@ public final class Picture {
         return link;
     }
 
-    public @Nullable Bundle bundle() {
-        return bundle;
-    }
-
     public State state() {
         return state;
-    }
-
-    /** Linked to a shop's item, and not forgotten. */
-    public boolean isLinked() {
-        return link != null && state != State.FORGOTTEN;
     }
 
     /** Sent (published or waiting for review) or on the website. */
@@ -168,8 +149,8 @@ public final class Picture {
         return current != null && isSent() && !linkOnSite && (carried == null || !carried.sameItem(current));
     }
 
-    /** Whether Add has something to send: the picture, or its link. */
-    public boolean canAdd() {
+    /** Whether there is something to send: the picture, or its link. */
+    public boolean needsSending() {
         return state == State.NEW || needsLink();
     }
 
@@ -208,10 +189,6 @@ public final class Picture {
         this.lastSeen = lastSeen;
     }
 
-    void setBundle(@Nullable Bundle bundle) {
-        this.bundle = bundle;
-    }
-
     /** Links it (or unlinks it); a link to another item (or slot) is not on the website until the index says so. */
     void setLink(@Nullable Link next) {
         Link previous = link;
@@ -240,22 +217,13 @@ public final class Picture {
         if (inGallery || withLink) {
             next = State.ON_SITE;
         } else if (state == State.ON_SITE) {
-            // Gone from the website (dropped or removed): it may be sent again
-            next = State.NEW;
-            sentLink = null;
+            // Gone from the website (removed there): it stays sent, never sent again by itself
+            next = State.SENT;
         }
         boolean changed = next != state || withLink != linkOnSite;
         state = next;
         linkOnSite = withLink;
         return changed;
-    }
-
-    /** Forgets it: no link, and not collected again. */
-    void forget() {
-        link = null;
-        bundle = null;
-        linkOnSite = false;
-        state = State.FORGOTTEN;
     }
 
     JsonObject toJson() {
@@ -272,15 +240,7 @@ public final class Picture {
         if (current != null) {
             json.add("link", current.toJson());
         }
-        Bundle held = bundle;
-        if (held != null) {
-            JsonObject in = new JsonObject();
-            in.addProperty("type", held.type());
-            in.addProperty("name", held.name());
-            in.addProperty("slot", held.slot());
-            in.addProperty("size", held.size());
-            json.add("bundle", in);
-        }
+
         json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
         Link carried = sentLink;
         if (carried != null) {
@@ -317,15 +277,7 @@ public final class Picture {
             picture.mapIds.addAll(ids);
             picture.name = json.has("name") ? json.get("name").getAsString() : "";
             picture.link = Link.fromJson(json.get("link"));
-            JsonElement in = json.get("bundle");
-            if (in != null && in.isJsonObject()) {
-                JsonObject held = in.getAsJsonObject();
-                picture.bundle = new Bundle(
-                        held.get("type").getAsString(),
-                        held.get("name").getAsString(),
-                        held.get("slot").getAsInt(),
-                        held.get("size").getAsInt());
-            }
+
             picture.state = state(json.get("state").getAsString());
             picture.sentLink = Link.fromJson(json.get("sentLink"));
             picture.places.addAll(MapPlace.listFromJson(json.get("places")));

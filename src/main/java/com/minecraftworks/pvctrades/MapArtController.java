@@ -3,7 +3,6 @@ package com.minecraftworks.pvctrades;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,9 +25,6 @@ import org.slf4j.LoggerFactory;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
@@ -48,9 +44,6 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
-
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.FrameMemory;
@@ -75,8 +68,9 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
 /**
  * Collects the map art pictures the server sends (ADR-049 in the web repository): once a second on the trade
  * server it looks at the filled maps in the inventory, in item frames and in an open trade window, keeps the
- * pictures in a cache per server, links them to the listed shops' items, says when new ones came, and sends
- * one to the website when the player asks. Used on the client thread.
+ * pictures in a cache per server, links them to the listed shops' items, finds the larger pictures, and sends them
+ * all to the website by itself (paired games only), with now and then one line in the chat. Used on the client
+ * thread.
  */
 public final class MapArtController {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
@@ -94,6 +88,8 @@ public final class MapArtController {
     static final double GONE_RADIUS = 24;
     /** Walls are looked for at least this often (ticks), in case a picture was forgotten. */
     private static final int WALLS_EVERY_TICKS = 200;
+    /** What to send is looked for at least this often (ticks), for the larger pictures that have stood long enough. */
+    private static final int FILL_EVERY_TICKS = 200;
 
     private static final int CHUNK_SHIFT = 4;
     private static final int RGB = 0xFFFFFF;
@@ -101,23 +97,8 @@ public final class MapArtController {
     /** How long leaving the game waits for the cache's files to be written. */
     private static final long FLUSH_SECONDS = 5;
 
-    private static final int WINDOW_HEIGHT = 166;
-    private static final int BUTTON_WIDTH = 150;
-    private static final int BUTTON_HEIGHT = 20;
-    private static final int BUTTON_GAP = 4;
-
     /** The trade window open now, and where its shopkeeper stands. */
-    private static final class TradeWindow {
-        final MerchantScreen screen;
-        final Position shopkeeper;
-
-        @Nullable Button button;
-
-        TradeWindow(MerchantScreen screen, Position shopkeeper) {
-            this.screen = screen;
-            this.shopkeeper = shopkeeper;
-        }
-    }
+    private record TradeWindow(MerchantScreen screen, Position shopkeeper) {}
 
     private final ModConfig config;
     private final SyncController sync;
@@ -159,12 +140,15 @@ public final class MapArtController {
     private @Nullable MapArtIndexFetcher fetcher;
     private @Nullable String fetcherUrl;
     private boolean fetching;
+    /** Whether the website's index was asked for once (fetched or not): only then is anything sent. */
+    private boolean indexTried;
+
     private long lastIndexFetch = Long.MIN_VALUE;
     /** The shop deals snapshot the names were last linked with. */
     private long linkedAt = -1;
 
     private long markedRevision = -1;
-    private boolean galleryOpen;
+    private long filledRevision = -1;
     private int ticks;
 
     /**
@@ -206,12 +190,11 @@ public final class MapArtController {
         }
         List<PieceDetector.Frame> waiting = new ArrayList<>();
         List<String> added = scan(client, level, player, current, waiting, now);
-        notice.arrived(added, now);
         List<String> pieces = new ArrayList<>(findWalls(current, PvcTradesClient.world(level), player, waiting, now));
         if (!added.isEmpty()) {
             pieces.addAll(namePieces(current, now));
         }
-        notice.arrivedPieces(pieces, now);
+        notice.found(added, pieces, now);
         ShopDeals document = deals.deals();
         if (document.at() != linkedAt) {
             linkedAt = document.at();
@@ -219,17 +202,21 @@ public final class MapArtController {
         } else if (!added.isEmpty()) {
             current.linkByName(document.shops(), added, now);
         }
-        if (galleryOpen || notice.isWaiting()) {
-            fetchIndex(now);
-        }
-        // Only with a fetched index: the empty one before it would take every picture off the website
+        fetchIndex(now);
+        // Only with a fetched index: the empty one before it would show nothing on the website
         MapArtIndex known = index;
         if (known != null && current.revision() != markedRevision) {
             current.markOnSite(known, now);
             markedRevision = current.revision();
         }
+        if (sending != null
+                && indexTried
+                && canSend()
+                && (current.revision() != filledRevision || ticks % FILL_EVERY_TICKS == 0)) {
+            sending.fill(now);
+            filledRevision = current.revision();
+        }
         tell(current, now);
-        updateButton(current);
         reportPlaces(current, now);
         current.saveIfDue(now);
     }
@@ -289,14 +276,9 @@ public final class MapArtController {
         cache = null;
         cacheServer = null;
         window = null;
-        MapArtSendQueue running = queue;
-        if (running != null) {
-            running.cancel();
-        }
         queue = null;
         hashes.clear();
         notice.clear();
-        galleryOpen = false;
     }
 
     /** The game closes: saves and waits a moment for the files. */
@@ -312,20 +294,9 @@ public final class MapArtController {
         io.shutdown();
     }
 
-    /**
-     * A trade window opened, of the shopkeeper at a place: its offers are looked at with the rest, and a listed
-     * shop that sells map art gets the "Map art" button.
-     */
+    /** A trade window opened, of the shopkeeper at a place: its offers are looked at with the rest. */
     public void tradeWindowOpened(MerchantScreen screen, Position shopkeeper) {
-        TradeWindow opened = new TradeWindow(screen, shopkeeper);
-        window = opened;
-        // Offers arrive after the window opens: the button comes once they are in
-        ScreenEvents.afterTick(screen).register(ticked -> {
-            MapArtCache current = cache;
-            if (current != null && window == opened) {
-                updateButton(current);
-            }
-        });
+        window = new TradeWindow(screen, shopkeeper);
     }
 
     /** The cache of the server the player is on; {@code null} when not on the trade server. */
@@ -334,83 +305,40 @@ public final class MapArtController {
         return sync.isInTradeWorld() && client.level != null ? cache(client) : null;
     }
 
-    /** The shop deals the links are shown with. */
-    public ShopDeals deals() {
-        return deals.deals();
-    }
-
-    /** Whether a picture can be sent: on the trade server with a paired game. */
+    /** Whether map art can be sent: on the trade server with a paired game. */
     public boolean canSend() {
         return sync.isActive() && config.pairedToken() != null;
     }
 
-    /** The gallery opened or closed: while it is open, the website's index is kept fresh. */
-    void galleryShown(boolean shown) {
-        galleryOpen = shown;
-    }
-
-    /**
-     * Opens the gallery.
-     *
-     * @param shop only the pictures of the listed shop at this place, or {@code null} for all
-     */
-    public void openGallery(Minecraft client, @Nullable Position shop) {
+    /** Opens the list of the collected pictures. */
+    public void openGallery(Minecraft client) {
         MapArtCache current = cache();
         if (current == null) {
             say.accept("Map art pictures are collected on " + String.join(" or ", config.servers) + ".");
             return;
         }
-        client.setScreen(new MapArtScreen(this, current, shop));
+        client.setScreen(new MapArtScreen(this, current));
     }
 
-    /**
-     * Adds pictures and larger pictures to the website: they join the send queue (or start a run), which sends one
-     * request every few seconds, keeps going when the gallery closes and says once in the chat how it went. A picture
-     * goes with the link it has; a larger picture after its maps.
-     *
-     * @param hashes pictures' hashes
-     * @param keys larger pictures' keys
-     * @return how many joined the queue
-     */
-    public int add(Collection<String> hashes, Collection<String> keys) {
-        MapArtSendQueue current = queue;
-        if (current == null || !canSend()) {
-            say.accept("Map art can be added on " + String.join(" or ", config.servers) + " with a paired game.");
-            return 0;
-        }
-        return current.add(hashes, keys);
-    }
-
-    /** Whether a run of adding goes. */
-    public boolean isAdding() {
-        MapArtSendQueue current = queue;
-        return current != null && current.isRunning();
-    }
-
-    /** How the run goes, e.g. "Adding 7 of 40…"; {@code null} when none goes. */
-    public @Nullable String progress() {
-        MapArtSendQueue current = queue;
-        return current != null && current.isRunning() ? current.progress(clock.getAsLong()) : null;
-    }
-
-    /** Whether a picture's hash or a piece's key waits to be added or is being added. */
+    /** Whether a picture's hash or a piece's key waits to be sent or is being sent. */
     public boolean isQueued(String id) {
         MapArtSendQueue current = queue;
         return current != null && current.isQueued(id);
     }
 
-    /** Why a picture or piece could not be added, {@code null} when it didn't fail. */
+    /** Why a picture or piece could not be sent this session, {@code null} when it didn't fail. */
     public @Nullable String failure(String id) {
         MapArtSendQueue current = queue;
         return current == null ? null : current.failure(id);
     }
 
-    /** Stops the run after the request on its way; the rest stay not sent. */
-    public void cancelAdding() {
+    /** Why nothing is sent, {@code null} while it sends (or has nothing to send). */
+    public @Nullable String notSending() {
         MapArtSendQueue current = queue;
-        if (current != null) {
-            current.cancel();
+        if (current != null && current.isStopped()) {
+            return "This account may not add map art.";
         }
+        return canSend() ? null : "Pair this game (/pvctrades pair) to send them to the website.";
     }
 
     /** The Worker's map art requests with this game's token; {@code null} while it can't send. */
@@ -441,13 +369,6 @@ public final class MapArtController {
         }
         return current;
     }
-    /** Links a picture as the player chose; the website's index is checked for it at the next look. */
-    public void link(Picture picture, @Nullable Link link) {
-        MapArtCache current = cache;
-        if (current != null) {
-            current.link(picture.hash(), link, clock.getAsLong());
-        }
-    }
 
     private MapArtCache cache(Minecraft client) {
         ServerData server = client.getCurrentServer();
@@ -462,14 +383,12 @@ public final class MapArtController {
             cache = current;
             cacheServer = name;
             markedRevision = -1;
+            filledRevision = -1;
             linkedAt = -1;
             wallsRevision = -1;
             piecesChecked = false;
-            MapArtSendQueue previous = queue;
-            if (previous != null) {
-                previous.cancel();
-            }
-            queue = new MapArtSendQueue(current, pacer, Minecraft.getInstance(), result -> say.accept(result.text()));
+            queue = new MapArtSendQueue(
+                    current, pacer, Minecraft.getInstance(), outcome -> notice.sent(outcome, clock.getAsLong()));
         }
         return current;
     }
@@ -538,7 +457,7 @@ public final class MapArtController {
         }
         forgetGoneFrames(level, player, cache, world, framesSeen, now);
         TradeWindow open = window;
-        if (open != null && Objects.equals(client.screen, open.screen)) {
+        if (open != null && Objects.equals(client.screen, open.screen())) {
             scanOffers(level, cache, open, seen(Picture.Kind.TRADE, at, world), now, added);
         }
         return added;
@@ -649,14 +568,13 @@ public final class MapArtController {
     private void scanOffers(
             ClientLevel level, MapArtCache cache, TradeWindow open, Picture.Seen seen, long now, List<String> added) {
         List<ShopDeals.Shop> shops = deals.deals().shops();
-        for (MerchantOffer offer : open.screen.getMenu().getOffers()) {
+        for (MerchantOffer offer : open.screen().getMenu().getOffers()) {
             ItemStack result = offer.getResult();
             String name = name(result);
             if (result.is(Items.FILLED_MAP)) {
                 MapId id = result.get(DataComponents.MAP_ID);
                 if (id != null) {
-                    Link link = MapArtLinker.exact(shops, open.shopkeeper, Link.FILLED_MAP, name, null, null);
-                    cache.offer(id.id(), link, null, now);
+                    offer(cache, id, MapArtLinker.exact(shops, open.shopkeeper(), Link.FILLED_MAP, name, null, null));
                     see(level, cache, result, seen, true, now, added);
                 }
                 continue;
@@ -669,10 +587,15 @@ public final class MapArtController {
                 if (id == null) {
                     continue;
                 }
-                Link link = MapArtLinker.exact(shops, open.shopkeeper, type, name, part, maps.size());
-                cache.offer(id.id(), link, new Picture.Bundle(type, name, part, maps.size()), now);
+                offer(cache, id, MapArtLinker.exact(shops, open.shopkeeper(), type, name, part, maps.size()));
                 see(level, cache, map, seen, true, now, added);
             }
+        }
+    }
+
+    private void offer(MapArtCache cache, MapId id, @Nullable Link link) {
+        if (link != null) {
+            cache.offer(id.id(), link, clock.getAsLong());
         }
     }
 
@@ -721,81 +644,18 @@ public final class MapArtController {
                 .toList();
     }
 
-    /** The map offers of the open trade window, and how many of them the cache has the pictures of. */
-    private record Coverage(int had, int offers) {}
-
-    private Coverage coverage(MapArtCache cache, MerchantScreen screen) {
-        int offers = 0;
-        int had = 0;
-        for (MerchantOffer offer : screen.getMenu().getOffers()) {
-            ItemStack result = offer.getResult();
-            List<ItemStack> maps = result.is(Items.FILLED_MAP) ? List.of(result) : bundled(result);
-            if (maps.isEmpty()) {
-                continue;
-            }
-            offers++;
-            boolean all = true;
-            for (ItemStack map : maps) {
-                MapId id = map.get(DataComponents.MAP_ID);
-                all &= id != null && cache.byMapId(id.id()) != null;
-            }
-            if (all) {
-                had++;
-            }
-        }
-        return new Coverage(had, offers);
-    }
-
-    /** The "Map art (3 of 5)" button of a listed shop's trade window that sells map art. */
-    private void updateButton(MapArtCache cache) {
-        TradeWindow open = window;
-        Minecraft client = Minecraft.getInstance();
-        if (open == null || !Objects.equals(client.screen, open.screen)) {
-            return;
-        }
-        ShopDeals.Shop shop = ShopReport.listedShop(deals.deals().shops(), open.shopkeeper);
-        if (shop == null) {
-            return;
-        }
-        Coverage coverage = coverage(cache, open.screen);
-        if (coverage.offers() == 0) {
-            return;
-        }
-        Component label = Component.literal("Map art (" + coverage.had() + " of " + coverage.offers() + ")");
-        Screen screen = open.screen;
-        Button button = open.button;
-        if (button != null && Screens.getButtons(screen).contains(button)) {
-            if (!button.getMessage().getString().equals(label.getString())) {
-                button.setMessage(label);
-            }
-            return;
-        }
-        int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
-        Position place = shop.place();
-        button = Button.builder(label, pressed -> openGallery(client, place))
-                .bounds((screen.width - BUTTON_WIDTH) / 2, y, BUTTON_WIDTH, BUTTON_HEIGHT)
-                .tooltip(Tooltip.create(Component.literal("The pictures of this shop's map art you passed, to add to"
-                        + " the PVC Trades website. The rest show up once you walk past their item frames.")))
-                .build();
-        open.button = button;
-        Screens.getButtons(screen).add(button);
-    }
-
-    /** One chat line for the new pictures: after a wait for more, at most every half minute. */
+    /** The chat's one line about map art now and then (when the setting allows). */
     private void tell(MapArtCache cache, long now) {
-        MapArtNotice.Due due = notice.due(now);
-        if (due.isEmpty() || !config.mapArtNotice) {
-            return;
-        }
-        String text = MapArtNotice.text(cache, due);
-        if (text == null) {
+        MapArtSendQueue sending = queue;
+        String text = notice.due(cache, sending != null && sending.waiting() > 0 && canSend(), now);
+        if (text == null || !config.mapArtNotice) {
             return;
         }
         Component view = Component.literal("[View]")
                 .withStyle(style -> style.withColor(ChatFormatting.AQUA)
                         .withUnderlined(true)
                         .withClickEvent(new ClickEvent.RunCommand("/pvctrades maps"))
-                        .withHoverEvent(new HoverEvent.ShowText(Component.literal("Open the map art gallery"))));
+                        .withHoverEvent(new HoverEvent.ShowText(Component.literal("List the map art collected"))));
         Minecraft.getInstance()
                 .gui
                 .getChat()
@@ -821,6 +681,7 @@ public final class MapArtController {
                 .whenCompleteAsync(
                         (fetched, error) -> {
                             fetching = false;
+                            indexTried = true;
                             if (error != null) {
                                 LOG.debug("Map art index not fetched: {}", error.toString());
                             } else if (fetched != null) {
