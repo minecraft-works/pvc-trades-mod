@@ -4,7 +4,8 @@
     "x": 812,
     "y": 70,
     "z": -1204,
-    "world": "overworld"
+    "world": "overworld",
+    "kind": "frame"
   },
   "map": {
     "id": 902,
