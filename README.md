@@ -119,7 +119,15 @@ of the sync account: don't share it.
   turns it, with its size ("3 × 2 maps"); its maps aren't listed again under All. **Add to
   PVC Trades** sends each of its maps the website lacks, then how they hang together
   (`POST /map-art/piece`), through the same queue. The chat counts it as one ("6 new map art pictures (1 larger
-  picture, 4 for sale here)"). Frames on floors and ceilings are not joined.
+  picture, 4 for sale here)"). Frames on a floor or ceiling join by the same rules; which
+  way is up there comes from the maps' names ("Logo TL", "Logo BR"), else as found. A
+  part of a larger picture (one column of a wall seen first) is never sent and goes once
+  the whole is found.
+- **Pictures by their names**: maps named as parts of one picture ("Napoleon 0_0" …
+  "Napoleon 1_1" as column_row, "Logo TL/TR/BL/BR", "Castle TM", "Map r1c2", "row 1 col 2")
+  make a larger picture even if they never hung together (bought, in your inventory),
+  also from pictures collected before; a missing part is an empty cell. "1/4" or "2 of 4"
+  give no shape and make none. A wall with the same maps wins.
 - **Where map art hangs**: once a picture or larger picture is on the website (yours or
   someone else's), each item frame you pass where it hangs more than 8 blocks from the
   places sent before is sent too (`POST /map-art/seen`, at most once a minute, no chat),

@@ -158,7 +158,7 @@ public final class MapArtSendQueue {
         }
         Set<String> wanted = new LinkedHashSet<>(keys);
         for (Piece piece : cache.pieces()) {
-            if (!piece.canAdd() || wanted.contains(piece.key())) {
+            if (!piece.canAdd() || wanted.contains(piece.key()) || cache.isSubPiece(piece)) {
                 continue;
             }
             boolean all = true;
@@ -176,7 +176,7 @@ public final class MapArtSendQueue {
         Set<String> queuedPieces = queuedIds(true);
         for (String key : wanted) {
             Piece piece = cache.piece(key);
-            if (piece != null && piece.canAdd() && queuedPieces.add(key)) {
+            if (piece != null && piece.canAdd() && !cache.isSubPiece(piece) && queuedPieces.add(key)) {
                 jobs.add(new Job(true, key));
                 failures.remove(key);
             }
@@ -265,7 +265,8 @@ public final class MapArtSendQueue {
 
     private void sendPiece(Job job, long now, Api api) {
         Piece piece = cache.piece(job.id());
-        if (piece == null || !piece.canAdd()) {
+        if (piece == null || !piece.canAdd() || cache.isSubPiece(piece)) {
+            // Gone, sent another way, or a part of a bigger one found since it was queued
             skip(job);
             return;
         }

@@ -206,4 +206,59 @@ class PieceSeamsTest {
         assertEquals(1.0, plain.continuity());
         assertEquals(0, MapEdges.source(0, 0, 4));
     }
+
+    /** A map turned half round: as it is stored when it hangs upside down. */
+    private static byte[] halfRound(byte[] shown) {
+        byte[] stored = new byte[MapColors.SIZE];
+        for (int i = 0; i < stored.length; i++) {
+            stored[i] = shown[stored.length - 1 - i];
+        }
+        return stored;
+    }
+
+    @Test
+    void aFloorOrCeilingIsReadTheWayItsNamesSay() {
+        // BIF Logo in the Nether: four frames on one plane, TL at 54, -33; seen from above x grows to the right,
+        // z down, so the logo lies upside down that way
+        add("tl", halfRound(cut(0, 0)));
+        add("tr", halfRound(cut(1, 0)));
+        add("bl", halfRound(cut(0, 1)));
+        add("br", halfRound(cut(1, 1)));
+        for (String facing : List.of("up", "down")) {
+            List<PieceDetector.Frame> floor = List.of(
+                    new PieceDetector.Frame(54, 63, -33, facing, "tl", false, 0, "BIF Logo TL", 1),
+                    new PieceDetector.Frame(53, 63, -33, facing, "tr", false, 0, "BIF Logo TR", 900),
+                    new PieceDetector.Frame(54, 63, -34, facing, "bl", false, 0, "BIF Logo BL", 1_800),
+                    new PieceDetector.Frame(53, 63, -34, facing, "br", false, 0, "BIF Logo BR", 2_700));
+
+            List<PieceDetector.Found> found = detector.find(floor);
+
+            assertEquals(1, found.size(), facing);
+            assertEquals(
+                    new Piece.Layout(
+                            2,
+                            2,
+                            cells(
+                                    new Piece.Cell("tl", 2),
+                                    new Piece.Cell("tr", 2),
+                                    new Piece.Cell("bl", 2),
+                                    new Piece.Cell("br", 2))),
+                    found.getFirst().layout(),
+                    facing);
+            assertEquals("BIF Logo", found.getFirst().name());
+            assertEquals(
+                    List.of(54, 63, -33),
+                    List.of(
+                            found.getFirst().x(),
+                            found.getFirst().y(),
+                            found.getFirst().z()));
+        }
+        // Unrelated maps on a floor stay apart
+        add("x", noise(5));
+        add("y", noise(6));
+        assertTrue(detector.find(List.of(
+                        new PieceDetector.Frame(0, 63, 0, "up", "x", false, 0, "", 1),
+                        new PieceDetector.Frame(1, 63, 0, "up", "y", false, 1, "", 2)))
+                .isEmpty());
+    }
 }
