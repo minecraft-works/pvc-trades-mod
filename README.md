@@ -108,7 +108,14 @@ of the sync account: don't share it.
   the chat says once how it went ("Added 38 map art pictures to PVC Trades, 2 failed.").
   A picture that failed says why in its details.
 - **Larger pictures**: maps side by side in item frames on one wall (facing the same way,
-  up to 16 × 16) are one picture. The gallery shows it whole, each map turned as its frame
+  up to 16 × 16) are one picture when they continue each other: the mod remembers the
+  frames with locked maps you pass (by place, in the cache file, until a frame is seen
+  empty or gone), so a wall seen bit by bit still joins, and compares the pixels on both
+  sides of each seam, as the maps hang. A seam that clearly continues joins, one that
+  clearly doesn't splits; a plain edge (a sign's border) joins only maps made one after
+  the other (ids within 256) or with the same name. **Not one picture** in the gallery
+  stops a wall from being offered again; its maps stay, to add one by one. Pictures
+  collected before this version know no frame: their wall joins once you pass it again. The gallery shows it whole, each map turned as its frame
   turns it, with its size ("3 × 2 maps"); its maps aren't listed again under All. **Add to
   PVC Trades** sends each of its maps the website lacks, then how they hang together
   (`POST /map-art/piece`), through the same queue. The chat counts it as one ("6 new map art pictures (1 larger
