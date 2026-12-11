@@ -5,9 +5,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -43,6 +45,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
@@ -50,6 +53,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.mapart.FrameMemory;
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapArtIndex;
@@ -59,6 +63,7 @@ import com.minecraftworks.pvctrades.mapart.MapArtNotice;
 import com.minecraftworks.pvctrades.mapart.MapArtSendQueue;
 import com.minecraftworks.pvctrades.mapart.MapColors;
 import com.minecraftworks.pvctrades.mapart.Picture;
+import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.mapart.PieceDetector;
 import com.minecraftworks.pvctrades.mapart.PlaceQueue;
 import com.minecraftworks.pvctrades.mapart.RequestPacer;
@@ -82,6 +87,15 @@ public final class MapArtController {
     static final long PLACES_EVERY_MS = 60 * 1000;
 
     private static final int BAD_REQUEST = 400;
+    /** Walls are looked for among the frames remembered this close to the player (blocks, on each axis). */
+    static final double WALL_RADIUS = 96;
+    /** A remembered frame this close to the player that the client doesn't show is gone. */
+    static final double GONE_RADIUS = 24;
+    /** Walls are looked for at least this often (ticks), in case a picture was forgotten. */
+    private static final int WALLS_EVERY_TICKS = 200;
+
+    private static final int CHUNK_SHIFT = 4;
+    private static final int RGB = 0xFFFFFF;
     private static final int TOO_MANY = 429;
     /** How long leaving the game waits for the cache's files to be written. */
     private static final long FLUSH_SECONDS = 5;
@@ -125,6 +139,15 @@ public final class MapArtController {
     private @Nullable TradeWindow window;
     private final RequestPacer pacer = new RequestPacer();
     private @Nullable MapArtSendQueue queue;
+    private final PieceDetector detector = new PieceDetector(MapArtController::rgb, hash -> {
+        MapArtCache current = cache;
+        return current == null ? null : current.colors(hash);
+    });
+    /** The frame memory's revision the walls were last found at. */
+    private long wallsRevision = -1;
+    /** Whether the cache's larger pictures were checked against the seam rules since it was loaded. */
+    private boolean piecesChecked;
+
     private @Nullable SyncApi syncApi;
     private @Nullable String syncApiUrl;
     private long lastPlacesSent = Long.MIN_VALUE;
@@ -180,17 +203,10 @@ public final class MapArtController {
         if (++ticks % SCAN_TICKS != 0) {
             return;
         }
-        List<PieceDetector.Frame> frames = new ArrayList<>();
-        List<String> added = scan(client, level, player, current, frames, now);
+        List<PieceDetector.Frame> waiting = new ArrayList<>();
+        List<String> added = scan(client, level, player, current, waiting, now);
         notice.arrived(added, now);
-        String world = PvcTradesClient.world(level);
-        List<String> walls = new ArrayList<>();
-        for (PieceDetector.Found found : PieceDetector.find(frames)) {
-            if (current.seePiece(found, world, now)) {
-                walls.add(found.layout().key());
-            }
-        }
-        notice.arrivedPieces(walls, now);
+        notice.arrivedPieces(findWalls(current, PvcTradesClient.world(level), player, waiting, now), now);
         ShopDeals document = deals.deals();
         if (document.at() != linkedAt) {
             linkedAt = document.at();
@@ -442,6 +458,8 @@ public final class MapArtController {
             cacheServer = name;
             markedRevision = -1;
             linkedAt = -1;
+            wallsRevision = -1;
+            piecesChecked = false;
             MapArtSendQueue previous = queue;
             if (previous != null) {
                 previous.cancel();
@@ -454,16 +472,18 @@ public final class MapArtController {
     /**
      * The filled maps the client can see: the inventory, item frames, the open trade window's offers.
      *
-     * @param frames gets every item frame, for the larger pictures
+     * @param waiting gets the item frames whose map's picture hasn't come yet (and isn't remembered): their walls
+     *     wait for them
      */
     private List<String> scan(
             Minecraft client,
             ClientLevel level,
             LocalPlayer player,
             MapArtCache cache,
-            List<PieceDetector.Frame> frames,
+            List<PieceDetector.Frame> waiting,
             long now) {
         List<String> added = new ArrayList<>();
+        Set<String> framesSeen = new HashSet<>();
         String world = PvcTradesClient.world(level);
         BlockPos at = player.blockPosition();
         Inventory inventory = player.getInventory();
@@ -476,23 +496,130 @@ public final class MapArtController {
                 BlockPos block = frame.blockPosition();
                 String hash = see(level, cache, item, seen(Picture.Kind.FRAME, block, world), false, now, added);
                 MapId id = item.is(Items.FILLED_MAP) ? item.get(DataComponents.MAP_ID) : null;
-                boolean waiting = hash == null && id != null && level.getMapData(id) == null;
-                frames.add(new PieceDetector.Frame(
-                        block.getX(),
-                        block.getY(),
-                        block.getZ(),
-                        frame.getDirection().getSerializedName(),
-                        hash == null || cache.isForgotten(hash) ? null : hash,
-                        waiting,
-                        frame.getRotation(),
-                        name(item)));
+                String facing = frame.getDirection().getSerializedName();
+                framesSeen.add(block.getX() + "/" + block.getY() + "/" + block.getZ() + "/" + facing);
+                if (hash != null && id != null) {
+                    cache.rememberFrame(
+                            new FrameMemory.Frame(
+                                    world,
+                                    block.getX(),
+                                    block.getY(),
+                                    block.getZ(),
+                                    facing,
+                                    frame.getRotation(),
+                                    hash,
+                                    id.id(),
+                                    name(item),
+                                    now),
+                            now);
+                } else if (id != null && level.getMapData(id) == null) {
+                    if (!cache.frames().has(world, block.getX(), block.getY(), block.getZ(), facing)) {
+                        waiting.add(new PieceDetector.Frame(
+                                block.getX(),
+                                block.getY(),
+                                block.getZ(),
+                                facing,
+                                null,
+                                true,
+                                frame.getRotation(),
+                                name(item),
+                                id.id()));
+                    }
+                } else {
+                    // Empty, another item, or a map that isn't locked
+                    cache.forgetFrame(world, block.getX(), block.getY(), block.getZ(), facing, now);
+                }
             }
         }
+        forgetGoneFrames(level, player, cache, world, framesSeen, now);
         TradeWindow open = window;
         if (open != null && Objects.equals(client.screen, open.screen)) {
             scanOffers(level, cache, open, seen(Picture.Kind.TRADE, at, world), now, added);
         }
         return added;
+    }
+
+    /**
+     * Forgets the remembered frames close to the player, in loaded chunks, where no frame hangs now: the client sees
+     * every frame that close (the server sends entities within 32 blocks at least).
+     */
+    private static void forgetGoneFrames(
+            ClientLevel level, LocalPlayer player, MapArtCache cache, String world, Set<String> seen, long now) {
+        for (FrameMemory.Frame frame :
+                cache.frames().near(world, player.getX(), player.getY(), player.getZ(), GONE_RADIUS)) {
+            if (level.hasChunk(frame.x() >> CHUNK_SHIFT, frame.z() >> CHUNK_SHIFT)
+                    && !seen.contains(frame.x() + "/" + frame.y() + "/" + frame.z() + "/" + frame.facing())) {
+                cache.forgetFrame(world, frame.x(), frame.y(), frame.z(), frame.facing(), now);
+            }
+        }
+    }
+
+    /**
+     * Finds the walls of maps around the player, from the frames remembered (seen in this look or earlier ones) and
+     * those whose picture is still coming, and keeps the new ones; only when the frames changed, or now and then.
+     *
+     * @return the keys of the larger pictures new to the cache
+     */
+    private List<String> findWalls(
+            MapArtCache cache, String world, LocalPlayer player, List<PieceDetector.Frame> waiting, long now) {
+        if (!piecesChecked) {
+            piecesChecked = true;
+            int dropped = cache.dropPieces(piece -> !holdsTogether(cache, piece.layout()), now);
+            if (dropped > 0) {
+                LOG.info("Dropped {} larger map art pictures whose maps don't go together", dropped);
+            }
+        }
+        long revision = cache.frames().revision();
+        if (revision == wallsRevision && waiting.isEmpty() && ticks % WALLS_EVERY_TICKS != 0) {
+            return List.of();
+        }
+        wallsRevision = revision;
+        List<PieceDetector.Frame> frames = new ArrayList<>(waiting);
+        for (FrameMemory.Frame frame :
+                cache.frames().near(world, player.getX(), player.getY(), player.getZ(), WALL_RADIUS)) {
+            PieceDetector.Frame known = frame.toDetector();
+            String hash = known.hash();
+            frames.add(hash != null && cache.isForgotten(hash) ? withoutMap(known) : known);
+        }
+        List<String> walls = new ArrayList<>();
+        for (PieceDetector.Found found : detector.find(frames)) {
+            if (cache.seePiece(found, world, now)) {
+                walls.add(found.layout().key());
+            }
+        }
+        return walls;
+    }
+
+    private boolean holdsTogether(MapArtCache cache, Piece.Layout layout) {
+        return detector.holdsTogether(
+                layout,
+                hash -> {
+                    Picture picture = cache.picture(hash);
+                    return picture == null ? null : picture.mapId();
+                },
+                hash -> {
+                    Picture picture = cache.picture(hash);
+                    return picture == null ? "" : picture.name();
+                });
+    }
+
+    /** A frame whose picture was forgotten: no map, for the walls. */
+    private static PieceDetector.Frame withoutMap(PieceDetector.Frame frame) {
+        return new PieceDetector.Frame(
+                frame.x(),
+                frame.y(),
+                frame.z(),
+                frame.facing(),
+                null,
+                false,
+                frame.rotation(),
+                frame.name(),
+                frame.mapId());
+    }
+
+    /** The game's map colour of an index, as RGB. */
+    private static int rgb(int index) {
+        return index < MapColors.PALETTE_SIZE ? MapColor.getColorFromPackedId(index) & RGB : 0;
     }
 
     private void scanOffers(

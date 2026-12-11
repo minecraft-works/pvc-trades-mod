@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -65,6 +66,8 @@ public final class MapArtCache {
     private final int maxPictures;
     private final Map<String, Picture> pictures = new LinkedHashMap<>();
     private final Map<String, Piece> pieces = new LinkedHashMap<>();
+    /** The item frames with locked maps passed, for the walls. */
+    private final FrameMemory frames = new FrameMemory();
     /** Frame places of sent pictures and pieces to report; not kept on disk: the frames are seen again. */
     private final PlaceQueue places = new PlaceQueue();
 
@@ -395,6 +398,45 @@ public final class MapArtCache {
         return hashes;
     }
 
+    /** Remembers a frame seen holding a locked map. */
+    public void rememberFrame(FrameMemory.Frame frame, long now) {
+        load();
+        if (frames.see(frame)) {
+            changed(now);
+        }
+    }
+
+    /** Forgets a frame seen empty, holding something else, or gone. */
+    public void forgetFrame(String world, int x, int y, int z, String facing, long now) {
+        load();
+        if (frames.forget(world, x, y, z, facing)) {
+            changed(now);
+        }
+    }
+
+    /** The item frames with locked maps remembered. */
+    public FrameMemory frames() {
+        load();
+        return frames;
+    }
+
+    /**
+     * Drops the larger pictures not sent yet that no longer hold together (found by an earlier version, say); sent
+     * and forgotten ones stay.
+     *
+     * @return how many went
+     */
+    public int dropPieces(Predicate<Piece> fallsApart, long now) {
+        load();
+        int before = pieces.size();
+        pieces.values().removeIf(piece -> piece.state() == Picture.State.NEW && fallsApart.test(piece));
+        int dropped = before - pieces.size();
+        if (dropped > 0) {
+            changed(now);
+        }
+        return dropped;
+    }
+
     /** Removes a larger picture: not found again on that wall; its maps stay. */
     public void forgetPiece(String key, long now) {
         Piece piece = piece(key);
@@ -585,6 +627,7 @@ public final class MapArtCache {
         JsonArray walls = new JsonArray();
         pieces.values().forEach(piece -> walls.add(piece.toJson()));
         json.add("pieces", walls);
+        json.add("frames", frames.toJson());
         return json;
     }
 
@@ -622,6 +665,7 @@ public final class MapArtCache {
                     }
                 }
             }
+            frames.load(json.get("frames"));
             JsonArray walls = json.getAsJsonArray("pieces");
             if (walls != null) {
                 for (JsonElement element : walls) {
