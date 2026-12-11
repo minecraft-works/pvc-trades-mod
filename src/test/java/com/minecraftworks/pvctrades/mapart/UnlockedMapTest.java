@@ -19,8 +19,9 @@ import org.junit.jupiter.api.io.TempDir;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
- * Unlocked maps hung on purpose: older shops hang map art that was never locked (the build it shows still stands).
- * Named ones are collected, known by their map id; when the map changes, its new picture takes the old one's place.
+ * Unlocked maps that hang: older shops hang map art that was never locked (the build it shows still stands), plazas
+ * hang walls of area maps. They are collected, known by their map id; when a map changes, its new picture takes the
+ * old one's place.
  */
 class UnlockedMapTest {
     private static final Picture.Seen FRAME = new Picture.Seen(Picture.Kind.FRAME, 60, 70, -3450, Position.OVERWORLD);
@@ -49,14 +50,16 @@ class UnlockedMapTest {
     }
 
     @Test
-    void namedUnlockedMapsThatHangAreCollectedUnnamedOnesNot() {
+    void everyHangingMapIsCollectedButAnExplorersMapInTheInventoryNot() {
         assertTrue(MapArtCache.collects(true, false, false, ""));
         assertTrue(MapArtCache.collects(false, true, false, ""));
+        // In a frame or on a display it only changes while someone holds it where it maps: shown, not used
         assertTrue(MapArtCache.collects(false, false, true, "RickMap: Bottom Left"));
-        // An explorer's map in a frame, or a named one carried around: not art on show
-        assertFalse(MapArtCache.collects(false, false, true, ""));
-        assertFalse(MapArtCache.collects(false, false, true, "  "));
-        assertFalse(MapArtCache.collects(false, false, false, "RickMap: Bottom Left"));
+        assertTrue(MapArtCache.collects(false, false, true, ""));
+        assertTrue(MapArtCache.collects(false, false, false, "RickMap: Bottom Left"));
+        // An unnamed unlocked map in the inventory: an explorer's map in use
+        assertFalse(MapArtCache.collects(false, false, false, ""));
+        assertFalse(MapArtCache.collects(false, false, false, "  "));
     }
 
     @Test
