@@ -1,0 +1,219 @@
+package com.minecraftworks.pvctrades.mapart;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A larger picture: maps side by side in item frames on one wall (docs/map-art.md in the web repository). Known by
+ * {@link Layout#key()}, so the same wall seen again is the same piece. Changed only through {@link MapArtCache}.
+ */
+public final class Piece {
+    /** Most frames across or down. */
+    public static final int MAX_SIDE = 16;
+
+    private static final int QUARTER_TURNS = 4;
+
+    /**
+     * A map on the wall.
+     *
+     * @param hash its picture
+     * @param rotation quarter turns clockwise in its frame, 0–3
+     */
+    public record Cell(String hash, int rotation) {}
+
+    /**
+     * The frames of a wall, row by row from the top left as seen facing it.
+     *
+     * @param cells {@code width × height} cells, {@code null} for a frame without a map
+     */
+    public record Layout(int width, int height, List<@Nullable Cell> cells) {
+        public Layout {
+            if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE || cells.size() != width * height) {
+                throw new IllegalArgumentException("Not a piece of " + width + " × " + height);
+            }
+            cells = Collections.unmodifiableList(new ArrayList<>(cells));
+        }
+
+        /** SHA-256 (hex) of {@code <width>x<height>:} and the cells joined with "," as {@code <hash>/<rotation>} or "-". */
+        public String key() {
+            StringBuilder text =
+                    new StringBuilder().append(width).append('x').append(height).append(':');
+            for (int i = 0; i < cells.size(); i++) {
+                Cell cell = cells.get(i);
+                text.append(i == 0 ? "" : ",").append(cell == null ? "-" : cell.hash() + "/" + cell.rotation());
+            }
+            try {
+                return HexFormat.of()
+                        .formatHex(MessageDigest.getInstance("SHA-256")
+                                .digest(text.toString().getBytes(StandardCharsets.UTF_8)));
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException("Every Java has SHA-256", e);
+            }
+        }
+
+        /** Its maps' pictures, each once, in cell order. */
+        public Set<String> hashes() {
+            Set<String> hashes = new LinkedHashSet<>();
+            for (Cell cell : cells) {
+                if (cell != null) {
+                    hashes.add(cell.hash());
+                }
+            }
+            return hashes;
+        }
+
+        /** How many frames hold a map. */
+        public int maps() {
+            return (int) cells.stream().filter(cell -> cell != null).count();
+        }
+
+        /** e.g. "3 × 2 maps" */
+        public String describe() {
+            return width + " × " + height + " maps";
+        }
+
+        JsonObject toJson() {
+            JsonObject json = new JsonObject();
+            json.addProperty("width", width);
+            json.addProperty("height", height);
+            JsonArray list = new JsonArray();
+            for (Cell cell : cells) {
+                if (cell == null) {
+                    list.add(JsonNull.INSTANCE);
+                } else {
+                    JsonObject map = new JsonObject();
+                    map.addProperty("hash", cell.hash());
+                    map.addProperty("rotation", Math.floorMod(cell.rotation(), QUARTER_TURNS));
+                    list.add(map);
+                }
+            }
+            json.add("cells", list);
+            return json;
+        }
+
+        static Layout fromJson(JsonObject json) {
+            List<@Nullable Cell> cells = new ArrayList<>();
+            for (JsonElement cell : json.getAsJsonArray("cells")) {
+                if (cell.isJsonNull()) {
+                    cells.add(null);
+                } else {
+                    JsonObject map = cell.getAsJsonObject();
+                    cells.add(new Cell(
+                            map.get("hash").getAsString(), map.get("rotation").getAsInt()));
+                }
+            }
+            return new Layout(json.get("width").getAsInt(), json.get("height").getAsInt(), cells);
+        }
+    }
+
+    private final Layout layout;
+    private final String key;
+    private String name;
+    private Picture.Seen seen;
+    private final long firstSeen;
+    private long lastSeen;
+    private Picture.State state = Picture.State.NEW;
+
+    Piece(Layout layout, String name, Picture.Seen seen, long firstSeen) {
+        this.layout = layout;
+        this.key = layout.key();
+        this.name = name;
+        this.seen = seen;
+        this.firstSeen = firstSeen;
+        this.lastSeen = firstSeen;
+    }
+
+    public Layout layout() {
+        return layout;
+    }
+
+    public String key() {
+        return key;
+    }
+
+    /** The name its maps carry most, empty for none. */
+    public String name() {
+        return name;
+    }
+
+    /** The top-left frame's block. */
+    public Picture.Seen seen() {
+        return seen;
+    }
+
+    public long firstSeen() {
+        return firstSeen;
+    }
+
+    public long lastSeen() {
+        return lastSeen;
+    }
+
+    /** {@link Picture.State#NEW} until sent; never {@code FORGOTTEN} outside the cache. */
+    public Picture.State state() {
+        return state;
+    }
+
+    /** Whether Add has something to send. */
+    public boolean canAdd() {
+        return state == Picture.State.NEW;
+    }
+
+    void setName(String name) {
+        this.name = name;
+    }
+
+    void setSeen(Picture.Seen seen) {
+        this.seen = seen;
+    }
+
+    void setLastSeen(long lastSeen) {
+        this.lastSeen = lastSeen;
+    }
+
+    void setState(Picture.State state) {
+        this.state = state;
+    }
+
+    JsonObject toJson() {
+        JsonObject json = layout.toJson();
+        json.addProperty("name", name);
+        json.add("seen", Picture.seenJson(seen));
+        json.addProperty("first", firstSeen);
+        json.addProperty("last", lastSeen);
+        json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
+        return json;
+    }
+
+    /** A piece of the index file; {@code null} when it can't be read. */
+    static @Nullable Piece fromJson(JsonElement element) {
+        try {
+            JsonObject json = element.getAsJsonObject();
+            Picture.Seen seen = Picture.seenFromJson(json.getAsJsonObject("seen"));
+            Piece piece = new Piece(
+                    Layout.fromJson(json),
+                    json.get("name").getAsString(),
+                    seen,
+                    json.get("first").getAsLong());
+            piece.lastSeen = json.get("last").getAsLong();
+            piece.state = Picture.state(json.get("state").getAsString());
+            return piece;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+}

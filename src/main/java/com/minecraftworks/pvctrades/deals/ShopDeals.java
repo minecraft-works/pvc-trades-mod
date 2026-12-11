@@ -40,6 +40,8 @@ public record ShopDeals(long at, List<Shop> shops) {
      * @param deal     Deal % (negative is cheaper than usual); {@code null} when there is none
      * @param good     {@code true} a good deal, {@code false} a bad one, {@code null} neutral
      * @param estimate a thin market: an estimate, never a deal
+     * @param type     the item as the shop feed writes it ({@code FILLED_MAP}); {@code null} when not given
+     * @param name     its custom name as the feed writes it; {@code null} for none
      */
     public record Offer(
             String item,
@@ -48,7 +50,9 @@ public record ShopDeals(long at, List<Shop> shops) {
             @Nullable Integer stock,
             @Nullable Integer deal,
             @Nullable Boolean good,
-            boolean estimate) {}
+            boolean estimate,
+            @Nullable String type,
+            @Nullable String name) {}
 
     /**
      * Reads a document.
@@ -122,7 +126,9 @@ public record ShopDeals(long at, List<Shop> shops) {
                     number(json, "stock"),
                     number(json, "deal"),
                     (good == null || good.isJsonNull()) ? null : good.getAsBoolean(),
-                    estimate != null && !estimate.isJsonNull() && estimate.getAsBoolean());
+                    estimate != null && !estimate.isJsonNull() && estimate.getAsBoolean(),
+                    text(json, "type"),
+                    text(json, "name"));
         } catch (RuntimeException e) {
             return null;
         }

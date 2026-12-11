@@ -40,10 +40,14 @@ class ShopDealsTest {
         assertEquals("Ann", wings.seller());
         ShopDeals.Offer elytra = wings.offers().getFirst();
         assertEquals(
-                new ShopDeals.Offer("Elytra", 1, List.of(new Stop.Cost("Diamond block", 12)), 4, -18, true, false),
+                new ShopDeals.Offer(
+                        "Elytra", 1, List.of(new Stop.Cost("Diamond block", 12)), 4, -18, true, false, "ELYTRA", null),
                 elytra);
         assertTrue(wings.offers().get(1).estimate());
         assertEquals(2, wings.offers().get(2).costs().size());
+        ShopDeals.Offer map = wings.offers().get(3);
+        assertEquals("FILLED_MAP", map.type());
+        assertEquals("Sunset", map.name());
         ShopDeals.Offer admin = deals.shops().get(1).offers().getFirst();
         assertNull(admin.stock());
         assertNull(admin.good());
@@ -64,6 +68,7 @@ class ShopDealsTest {
         assertEquals(1, deals.shops().size());
         assertEquals(1, deals.shops().getFirst().offers().size());
         assertFalse(deals.shops().getFirst().offers().getFirst().estimate());
+        assertNull(deals.shops().getFirst().offers().getFirst().type());
     }
 
     @Test

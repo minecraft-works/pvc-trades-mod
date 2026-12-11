@@ -50,6 +50,8 @@ public final class ModConfig {
     public int dealsY = DEFAULT_DEALS_POSITION.y();
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
     public List<String> servers = DEFAULT_SERVERS;
+    /** Whether the chat says when new map art pictures came in. */
+    public boolean mapArtNotice = true;
     /** Whether the route shows on the screen. */
     public boolean hud = true;
     /** How far across the route panel is, in percent: 0 at the left edge, 100 at the right. */
