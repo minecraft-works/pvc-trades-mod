@@ -118,9 +118,16 @@ of the sync account: don't share it.
   up to 16 × 16) are one picture when they continue each other: the mod remembers the
   frames with locked maps you pass (by place, in the cache file, until a frame is seen
   empty or gone), so a wall seen bit by bit still joins, and compares the pixels on both
-  sides of each seam, as the maps hang. A seam that clearly continues joins, one that
-  clearly doesn't splits; a plain edge (a sign's border) joins only maps made one after
-  the other (ids within 256) or with the same name. Pictures collected before frames were
+  sides of each seam, as the maps hang. A strong seam joins whatever the names: shapes
+  and colours go on across it about as much as they change inside each map (Rika over
+  Yuuta, Spawn North West over South West). Without one, only maps of one series join,
+  unless the seam is clearly broken: named alike but for their place or number ("Choso
+  and Yuji 1/2" and "2/2", "Beast (2)" and "(1)", "Top_left" and "Mid_right"), or both
+  unnamed and made one after the other (ids within 256: a sign over two maps). So
+  separate pictures on plain backgrounds hung edge to edge in a shop stay apart even
+  when one artist made them in a row, and an unnamed map beside a named series joins
+  only on a strong seam. A frame that was empty (or whose map hadn't loaded) and later
+  shows a fitting map makes the wall bigger: a new larger picture, sent. Pictures collected before frames were
   remembered join once you pass their wall again. A larger picture is sent 30 seconds
   after it was found (a wall seen bit by bit is whole by then): each of its maps the
   website lacks, then how they hang together (`POST /map-art/piece`). Seen bigger later
@@ -129,10 +136,14 @@ of the sync account: don't share it.
   or ceiling join by the same rules; which way is up there comes from the maps' names
   ("Logo TL", "Logo BR"), else as found.
 - **Pictures by their names**: maps named as parts of one picture ("Napoleon 0_0" …
-  "Napoleon 1_1" as column_row, "Logo TL/TR/BL/BR", "Castle TM", "Map r1c2", "row 1 col 2")
-  make a larger picture even if they never hung together (bought, in your inventory),
-  also from pictures collected before; a missing part is an empty cell. "1/4" or "2 of 4"
-  give no shape and make none. A wall with the same maps wins.
+  "Napoleon 1_1" as column_row, "0-1 MOON GALAXY" with the place first, "Logo TL/TR/BL/BR",
+  "Castle TM", "Map r1c2", "row 1 col 2") make a larger picture even if they never hung
+  together (bought, in your inventory), also from pictures collected before; a missing
+  part is an empty cell. "1/4" or "2 of 4" give no shape and make none. Maps named only
+  by their place ("Top_left", "Mid_right", "Bot_left", "TL") make one with those hanging
+  next to them. When the names fill their whole grid they win over a wall that hangs the
+  same maps another way (MOON GALAXY's two maps side by side are still 0-0 over 0-1);
+  otherwise the wall wins, as it also knows how each map is turned.
 - **Where map art hangs**: once a picture or larger picture is on the website (yours or
   someone else's), each item frame you pass where it hangs more than 8 blocks from the
   places sent before is sent too (`POST /map-art/seen`, at most once a minute, no chat),

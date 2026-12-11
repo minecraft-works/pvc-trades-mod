@@ -100,13 +100,23 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   turning the whole picture keeps every seam), else the first. `MapEdges.source`
   is that turn, used by the seams and the list's preview alike. Walls are
   found among the remembered frames within 96 blocks (`FrameMemory`), only when
-  they changed; seam thresholds are constants in `PieceDetector`. A piece whose
+  they changed. Seams (`MapEdges.Seam`): `strong()` (informative, ratio of the
+  colour change across the seam to the change from each edge to the line inside
+  its map ≤ 1.5, and at least 10 % of the non-background edge pixels go on)
+  joins any two maps; otherwise only one series joins (`NameHints.sameSeries`:
+  both unnamed with ids within 256, or names alike once places and sequence
+  numbers go), unless `broken()`. Thresholds are constants in `MapEdges` and
+  `PieceDetector`; they were checked against the live shop wall's pictures
+  (`ShopWallTest` keeps those cases with made-up pictures). A piece whose
   maps are all in a larger nearby (or name) piece is a sub-piece
   (`MapArtCache.isSubPiece`): never queued or sent, dropped (also when sent).
   A piece is queued `MapArtSendQueue.SETTLE_MS` after it was found; a changed
   layout is a new key, so it is sent again.
   `NamePieces` builds pieces from position names (`NameHints`) over the whole
-  cache, on load and when pictures arrive; a frame piece with the same maps wins.
+  cache, on load and when pictures arrive; maps named only by a place (empty
+  base) are grouped by the frames they hang in (touching blocks). A frame piece
+  with the same maps wins, unless the names fill their grid untransposed
+  (`Piece.namesDecide`) and the wall places the maps otherwise.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
 - A setting is a field of `ModConfig` (clamped in `load`), an `OptionInstance` in
