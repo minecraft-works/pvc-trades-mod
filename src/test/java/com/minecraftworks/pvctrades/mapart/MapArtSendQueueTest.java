@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -127,7 +128,7 @@ class MapArtSendQueueTest {
     void skipsWhatTheWebsiteHasAndWaitsWhileItCannotSend() {
         List<String> hashes = pictures(2);
         cache.sent(hashes.get(0), null, true, 0);
-        cache.markOnSite(new MapArtIndex(List.of(), Set.of(hashes.get(0)), Set.of()), 0);
+        cache.markOnSite(new MapArtIndex(List.of(), Set.of(hashes.get(0)), Map.of()), 0);
 
         queue.fill(0);
         queue.tick(0, null);

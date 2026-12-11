@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -65,6 +66,38 @@ class MapArtIndexTest {
         assertFalse(index.lists(Link.bundle(SHOP, Link.BUNDLE, "Garden", 9, 10, Link.Source.TRADE), SUNSET));
         assertTrue(index.lists(Link.bundle(SHOP, Link.BUNDLE, "Garden", null, null, Link.Source.HAND), SUNSET));
         assertFalse(index.lists(Link.bundle(SHOP, "RED_BUNDLE", "Garden", 0, 4, Link.Source.TRADE), SUNSET));
+    }
+
+    @Test
+    void readsTheWebsitesLargerPicturesAndSkipsWhatItCannotRead() {
+        MapArtIndex example = MapArtIndex.parse(example());
+        MapArtIndex.SitePiece sunset = example.pieces().get(PieceTest.EXAMPLE_KEY);
+
+        assertEquals("Sunset", sunset.name());
+        assertEquals(2, sunset.layout().width());
+        assertEquals(2, sunset.layout().height());
+        assertNull(sunset.layout().cells().get(2));
+        assertEquals(new Piece.Cell(SUNSET, 1), sunset.layout().cells().get(3));
+        assertEquals(PieceTest.EXAMPLE_KEY, sunset.layout().key());
+        assertEquals(new Picture.Seen(Picture.Kind.FRAME, -55, 68, 52, Position.OVERWORLD), sunset.seen());
+        assertEquals(1_796_860_800_000L, sunset.at());
+
+        MapArtIndex index = MapArtIndex.parse("""
+                {"v":1,"pieces":[
+                  {"key":"k1","width":2,"height":1,"cells":[["a",0],["b",3]]},
+                  {"key":"k2","width":2,"height":1,"cells":[["a",0]]},
+                  {"key":"k3","width":1,"height":1,"cells":[["a",4]]},
+                  {"key":"k4","width":1,"height":1,"cells":[null]},
+                  {"key":"k5","width":17,"height":1,"cells":[]},
+                  {"width":1,"height":1,"cells":[["a",0]]},
+                  {"key":"k6","name":null,"seen":"nowhere","width":1,"height":1,"cells":[["c",0]]},
+                  "k7"]}
+                """);
+
+        assertEquals(List.of("k1", "k6"), List.copyOf(index.pieces().keySet()));
+        assertEquals("", index.pieces().get("k1").name());
+        assertNull(index.pieces().get("k6").seen());
+        assertEquals(0, index.pieces().get("k6").at());
     }
 
     @Test

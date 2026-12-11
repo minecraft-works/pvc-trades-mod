@@ -23,7 +23,7 @@ class PieceTest {
     private static final String CHESS = "754c159b5fdda4c0c54aaac33846db852cf544e1c9b35c6868172434556e42db";
     private static final Piece.Layout EXAMPLE = new Piece.Layout(
             2, 2, Arrays.asList(new Piece.Cell(SUNSET, 0), new Piece.Cell(CHESS, 0), null, new Piece.Cell(SUNSET, 1)));
-    private static final String EXAMPLE_KEY = "3b4183f22a7d3ce5defcf354e0d1b2cf25cdc7a8589fce34a7bd4ea37ae3b3ea";
+    static final String EXAMPLE_KEY = "3b4183f22a7d3ce5defcf354e0d1b2cf25cdc7a8589fce34a7bd4ea37ae3b3ea";
 
     @TempDir
     Path folder;

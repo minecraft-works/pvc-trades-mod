@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ class MapArtNoticeTest {
 
         // On the website already: no news, and the next news isn't held back
         cache.sent(hashes.get(2), null, true, 0);
-        cache.markOnSite(new MapArtIndex(List.of(), Set.of(hashes.get(2)), Set.of()), 0);
+        cache.markOnSite(new MapArtIndex(List.of(), Set.of(hashes.get(2)), Map.of()), 0);
         notice.found(List.of(hashes.get(2)), List.of(), 200_000);
         assertNull(notice.due(cache, false, 210_000));
         notice.sent(MapArtSendQueue.Outcome.FAILED, 211_000);
