@@ -156,15 +156,16 @@ public final class MapArtCache {
     }
 
     /**
-     * Whether a filled map's picture is collected: a locked map (map art); any map a trade window offers; and an
-     * unlocked map hung in a frame (or shown by an item display) that was named on purpose, as older shops hang their
-     * art. An unlocked unnamed map is mostly an explorer's map that keeps changing.
+     * Whether a filled map's picture is collected: a locked map (map art); any map a trade window offers; every map
+     * in an item frame or an item display (it only changes while someone holds it where it maps, so it is shown, not
+     * used: an old shop's art, a wall of area maps); and a named one carried. Only an unlocked unnamed map in the
+     * inventory is left out: an explorer's map in use, that keeps changing.
      *
      * @param hung in an item frame or an item display
      * @param name the item's custom name, empty for none
      */
     public static boolean collects(boolean locked, boolean offered, boolean hung, String name) {
-        return locked || offered || (hung && !name.isBlank());
+        return locked || offered || hung || !name.isBlank();
     }
 
     /**

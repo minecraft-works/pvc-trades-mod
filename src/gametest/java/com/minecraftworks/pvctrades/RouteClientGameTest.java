@@ -329,8 +329,9 @@ public final class RouteClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * Older shops hang map art that was never locked: a named unlocked map in a frame is collected, an unnamed one
-     * (an explorer's map) isn't, and when the named map changes its new picture takes the old one's place.
+     * Older shops hang map art that was never locked, plazas walls of area maps: every unlocked map in a frame is
+     * collected (named or not) and its frame remembered, an unnamed one in the inventory (an explorer's map in use)
+     * isn't, and when a hung map changes its new picture takes the old one's place.
      */
     private static void mapArtUnlocked(
             ClientGameTestContext context,
@@ -338,7 +339,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             PvcTradesClient.Running mod,
             Position here) {
         int[] ids = singleplayer.getServer().computeOnServer(server -> {
-            int[] made = new int[2];
+            int[] made = new int[3];
             for (int map = 0; map < made.length; map++) {
                 MapItemSavedData fresh = MapItemSavedData.createFresh(0, 0, (byte) 0, false, false, Level.OVERWORLD);
                 for (int pixel = 0; pixel < fresh.colors.length; pixel++) {
@@ -369,12 +370,21 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                             z - 3 - 3 * i,
                             items[i]));
         }
-        context.waitFor(client -> Objects.requireNonNull(mod.mapArt().cache()).byMapId(ids[0]) != null, 600);
+        singleplayer.getServer().runCommand("give @a filled_map[map_id=" + ids[2] + "] 1");
+        context.waitFor(
+                client -> {
+                    MapArtCache cache = Objects.requireNonNull(mod.mapArt().cache());
+                    return cache.byMapId(ids[0]) != null && cache.byMapId(ids[1]) != null;
+                },
+                600);
         context.waitTicks(40);
         String before = context.computeOnClient(client -> {
             MapArtCache cache = Objects.requireNonNull(mod.mapArt().cache());
-            if (cache.byMapId(ids[1]) != null) {
-                throw new AssertionError("An unnamed unlocked map was collected");
+            if (!cache.frames().has(Position.OVERWORLD, x, y, z - 6, "west")) {
+                throw new AssertionError("The unnamed unlocked map's frame is not remembered for walls");
+            }
+            if (cache.byMapId(ids[2]) != null) {
+                throw new AssertionError("An unnamed unlocked map in the inventory was collected");
             }
             Picture named = Objects.requireNonNull(cache.byMapId(ids[0]));
             if (!named.isUnlocked() || !named.name().equals("Old Shop Art")) {

@@ -85,9 +85,12 @@ class MapArtSendQueueTest {
         return hashes;
     }
 
-    /** Ticks every 100 ms from {@code from} to {@code to}. */
+    /** Ticks every 100 ms from {@code from} to {@code to}, and fills the queue once a second, as the game does. */
     private void run(long from, long to) {
         for (long now = from; now <= to; now += 100) {
+            if (now % 1_000 == 0) {
+                queue.fill(now);
+            }
             queue.tick(now, api);
         }
     }
@@ -156,7 +159,7 @@ class MapArtSendQueueTest {
     }
 
     @Test
-    void networkErrorsAreTriedThreeTimesThenThePictureFailsForTheSession() {
+    void networkErrorsAreTriedThreeTimesThenThePictureWaitsAndGoesLater() {
         List<String> hashes = pictures(2);
         queue.fill(0);
         api.unreachable();
@@ -167,11 +170,16 @@ class MapArtSendQueueTest {
 
         assertEquals(4, api.sent.size());
         assertEquals(Picture.State.NEW, cache.picture(hashes.get(1)).state());
-        assertEquals("Could not reach the sync server.", queue.failure(hashes.get(1)));
+        assertEquals("Could not reach the sync server; tried again later.", queue.failure(hashes.get(1)));
         assertNull(queue.failure(hashes.get(0)));
         assertEquals(List.of(MapArtSendQueue.Outcome.FAILED, MapArtSendQueue.Outcome.PUBLISHED), outcomes);
-        queue.fill(60_000);
         assertEquals(0, queue.waiting());
+
+        run(60_000 + MapArtSendQueue.FAILED_RETRY_MS, 70_000 + MapArtSendQueue.FAILED_RETRY_MS);
+
+        assertEquals(5, api.sent.size());
+        assertEquals(Picture.State.SENT, cache.picture(hashes.get(1)).state());
+        assertNull(queue.failure(hashes.get(1)));
     }
 
     @Test
@@ -203,25 +211,74 @@ class MapArtSendQueueTest {
     }
 
     @Test
-    void aWallIsSentAfterItsMapsOnceItHasStoodAndA409SendsTheMissingMaps() {
+    void aWallIsQueuedOnlyOnceAllItsMapsAreSent() {
         List<String> hashes = pictures(3);
         Piece.Layout wall =
                 new Piece.Layout(2, 1, List.of(new Piece.Cell(hashes.get(0), 0), new Piece.Cell(hashes.get(1), 1)));
         cache.seePiece(new PieceDetector.Found(wall, "", 0, 64, 0), Position.OVERWORLD, 0);
 
-        queue.fill(SETTLED - 1);
-        assertFalse(queue.isQueued(wall.key()));
         queue.fill(SETTLED);
-        assertEquals(4, queue.waiting());
-        api.answers.add(CompletableFuture.completedFuture(true));
-        api.answers.add(CompletableFuture.completedFuture(true));
-        api.answers.add(CompletableFuture.completedFuture(true));
+        // Its maps aren't sent yet: they go, it waits
+        assertFalse(queue.isQueued(wall.key()));
+        assertEquals(3, queue.waiting());
+        run(SETTLED, SETTLED + 30_000);
+
+        assertEquals(List.of("map-art", "map-art", "map-art", "map-art/piece"), api.paths);
+        assertEquals(Picture.State.SENT, cache.piece(wall.key()).state());
+    }
+
+    @Test
+    void a409SendsTheMissingMapsFirstAndTriesTheWallAgainNeverFailingIt() {
+        List<String> hashes = pictures(2);
+        Piece.Layout wall =
+                new Piece.Layout(2, 1, List.of(new Piece.Cell(hashes.get(0), 0), new Piece.Cell(hashes.get(1), 0)));
+        cache.seePiece(new PieceDetector.Found(wall, "", 0, 64, 0), Position.OVERWORLD, 0);
+        cache.sent(hashes.get(0), null, true, 0);
+        cache.sent(hashes.get(1), null, true, 0);
+        // The server lost a map twice, then has them
         api.refuse(409, hashes.get(0));
+        api.answers.add(CompletableFuture.completedFuture(true));
+        api.refuse(409, hashes.get(1));
+        api.answers.add(CompletableFuture.completedFuture(true));
 
         run(SETTLED, SETTLED + 30_000);
 
-        assertEquals(List.of("map-art", "map-art", "map-art", "map-art/piece", "map-art", "map-art/piece"), api.paths);
+        assertEquals(List.of("map-art/piece", "map-art", "map-art/piece", "map-art", "map-art/piece"), api.paths);
         assertEquals(Picture.State.SENT, cache.piece(wall.key()).state());
+        assertNull(queue.failure(wall.key()));
+        assertFalse(outcomes.contains(MapArtSendQueue.Outcome.FAILED));
+    }
+
+    @Test
+    void aWallWhoseMapsFailedWaitsForThemInsteadOfFailing() {
+        // RickMap: the bottom maps went, the top ones couldn't reach the server three times
+        List<String> maps = pictures(4);
+        Piece.Layout rick = new Piece.Layout(
+                2,
+                2,
+                List.of(
+                        new Piece.Cell(maps.get(3), 0),
+                        new Piece.Cell(maps.get(2), 0),
+                        new Piece.Cell(maps.get(1), 0),
+                        new Piece.Cell(maps.get(0), 0)));
+        cache.seePiece(new PieceDetector.Found(rick, "RickMap", 123, 71, -3443), Position.OVERWORLD, 0);
+        for (int i = 0; i < 6; i++) {
+            api.unreachable();
+        }
+
+        run(0, SETTLED + 60_000);
+
+        assertEquals(Picture.State.NEW, cache.piece(rick.key()).state());
+        assertFalse(queue.isQueued(rick.key()));
+        assertNull(queue.failure(rick.key()));
+        assertEquals(0, api.paths.stream().filter("map-art/piece"::equals).count());
+
+        // Their retry time comes: the maps go, then the wall
+        long later = SETTLED + 60_000 + MapArtSendQueue.FAILED_RETRY_MS;
+        run(later, later + 30_000);
+
+        assertEquals(Picture.State.SENT, cache.piece(rick.key()).state());
+        assertEquals("map-art/piece", api.paths.getLast());
     }
 
     @Test
