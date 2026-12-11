@@ -16,7 +16,8 @@ import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
 class MapArtReportTest {
-    private static final Picture.Seen SEEN = new Picture.Seen(Picture.Kind.FRAME, -54, 67, 52, Position.OVERWORLD);
+    /** The linked example saw it in a trade window. */
+    private static final Picture.Seen SEEN = new Picture.Seen(Picture.Kind.TRADE, -54, 67, 52, Position.OVERWORLD);
 
     /** The picture of the protocol's linked example, whose hash the map art index example lists. */
     static byte[] examplePicture() {
@@ -57,7 +58,7 @@ class MapArtReportTest {
     @Test
     void writesTheProtocolsExampleOfAPictureOnItsOwn() {
         JsonObject example = Examples.json("http-map-art-unlinked");
-        Picture.Seen seen = new Picture.Seen(Picture.Kind.INVENTORY, 812, 70, -1204, Position.OVERWORLD);
+        Picture.Seen seen = new Picture.Seen(Picture.Kind.FRAME, 812, 70, -1204, Position.OVERWORLD);
 
         JsonObject json = new MapArtReport(null, 902, " Chess ", seen, unlinkedPicture()).toJson();
 
