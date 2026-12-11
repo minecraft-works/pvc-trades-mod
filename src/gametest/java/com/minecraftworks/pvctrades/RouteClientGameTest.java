@@ -8,6 +8,7 @@ import java.util.Objects;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
@@ -21,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.loader.api.FabricLoader;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
@@ -218,6 +220,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         context.waitForScreen(MapArtScreen.class);
         context.waitTicks(2);
         context.takeScreenshot("pvctrades-map-art-gallery-wall");
+        gallerySelection(context);
         context.runOnClient(client -> client.setScreen(null));
         singleplayer
                 .getServer()
@@ -234,6 +237,49 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         MapId id = level.getFreeMapId();
         level.setMapData(id, fresh.locked());
         return id.id();
+    }
+
+    /**
+     * Selecting several tiles in the open gallery: a click, Shift+click to the third tile (three selected: "Forget
+     * 3"), Ctrl+click takes the first out ("Forget 2"), Esc clears the selection and keeps the gallery open.
+     */
+    private static void gallerySelection(ClientGameTestContext context) {
+        clickTile(context, 0);
+        context.getInput().holdShift();
+        clickTile(context, 2);
+        context.getInput().releaseShift();
+        context.waitTicks(2);
+        context.takeScreenshot("pvctrades-map-art-gallery-selected");
+        assertButton(context, "Forget 3");
+        context.getInput().holdControl();
+        clickTile(context, 0);
+        context.getInput().releaseControl();
+        context.waitTicks(2);
+        assertButton(context, "Forget 2");
+        context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        context.waitTicks(2);
+        if (!context.computeOnClient(client -> client.screen instanceof MapArtScreen)) {
+            throw new AssertionError("Esc closed the gallery instead of clearing the selection");
+        }
+        assertButton(context, "Forget");
+    }
+
+    /** Clicks a tile of the gallery's first row (the grid starts at 8, 70 in GUI pixels, tiles 64 wide, 4 apart). */
+    private static void clickTile(ClientGameTestContext context, int column) {
+        int scale = context.computeOnClient(client -> client.getWindow().getGuiScale());
+        context.getInput().setCursorPos((8 + column * 68 + 32) * scale, (70 + 32) * scale);
+        context.getInput().pressMouse(0);
+        context.waitTicks(1);
+    }
+
+    private static void assertButton(ClientGameTestContext context, String label) {
+        boolean found = context.computeOnClient(client -> client.screen != null
+                && Screens.getButtons(client.screen).stream()
+                        .anyMatch(button -> button.visible
+                                && button.getMessage().getString().equals(label)));
+        if (!found) {
+            throw new AssertionError("The gallery has no button " + label);
+        }
     }
 
     private static LocalPlayer player(Minecraft client) {

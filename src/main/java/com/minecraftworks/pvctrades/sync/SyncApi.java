@@ -33,7 +33,7 @@ public final class SyncApi {
         // Not kept when serialised: it only matters to the request that got it
         private final transient List<String> missing;
 
-        SyncApiException(int status, @Nullable String code, List<String> missing) {
+        public SyncApiException(int status, @Nullable String code, List<String> missing) {
             super("HTTP " + status + (code == null ? "" : " " + code));
             this.status = status;
             this.code = code;
