@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -128,7 +129,7 @@ class MapArtPlacesTest {
         MapArtCache cache = new MapArtCache(folder, Runnable::run);
         byte[] chess = MapArtReportTest.unlinkedPicture();
         cache.see(new MapArtCache.Sighting(CHESS, 2, "Chess", frame(0, 64, 0, Position.OVERWORLD)), chess, 0);
-        cache.markOnSite(new MapArtIndex(List.of(), Set.of(CHESS), Set.of()), 0);
+        cache.markOnSite(new MapArtIndex(List.of(), Set.of(CHESS), Map.of()), 0);
 
         cache.see(new MapArtCache.Sighting(CHESS, 2, "", frame(1, 64, 0, Position.OVERWORLD)), chess, 1_000);
 

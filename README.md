@@ -105,6 +105,15 @@ of the sync account: don't share it.
   and the counts on top. The selected line shows one small preview (a larger picture as
   it hangs) with where it was seen and its link. Only the preview makes textures, a few
   at most, released when the list closes.
+- **The list follows the website**: once the website's index is in (and again each time
+  it is fetched, every 5 minutes), a larger picture the website shows with any of your
+  maps is listed as the website has it (its name, size and layout, also one laid out
+  there by hand), "on site", and its maps aren't listed again. The mod's own larger
+  picture is left out when the website replaced it (another larger picture there uses
+  one of its maps) or removed it (it was on the website and no longer is); one never
+  published, waiting for review or still to send stays. The preview draws the website's
+  layout from the pictures this game has; a map it never saw stays empty (nothing is
+  downloaded for it).
 - **Larger pictures**: maps side by side in item frames on one wall (facing the same way,
   up to 16 × 16) are one picture when they continue each other: the mod remembers the
   frames with locked maps you pass (by place, in the cache file, until a frame is seen
