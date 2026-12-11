@@ -52,6 +52,8 @@ public final class ModConfig {
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the chat says when new map art pictures came in. */
     public boolean mapArtNotice = true;
+    /** Whether a short line top right says when new map art was found and saved ("Map art: +3 found"). */
+    public boolean mapArtHud = true;
     /** Whether the route shows on the screen. */
     public boolean hud = true;
     /** How far across the route panel is, in percent: 0 at the left edge, 100 at the right. */

@@ -292,6 +292,12 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                     return cache != null && cache.pictures().size() == 2;
                 },
                 600);
+        // Saved: the corner says so for a few seconds
+        String found = context.computeOnClient(client -> mod.mapArt().foundLine());
+        if (found == null || !found.startsWith("Map art: +")) {
+            throw new AssertionError("No \"found\" line after collecting: " + found);
+        }
+        context.takeScreenshot("pvctrades-map-art-found");
         Picture shelf = context.computeOnClient(
                 client -> Objects.requireNonNull(mod.mapArt().cache()).pictures().stream()
                         .filter(picture -> picture.name().equals("Shelf"))
@@ -310,6 +316,11 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         context.waitForScreen(MapArtScreen.class);
         context.waitTicks(2);
         context.takeScreenshot("pvctrades-map-art-gallery");
+        // Paired in test mode: the pictures go to the send queue (a port nobody listens on); the header follows it
+        if (!context.computeOnClient(client -> mod.mapArt().progress().active())) {
+            throw new AssertionError("The list's header shows no sending: "
+                    + context.computeOnClient(client -> mod.mapArt().progress()));
+        }
         context.runOnClient(client -> {
             client.setScreen(null);
             Objects.requireNonNull(mod.mapArt().cache()).save();
