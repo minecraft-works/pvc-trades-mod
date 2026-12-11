@@ -21,6 +21,7 @@ import net.minecraft.world.level.Level;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -36,7 +37,7 @@ public final class PvcTradesClient implements ClientModInitializer {
     private static final int DEVICE_NAME_MAX = 40;
 
     /** The mod as it runs, for the client game test (src/gametest). */
-    record Running(SyncController controller, DealsController deals, ModConfig config) {}
+    record Running(SyncController controller, DealsController deals, MapArtController mapArt, ModConfig config) {}
 
     static @Nullable Running running;
 
@@ -51,8 +52,23 @@ public final class PvcTradesClient implements ClientModInitializer {
         Executor clientThread = task -> Minecraft.getInstance().execute(task);
         SyncController controller = new SyncController(config, clientThread, PvcTradesClient::say, userAgent);
         DealsController deals = new DealsController(config, clientThread, userAgent, System::currentTimeMillis);
+        MapArtController mapArt = new MapArtController(
+                config,
+                controller,
+                deals,
+                PvcTradesClient::say,
+                userAgent,
+                System::currentTimeMillis,
+                loader.getConfigDir().resolve(MOD_ID).resolve("map-art"));
         ShopReporter shops = new ShopReporter(
-                controller, deals, config, clientThread, PvcTradesClient::say, userAgent, System::currentTimeMillis);
+                controller,
+                deals,
+                mapArt,
+                config,
+                clientThread,
+                PvcTradesClient::say,
+                userAgent,
+                System::currentTimeMillis);
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide()) {
                 shops.used(entity);
@@ -65,23 +81,28 @@ public final class PvcTradesClient implements ClientModInitializer {
             ServerData server = client.getCurrentServer();
             controller.joined(server == null ? null : server.ip, client.isSingleplayer());
         }));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(controller::left));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            controller.left();
+            mapArt.left();
+        }));
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mapArt.stop());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             controller.tick(
                     client.player == null ? null : position(client.player),
                     client.getUser().getName(),
                     client.player == null ? 0 : client.player.getYRot());
             deals.tick(controller.isInTradeWorld(), client.player);
+            mapArt.tick(client);
         });
         ClientCommandRegistrationCallback.EVENT.register(
-                (dispatcher, context) -> registerCommands(dispatcher, controller, config));
+                (dispatcher, context) -> registerCommands(dispatcher, controller, mapArt, config));
         RouteHud panel = new RouteHud(controller, config);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "route"), panel);
         // Above the panel: the marker looked at may be moved over it
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(MOD_ID, "markers"),
                 new WorldMarkerHud(controller, panel, deals, config));
-        running = new Running(controller, deals, config);
+        running = new Running(controller, deals, mapArt, config);
     }
 
     /** The player's place, in the protocol's world names. */
@@ -98,10 +119,19 @@ public final class PvcTradesClient implements ClientModInitializer {
     }
 
     private static void registerCommands(
-            CommandDispatcher<FabricClientCommandSource> dispatcher, SyncController controller, ModConfig config) {
+            CommandDispatcher<FabricClientCommandSource> dispatcher,
+            SyncController controller,
+            MapArtController mapArt,
+            ModConfig config) {
         dispatcher.register(literal(MOD_ID)
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
+                .then(literal("maps").executes(context -> {
+                    Minecraft client = context.getSource().getClient();
+                    // Queued: the chat screen closes after the command, and would close this one too
+                    client.schedule(() -> mapArt.openGallery(client, null));
+                    return 1;
+                }))
                 .then(literal("pair")
                         .then(argument("code", StringArgumentType.greedyString())
                                 .executes(context -> {

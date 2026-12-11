@@ -8,9 +8,10 @@ same change.
 
 Client-only Fabric mod (Minecraft 1.21.11, Mojang mappings, Loom
 `net.fabricmc.fabric-loom-remap`) that shows the PVC Trades route from the
-web app's device sync, and the deals of the shops around the player. The contracts
-are the web repository's `docs/sync-protocol.md` and `docs/shop-deals.md`
-(minecraft-works/pvc-trades); read them before changing anything that talks to a
+web app's device sync, the deals of the shops around the player, and collects the
+map art pictures the server sends to add them to the website. The contracts
+are the web repository's `docs/sync-protocol.md`, `docs/shop-deals.md` and
+`docs/map-art.md` (minecraft-works/pvc-trades); read them before changing anything that talks to a
 server (skill: `sync-protocol`). Unknown message types and fields must be ignored.
 
 ## Commands
@@ -45,6 +46,11 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
 ├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list
+├── MapArtController.java Collects map art pictures once a second (inventory, item frames, trade window), the chat notice, the trade window's "Map art" button, sending
+├── MapArtScreen.java     The map art gallery (/pvctrades maps): thumbnails (pictures and larger pictures), the selected one, Add / Link to… / Forget
+├── MapArtTextures.java   The gallery's DynamicTextures, one per picture and rotation, made with the game's map palette
+├── PieceUpload.java      Adds a larger picture: its missing maps, then POST /map-art/piece (409 retry, 429 waits)
+├── MapArtLinkScreen.java "Link to…": the map and bundle trades of the listed shops nearby
 ├── TextTable.java        Lines on a translucent box with their cells in columns: the panel and the shop labels
 ├── Palette.java, HudBox.java  HUD colours (the web app's) and rectangles
 ├── SettingsScreen.java   The settings, built from vanilla OptionInstance widgets (no config library)
@@ -54,8 +60,9 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls), MapArtPieceReport (POST /map-art/piece), MapArtIndex; network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
-src/test/                 JUnit tests of sync/ and route/; protocol examples in resources
+src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
 ```
 
@@ -64,8 +71,19 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 - World markers are drawn on the HUD at `GameRenderer.projectPointToScreen`,
   not with world rendering, whose API changes every few versions. They keep
   clear of each other and of the panel (`HudBox`).
-- `sync/`, `route/`, `deals/`, `report/` and `marker/` never import Minecraft classes, so they are unit
+- `sync/`, `route/`, `deals/`, `report/`, `mapart/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
+- Map art (ADR-049 in the web repo) is collected only on the trade server and
+  sent only when the player presses Add, linked or on its own (linking is
+  optional; a picture sent before it was linked can be sent again to add the
+  link, `Picture.needsLink`); a listed shop's trade window gets the
+  "Map art" button, an unlisted one ShopReporter's, never both. Thumbnails are
+  textures made only for those in view and released when the gallery closes.
+- Larger pictures come from walls only: a wall's "right" as seen facing it is
+  the frame's facing turned counter-clockwise, a map's rotation is
+  `ItemFrame.getRotation() % 4` quarter turns clockwise (both checked by the
+  game test's screenshot `pvctrades-map-art-wall`). Floors and ceilings are
+  left out: their maps turn with the frame, which isn't modelled.
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
 - A setting is a field of `ModConfig` (clamped in `load`), an `OptionInstance` in
@@ -101,10 +119,11 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 
 | Code | Test |
 |------|------|
-| Pure logic (`sync/`, `route/`, `report/`) | JUnit test next to it in `src/test/java`; coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
+| Pure logic (`sync/`, `route/`, `deals/`, `report/`, `mapart/`, `marker/`) | JUnit test next to it in `src/test/java`; coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
 | Protocol messages | Tests read the examples in `src/test/resources/sync-protocol/examples/` (copies of the web repository's) |
 | Shop deals | Tests read `src/test/resources/shop-deals/example.json` (a copy of the web repository's `docs/shop-deals/example.json`) |
-| Game wiring, HUD, tick-off, deals | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world, a fresh game directory each run |
+| Map art index | Tests read `src/test/resources/map-art/example-index.json` (a copy of the web repository's `docs/map-art/example-index.json`) |
+| Game wiring, HUD, tick-off, deals, map art collection and gallery | `src/gametest/.../RouteClientGameTest.java`: a real client in a flat world, a fresh game directory each run |
 
 - The game test never reaches the real sync server: it hands messages to
   `SyncController.message` / `DealsController.accept` and sets `syncUrl` and

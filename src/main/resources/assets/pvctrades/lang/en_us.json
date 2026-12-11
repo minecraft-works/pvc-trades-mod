@@ -23,6 +23,9 @@
   "pvctrades.options.dealsFixed.tooltip": "Where the offers of the shop you look at show: next to the shop, or at a fixed place on the screen (Deals across and down).",
   "pvctrades.options.dealsX": "Deals across",
   "pvctrades.options.dealsY": "Deals down",
+  "pvctrades.options.mapArt": "Map art",
+  "pvctrades.options.mapArtNotice": "New pictures in chat",
+  "pvctrades.options.mapArtNotice.tooltip": "Say in the chat when the mod found map art pictures it didn't have. /pvctrades maps shows them either way.",
   "pvctrades.options.testing": "Testing",
   "pvctrades.options.singleplayer": "Single-player test mode",
   "pvctrades.options.singleplayer.tooltip": "Also show the route in single-player worlds. Reaching a stop's coordinates there ticks it off in your account."

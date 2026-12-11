@@ -66,6 +66,12 @@ final class SettingsScreen extends OptionsSubScreen {
                         value -> config.dealsFixed = value),
                 place("dealsX", ACROSS, config.dealsX, value -> config.dealsX = value),
                 place("dealsY", DOWN, config.dealsY, value -> config.dealsY = value));
+        list.addHeader(Component.translatable(KEY + "mapArt"));
+        list.addSmall(OptionInstance.createBoolean(
+                KEY + "mapArtNotice",
+                OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "mapArtNotice.tooltip")),
+                config.mapArtNotice,
+                value -> config.mapArtNotice = value));
         list.addHeader(Component.translatable(KEY + "testing"));
         list.addSmall(OptionInstance.createBoolean(
                 KEY + "singleplayer",

@@ -26,6 +26,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades unpair` | Remove this game from the account and forget its token |
 | `/pvctrades hud` | Show or hide the route |
 | `/pvctrades deals` | Show or hide the shops' deals |
+| `/pvctrades maps` | The map art gallery: the pictures the mod collected, to add them to the website |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
 | `/pvctrades singleplayer` | Test mode: also show the route in single-player worlds (off by default) |
 
@@ -33,7 +34,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 installed): the route panel on or off, its place (two sliders, left to right and
 top to bottom, so any spot such as bottom right) and size, the markers' size, the shop deals,
 how far away, and where the offers of the shop you look at show (next to the shop, or a fixed
-spot with the same two sliders), and the
+spot with the same two sliders), whether the chat tells about new map art pictures, and the
 single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.
@@ -76,6 +77,31 @@ of the sync account: don't share it.
   within about 5 minutes (at a spawn shop the website already has, only the trades
   it lacks). Only trusted accounts publish: anyone else's shop is "sent for review" and
   shows once the site owner trusts their account. Nothing is sent without the button.
+- **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
+  for maps in your inventory and in item frames near you, so the mod keeps them as you
+  walk past (locked maps, as map art is, and maps a trade window offers), per server in
+  `config/pvctrades/map-art/<server>/` (at most 5,000; nothing leaves your computer
+  unless you add it). Any picture can be added to the website's Map Art gallery, with
+  its name and where you saw it. Linking it to a listed shop's map or bundle (of any colour)
+  is optional and also shows it with that trade: the mod links it exactly when that
+  shop's trade window offers it, else by its name when a shop within 16 blocks sells a
+  map of that name, or you choose. The chat says when new ones came ("6 new map art
+  pictures (4 for sale here)"), with **[View]** (a setting turns it off). `/pvctrades maps`
+  opens the gallery: All, For sale (linked) and New, a mark for new, on the website ✔
+  and sent for review ⏳; the selected picture with where you saw it and its shop's
+  offer, **Add to PVC Trades** (`POST /map-art`, one picture; **Add link to PVC Trades**
+  for a picture sent before it was linked), **Link to…** (the map and bundle trades of
+  the listed shops within 32 blocks) and **Forget**. A listed shop's trade window that
+  sells map art gets a **Map art (3 of 5)** button with that shop's pictures. What the
+  website shows already (`GET /map-art` of the history Worker, at most every 5 minutes
+  while needed) is marked on the website.
+- **Larger pictures**: maps side by side in item frames on one wall (facing the same way,
+  up to 16 × 16) are one picture. The gallery shows it whole, each map turned as its frame
+  turns it, with its size ("3 × 2 maps"); its maps aren't listed again under All. **Add to
+  PVC Trades** sends each of its maps the website lacks, then how they hang together
+  (`POST /map-art/piece`), showing "Adding 3 of 7…" (after too many at once it waits a
+  minute and goes on). The chat counts it as one ("6 new map art pictures (1 larger
+  picture, 4 for sale here)"). Frames on floors and ceilings are not joined.
 - **Player name**: sets `prefs.player` so the web knows who "me" is.
 - **Connection**: one WebSocket while on the server; reconnects with backoff
   (1 s doubling to 60 s, jitter) and `since`, resends unacknowledged changes,
@@ -115,7 +141,8 @@ stop the game from starting.
 it), on Error Prone and NullAway findings, on compiler warnings and when
 coverage of the pure code drops. The unit tests read the protocol examples in
 `src/test/resources/sync-protocol/examples/`, copies of
-`docs/sync-protocol/examples/` in the web app's repository.
+`docs/sync-protocol/examples/` in the web app's repository, and its shop deals
+and map art index examples (`src/test/resources/shop-deals/`, `src/test/resources/map-art/`).
 
 ## Releases
 
