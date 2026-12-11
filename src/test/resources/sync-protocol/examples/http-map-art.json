@@ -12,7 +12,8 @@
     "x": -54,
     "y": 67,
     "z": 52,
-    "world": "overworld"
+    "world": "overworld",
+    "kind": "trade"
   },
   "map": {
     "id": 4711,

@@ -1,0 +1,33 @@
+{
+  "pictures": [
+    {
+      "hash": "ed5e7a45bbc6c29b347d378dbef18583daada6d07991abdb5ba81a1ef6617ed7",
+      "seen": {
+        "x": 410,
+        "y": 72,
+        "z": -930,
+        "world": "overworld"
+      }
+    },
+    {
+      "hash": "754c159b5fdda4c0c54aaac33846db852cf544e1c9b35c6868172434556e42db",
+      "seen": {
+        "x": 13,
+        "y": 79,
+        "z": -96,
+        "world": "the_nether"
+      }
+    }
+  ],
+  "pieces": [
+    {
+      "key": "3b4183f22a7d3ce5defcf354e0d1b2cf25cdc7a8589fce34a7bd4ea37ae3b3ea",
+      "seen": {
+        "x": -616,
+        "y": 38,
+        "z": -3712,
+        "world": "overworld"
+      }
+    }
+  ]
+}

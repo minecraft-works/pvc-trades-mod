@@ -73,7 +73,7 @@ class PieceTest {
         assertEquals(2, cache.pieces().size());
         assertEquals(Set.of(SUNSET, CHESS), cache.pieceHashes());
 
-        cache.pieceSent(EXAMPLE_KEY, false, 3_000);
+        cache.pieceSent(EXAMPLE_KEY, cache.piece(EXAMPLE_KEY).seen(), false, 3_000);
         assertEquals(Picture.State.PENDING, cache.piece(EXAMPLE_KEY).state());
         assertFalse(cache.piece(EXAMPLE_KEY).canAdd());
         cache.markOnSite(MapArtIndex.parse(MapArtIndexTest.example()), 4_000);

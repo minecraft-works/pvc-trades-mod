@@ -65,6 +65,9 @@ public final class MapArtCache {
     private final int maxPictures;
     private final Map<String, Picture> pictures = new LinkedHashMap<>();
     private final Map<String, Piece> pieces = new LinkedHashMap<>();
+    /** Frame places of sent pictures and pieces to report; not kept on disk: the frames are seen again. */
+    private final PlaceQueue places = new PlaceQueue();
+
     private final Map<Integer, String> byMapId = new HashMap<>();
     /** Map id → the listed shop's item a trade window offered it as. */
     private final Map<Integer, Link> offered = new LinkedHashMap<>();
@@ -149,10 +152,19 @@ public final class MapArtCache {
             picture.setBundle(new Picture.Bundle(exact.type(), exact.name(), part, parts));
             changed(now);
         }
+        queuePlace(false, hash, picture, sighting.seen());
         if (added) {
             prune();
         }
         return added;
+    }
+
+    /** Queues a frame's place of a sent picture or piece that is far from those reported for it. */
+    private void queuePlace(boolean piece, String id, Picture picture, Picture.Seen seen) {
+        MapPlace place = MapPlace.of(seen);
+        if (place != null && picture.isNewPlace(place)) {
+            places.add(new PlaceQueue.Entry(piece, id, place));
+        }
     }
 
     /**
@@ -255,11 +267,24 @@ public final class MapArtCache {
      * @param published true when published (204), false when it waits for review (202)
      */
     public void sent(String hash, @Nullable Link link, boolean published, long now) {
+        sent(hash, link, null, published, now);
+    }
+
+    /**
+     * The website took a picture, with where it was seen: a frame's place is reported with it.
+     *
+     * @param seen the request's {@code seen}
+     */
+    public void sent(String hash, @Nullable Link link, Picture.@Nullable Seen seen, boolean published, long now) {
         Picture picture = picture(hash);
         if (picture == null) {
             return;
         }
         picture.sent(link, published);
+        MapPlace place = seen == null ? null : MapPlace.of(seen);
+        if (place != null) {
+            picture.reported(place);
+        }
         changed(now);
     }
 
@@ -317,6 +342,10 @@ public final class MapArtCache {
             if (now - piece.lastSeen() >= LAST_SEEN_STEP_MS) {
                 piece.setLastSeen(now);
                 changed(now);
+            }
+            MapPlace place = MapPlace.of(seen);
+            if (place != null && piece.isNewPlace(place)) {
+                places.add(new PlaceQueue.Entry(true, piece.key(), place));
             }
             return false;
         }
@@ -378,14 +407,56 @@ public final class MapArtCache {
     /**
      * The website took a larger picture.
      *
+     * @param seen the request's {@code seen}, the top-left frame: reported with it
      * @param published true when published (204), false when it waits for review (202)
      */
-    public void pieceSent(String key, boolean published, long now) {
+    public void pieceSent(String key, Picture.Seen seen, boolean published, long now) {
         Piece piece = piece(key);
-        if (piece != null && piece.state() != Picture.State.ON_SITE) {
-            piece.setState(published ? Picture.State.SENT : Picture.State.PENDING);
-            changed(now);
+        if (piece == null) {
+            return;
         }
+        if (piece.state() != Picture.State.ON_SITE) {
+            piece.setState(published ? Picture.State.SENT : Picture.State.PENDING);
+        }
+        MapPlace place = MapPlace.of(seen);
+        if (place != null) {
+            piece.reported(place);
+        }
+        changed(now);
+    }
+
+    /** The places of the next {@code POST /map-art/seen}, at most {@link PlaceQueue#MAX_PER_REQUEST}; empty for none. */
+    public List<PlaceQueue.Entry> placesDue() {
+        return places.next();
+    }
+
+    /** How many places wait to be reported. */
+    public int placesWaiting() {
+        return places.size();
+    }
+
+    /** The website took these places: they are reported for their pictures and pieces. */
+    public void placesReported(List<PlaceQueue.Entry> done, long now) {
+        places.remove(done);
+        for (PlaceQueue.Entry entry : done) {
+            if (entry.piece()) {
+                Piece piece = piece(entry.id());
+                if (piece != null) {
+                    piece.reported(entry.place());
+                }
+            } else {
+                Picture picture = picture(entry.id());
+                if (picture != null) {
+                    picture.reported(entry.place());
+                }
+            }
+        }
+        changed(now);
+    }
+
+    /** The website refused these places for good: they go without being reported. */
+    public void placesDropped(List<PlaceQueue.Entry> refused) {
+        places.remove(refused);
     }
 
     /** A picture that isn't forgotten, or {@code null}. */

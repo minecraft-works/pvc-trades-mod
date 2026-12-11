@@ -1,6 +1,7 @@
 package com.minecraftworks.pvctrades.mapart;
 
 import java.util.Base64;
+import java.util.Locale;
 
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +39,11 @@ public final class MapArtReport {
         this.colors = colors.clone();
     }
 
+    /** Where it was seen, as sent. */
+    public Picture.Seen seen() {
+        return seen;
+    }
+
     /** The picture of the cache with its link now, or without one. */
     public static MapArtReport of(Picture picture, @Nullable Link link, byte[] colors) {
         return new MapArtReport(link, picture.mapId(), picture.name(), picture.seen(), colors);
@@ -69,6 +75,7 @@ public final class MapArtReport {
         where.addProperty("y", Math.clamp(seen.y(), MIN_Y, MAX_Y));
         where.addProperty("z", seen.z());
         where.addProperty("world", seen.world());
+        where.addProperty("kind", seen.kind().name().toLowerCase(Locale.ROOT));
         json.add("seen", where);
         JsonObject map = new JsonObject();
         map.addProperty("id", mapId);
