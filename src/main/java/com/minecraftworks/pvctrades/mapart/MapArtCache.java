@@ -155,6 +155,58 @@ public final class MapArtCache {
         return added;
     }
 
+    /**
+     * Whether a filled map's picture is collected: a locked map (map art); any map a trade window offers; and an
+     * unlocked map hung in a frame (or shown by an item display) that was named on purpose, as older shops hang their
+     * art. An unlocked unnamed map is mostly an explorer's map that keeps changing.
+     *
+     * @param hung in an item frame or an item display
+     * @param name the item's custom name, empty for none
+     */
+    public static boolean collects(boolean locked, boolean offered, boolean hung, String name) {
+        return locked || offered || (hung && !name.isBlank());
+    }
+
+    /**
+     * Keeps the picture of an unlocked map ({@link #collects}): known by its map id, as it may change. When the map id
+     * shows another picture than before, that picture takes the old one's place: the old one goes (unless another map
+     * still shows it) and the new one is new, to be sent.
+     *
+     * @return whether the cache didn't have it
+     */
+    public boolean seeUnlocked(Sighting sighting, byte[] colors, long now) {
+        load();
+        String old = byMapId.get(sighting.mapId());
+        Picture previous = old == null || old.equals(sighting.hash()) ? null : pictures.get(old);
+        if (previous != null && previous.isUnlocked()) {
+            replace(previous, sighting.mapId(), now);
+        }
+        boolean added = see(sighting, colors, now);
+        Picture picture = pictures.get(sighting.hash());
+        if (added && picture != null) {
+            picture.setUnlocked(true);
+        }
+        return added;
+    }
+
+    /** An unlocked map no longer shows this picture: it goes when no other map shows it. */
+    private void replace(Picture previous, int mapId, long now) {
+        String hash = previous.hash();
+        previous.removeMapId(mapId);
+        byMapId.remove(mapId, hash);
+        if (previous.mapIds().isEmpty()) {
+            // Every frame that showed it holds one of its map ids: none is left
+            pictures.remove(hash);
+            unsaved.remove(hash);
+            pieces.values()
+                    .removeIf(piece -> piece.state() == Picture.State.NEW
+                            && piece.layout().hashes().contains(hash));
+            Path gone = file(hash);
+            io.execute(() -> delete(gone));
+        }
+        changed(now);
+    }
+
     /** Queues a frame's place of a sent picture or piece that is far from those reported for it. */
     private void queuePlace(boolean piece, String id, Picture picture, Picture.Seen seen) {
         MapPlace place = MapPlace.of(seen);

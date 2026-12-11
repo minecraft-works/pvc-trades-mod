@@ -37,7 +37,8 @@ public final class NameHints {
         }
     }
 
-    private static final String SEPARATOR = "[\\s_-]+";
+    /** Between a name and its place: spaces, "_", "-", or a colon ("RickMap: Bottom Left"). */
+    private static final String SEPARATOR = "[\\s_:-]+";
     /** A name before its place, or nothing ("Top_left" alone). */
     private static final String BASE = "^(?:(.*?\\S)" + SEPARATOR + ")?";
 
