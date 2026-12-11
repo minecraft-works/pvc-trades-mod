@@ -37,13 +37,13 @@ import com.minecraftworks.pvctrades.deals.ShopDeals;
 public final class MapArtCache {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     /** Most pictures kept; past it the oldest that are neither linked nor sent go. */
-    public static final int MAX_PICTURES = 5_000;
+    public static final int MAX_PICTURES = 20_000;
     /** Most larger pictures kept; past it the oldest not sent go. */
     static final int MAX_PIECES = 1_000;
     /** Most map ids remembered from trade windows. */
     static final int MAX_OFFERED = 20_000;
     /** A change is saved this long after it, with those that follow. */
-    public static final long SAVE_DELAY_MS = 10_000;
+    public static final long SAVE_DELAY_MS = 30_000;
     /** A picture's last sighting is updated at most this often, so a wall in view doesn't change the index. */
     static final long LAST_SEEN_STEP_MS = 60_000;
 
@@ -77,7 +77,6 @@ public final class MapArtCache {
     /** Pictures not on disk yet; the io executor removes them once written. */
     private final Map<String, byte[]> unsaved = new ConcurrentHashMap<>();
 
-    private long galleryOpened;
     private long revision;
     private boolean loaded;
     private boolean dirty;
@@ -149,12 +148,6 @@ public final class MapArtCache {
         if (exact != null && !exact.equals(picture.link())) {
             link(picture, exact, now);
         }
-        Integer part = exact == null ? null : exact.part();
-        Integer parts = exact == null ? null : exact.parts();
-        if (exact != null && exact.isBundle() && part != null && parts != null && picture.bundle() == null) {
-            picture.setBundle(new Picture.Bundle(exact.type(), exact.name(), part, parts));
-            changed(now);
-        }
         queuePlace(false, hash, picture, sighting.seen());
         if (added) {
             prune();
@@ -171,14 +164,13 @@ public final class MapArtCache {
     }
 
     /**
-     * A trade window offered a map: as a listed shop's item, and maybe in a bundle.
+     * A trade window of a listed shop offered a map, as itself or in a bundle: that is its link.
      *
-     * @param link the listed shop's item, {@code null} at a shop the shop deals don't list
-     * @param bundle the bundle that holds it, or {@code null}
+     * @param link the listed shop's item
      */
-    public void offer(int mapId, @Nullable Link link, Picture.@Nullable Bundle bundle, long now) {
+    public void offer(int mapId, Link link, long now) {
         load();
-        if (link != null && !link.equals(offered.get(mapId))) {
+        if (!link.equals(offered.get(mapId))) {
             offered.remove(mapId);
             offered.put(mapId, link);
             while (offered.size() > MAX_OFFERED) {
@@ -187,22 +179,7 @@ public final class MapArtCache {
             changed(now);
         }
         Picture picture = byMapId(mapId);
-        if (picture == null) {
-            return;
-        }
-        if (link != null && !link.equals(picture.link())) {
-            link(picture, link, now);
-        }
-        if (bundle != null && !bundle.equals(picture.bundle())) {
-            picture.setBundle(bundle);
-            changed(now);
-        }
-    }
-
-    /** Links a picture as the player chose, or unlinks it ({@code null}). */
-    public void link(String hash, @Nullable Link link, long now) {
-        Picture picture = picture(hash);
-        if (picture != null) {
+        if (picture != null && !link.equals(picture.link())) {
             link(picture, link, now);
         }
     }
@@ -250,19 +227,6 @@ public final class MapArtCache {
         return linked;
     }
 
-    /** Removes a picture: its file goes, and it is not collected or told about again. */
-    public void forget(String hash, long now) {
-        Picture picture = picture(hash);
-        if (picture == null) {
-            return;
-        }
-        picture.forget();
-        unsaved.remove(hash);
-        Path file = file(hash);
-        io.execute(() -> delete(file));
-        changed(now);
-    }
-
     /**
      * The website took a picture.
      *
@@ -292,8 +256,8 @@ public final class MapArtCache {
     }
 
     /**
-     * Marks the pictures the website's gallery (or their linked item) shows as on the website, those it no longer
-     * shows as not sent, and whether it has each one's link.
+     * Marks the pictures the website's gallery (or their linked item) shows as on the website, and whether it has
+     * each one's link. One it no longer shows was removed there: it stays sent, so it isn't sent again by itself.
      */
     public void markOnSite(MapArtIndex index, long now) {
         load();
@@ -313,7 +277,7 @@ public final class MapArtCache {
                 piece.setState(Picture.State.ON_SITE);
                 changed(now);
             } else if (!listed && piece.state() == Picture.State.ON_SITE) {
-                piece.setState(Picture.State.NEW);
+                piece.setState(Picture.State.SENT);
                 changed(now);
             }
         }
@@ -433,14 +397,15 @@ public final class MapArtCache {
     }
 
     /**
-     * Drops the larger pictures not sent that are parts of others ({@link #isSubPiece}).
+     * Drops the larger pictures that are parts of others ({@link #isSubPiece}): a wall's column found before the
+     * whole wall, even when it was sent.
      *
      * @return how many went
      */
     public int dropSubPieces(long now) {
         load();
         List<Piece> parts = pieces.values().stream()
-                .filter(piece -> piece.state() == Picture.State.NEW && isSubPiece(piece))
+                .filter(piece -> piece.state() != Picture.State.FORGOTTEN && isSubPiece(piece))
                 .toList();
         parts.forEach(part -> pieces.remove(part.key()));
         if (!parts.isEmpty()) {
@@ -514,15 +479,6 @@ public final class MapArtCache {
             changed(now);
         }
         return dropped;
-    }
-
-    /** Removes a larger picture: not found again on that wall; its maps stay. */
-    public void forgetPiece(String key, long now) {
-        Piece piece = piece(key);
-        if (piece != null) {
-            piece.setState(Picture.State.FORGOTTEN);
-            changed(now);
-        }
     }
 
     /**
@@ -610,19 +566,6 @@ public final class MapArtCache {
                 .toList();
     }
 
-    /** Every link the cache knows (pictures' and trade windows'), e.g. for the bundles' sizes. */
-    public List<Link> links() {
-        load();
-        List<Link> links = new ArrayList<>(offered.values());
-        for (Picture picture : pictures.values()) {
-            Link link = picture.link();
-            if (link != null) {
-                links.add(link);
-            }
-        }
-        return links;
-    }
-
     /** The listed shop's item a trade window offered a map id as, or {@code null}. */
     public @Nullable Link offered(int mapId) {
         load();
@@ -641,19 +584,6 @@ public final class MapArtCache {
             LOG.debug("Map art picture {} not read: {}", hash, e.toString());
             return null;
         }
-    }
-
-    /**
-     * The gallery opens: what came since it last opened is new.
-     *
-     * @return when it last opened (0 never)
-     */
-    public long openGallery(long now) {
-        load();
-        long previous = galleryOpened;
-        galleryOpened = now;
-        changed(now);
-        return previous;
     }
 
     /** Saves when a change is {@link #SAVE_DELAY_MS} old. */
@@ -692,7 +622,6 @@ public final class MapArtCache {
     private JsonObject toJson() {
         JsonObject json = new JsonObject();
         json.addProperty("v", VERSION);
-        json.addProperty("galleryOpened", galleryOpened);
         JsonArray list = new JsonArray();
         pictures.values().forEach(picture -> list.add(picture.toJson()));
         json.add("pictures", list);
@@ -726,8 +655,7 @@ public final class MapArtCache {
                 LOG.warn("Map art index {} is of another version: starting afresh", index);
                 return;
             }
-            galleryOpened =
-                    json.has("galleryOpened") ? json.get("galleryOpened").getAsLong() : 0;
+
             for (JsonElement element : json.getAsJsonArray("pictures")) {
                 Picture picture = Picture.fromJson(element);
                 if (picture != null) {
@@ -759,7 +687,7 @@ public final class MapArtCache {
         }
     }
 
-    private void link(Picture picture, @Nullable Link link, long now) {
+    private void link(Picture picture, Link link, long now) {
         picture.setLink(link);
         changed(now);
     }

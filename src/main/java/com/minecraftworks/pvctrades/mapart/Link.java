@@ -44,7 +44,7 @@ public record Link(
     public enum Source {
         /** Its custom name equals a filled map a listed shop nearby sells. */
         NAME,
-        /** The player chose it. */
+        /** The player chose it (earlier versions). */
         HAND,
         /** A listed shop's trade window offered it: exact. */
         TRADE
@@ -95,11 +95,6 @@ public record Link(
                 && type.equals(other.type)
                 && name.equals(other.name)
                 && Objects.equals(part, other.part);
-    }
-
-    /** Whether it sells at that place. */
-    public boolean isAt(Position shop) {
-        return x == block(shop.x()) && y == block(shop.y()) && z == block(shop.z()) && world.equals(shop.world());
     }
 
     /** e.g. "Shelf", "Unnamed map", "Red bundle “Garden”, map 2 of 4" */

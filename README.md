@@ -26,7 +26,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades unpair` | Remove this game from the account and forget its token |
 | `/pvctrades hud` | Show or hide the route |
 | `/pvctrades deals` | Show or hide the shops' deals |
-| `/pvctrades maps` | The map art gallery: the pictures the mod collected, to add them to the website |
+| `/pvctrades maps` | The map art the mod collected and sent, one line each |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
 | `/pvctrades singleplayer` | Test mode: also show the route in single-player worlds (off by default) |
 
@@ -34,7 +34,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 installed): the route panel on or off, its place (two sliders, left to right and
 top to bottom, so any spot such as bottom right) and size, the markers' size, the shop deals,
 how far away, and where the offers of the shop you look at show (next to the shop, or a fixed
-spot with the same two sliders), whether the chat tells about new map art pictures, and the
+spot with the same two sliders), whether the chat tells about map art now and then, and the
 single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.
@@ -80,49 +80,45 @@ of the sync account: don't share it.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past (locked maps, as map art is, and maps a trade window offers), per server in
-  `config/pvctrades/map-art/<server>/` (at most 5,000; nothing leaves your computer
-  unless you add it). Any picture can be added to the website's Map Art gallery, with
-  its name and where you saw it. Linking it to a listed shop's map or bundle (of any colour)
-  is optional and also shows it with that trade: the mod links it exactly when that
-  shop's trade window offers it, else by its name when a shop within 16 blocks sells a
-  map of that name, or you choose. The chat says when new ones came ("6 new map art
-  pictures (4 for sale here)"), with **[View]** (a setting turns it off). `/pvctrades maps`
-  opens the gallery: All, For sale (linked) and New, a mark for new, on the website ✔
-  and sent for review ⏳; the selected picture with where you saw it and its shop's
-  offer, **Add to PVC Trades** (`POST /map-art`, one picture; **Add link to PVC Trades**
-  for a picture sent before it was linked), **Link to…** (the map and bundle trades of
-  the listed shops within 32 blocks) and **Forget**. A listed shop's trade window that
-  sells map art gets a **Map art (3 of 5)** button with that shop's pictures. What the
-  website shows already (`GET /map-art` of the history Worker, at most every 5 minutes
-  while needed) is marked on the website.
-- **Adding many at once**: in the gallery, **Ctrl+click** adds a picture to the selection
-  or takes it out, **Shift+click** selects the pictures from the last one clicked, a click
-  on empty space or **Esc** clears it (a second Esc closes the gallery). With several
-  selected (blue border and check) the buttons read **Add 12 to PVC Trades** (those not on
-  the website yet) and **Forget 12** (here only). **Add all 40**, under the filters, adds
-  every picture the filter shows that isn't sent; click it twice to be sure. Everything you
-  add, one or many, joins one queue that sends a request every 2.5 seconds (with the place
-  reports, under the server's 30 a minute), waits a minute after a 429, tries a picture
-  three times when the server can't be reached, and keeps going when you close the
-  gallery. The gallery shows "Adding 7 of 40…" with **Cancel**; when the queue is done
-  the chat says once how it went ("Added 38 map art pictures to PVC Trades, 2 failed.").
-  A picture that failed says why in its details.
+  `config/pvctrades/map-art/<server>/` (at most 20,000; the index in memory, each picture's
+  16 KB read from disk only when needed). With a paired game it sends them all to the
+  website's Map Art gallery by itself, with their names and where you saw them: no button.
+  Pictures the website shows already (`GET /map-art` of the history Worker, every 5
+  minutes) are skipped, and nothing is sent before that index was asked for once. One
+  queue sends a request every 2.5 seconds (with the place reports, under the server's 30
+  a minute), waits a minute after a 429, tries a picture three times when the server
+  can't be reached, and gives up on it for the session after that or a refusal. An
+  account that may not add map art (401/403) stops sending for the session, quietly;
+  one the site owner doesn't trust yet gets "waiting for review" (202). So 1,000 new
+  pictures take about 42 minutes. A picture removed on the website stays removed: the
+  mod never sends one again by itself (except to add a link it learnt since).
+  Corrections (a wrong larger picture, a picture to remove) are made on the website.
+- **Links**: a picture is linked to a listed shop's map or bundle (of any colour)
+  exactly when that shop's trade window offers it, else by its name when a shop within
+  16 blocks sells a map of that name; a link learnt after the picture was sent is sent
+  again with it.
+- **Chat**: at most one short line every 2 minutes, however many pictures come: "Map
+  art: 12 new, 40 sent, sending…" with **[View]** (a setting turns it off).
+- **The list** (`/pvctrades maps`): one line per picture or larger picture (its maps
+  aren't listed again): name, size (2×2), status (new, sending, sent, waiting for review,
+  on site, failed) and when last seen, newest first, with a search box (names or status)
+  and the counts on top. The selected line shows one small preview (a larger picture as
+  it hangs) with where it was seen and its link. Only the preview makes textures, a few
+  at most, released when the list closes.
 - **Larger pictures**: maps side by side in item frames on one wall (facing the same way,
   up to 16 × 16) are one picture when they continue each other: the mod remembers the
   frames with locked maps you pass (by place, in the cache file, until a frame is seen
   empty or gone), so a wall seen bit by bit still joins, and compares the pixels on both
   sides of each seam, as the maps hang. A seam that clearly continues joins, one that
   clearly doesn't splits; a plain edge (a sign's border) joins only maps made one after
-  the other (ids within 256) or with the same name. **Not one picture** in the gallery
-  stops a wall from being offered again; its maps stay, to add one by one. Pictures
-  collected before this version know no frame: their wall joins once you pass it again. The gallery shows it whole, each map turned as its frame
-  turns it, with its size ("3 × 2 maps"); its maps aren't listed again under All. **Add to
-  PVC Trades** sends each of its maps the website lacks, then how they hang together
-  (`POST /map-art/piece`), through the same queue. The chat counts it as one ("6 new map art pictures (1 larger
-  picture, 4 for sale here)"). Frames on a floor or ceiling join by the same rules; which
-  way is up there comes from the maps' names ("Logo TL", "Logo BR"), else as found. A
-  part of a larger picture (one column of a wall seen first) is never sent and goes once
-  the whole is found.
+  the other (ids within 256) or with the same name. Pictures collected before frames were
+  remembered join once you pass their wall again. A larger picture is sent 30 seconds
+  after it was found (a wall seen bit by bit is whole by then): each of its maps the
+  website lacks, then how they hang together (`POST /map-art/piece`). Seen bigger later
+  (more maps, a better layout) it is a new larger picture and is sent again; the part
+  found before (one column of a wall) is dropped and never sent again. Frames on a floor
+  or ceiling join by the same rules; which way is up there comes from the maps' names
+  ("Logo TL", "Logo BR"), else as found.
 - **Pictures by their names**: maps named as parts of one picture ("Napoleon 0_0" …
   "Napoleon 1_1" as column_row, "Logo TL/TR/BL/BR", "Castle TM", "Map r1c2", "row 1 col 2")
   make a larger picture even if they never hung together (bought, in your inventory),
