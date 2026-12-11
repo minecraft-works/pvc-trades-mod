@@ -3,6 +3,7 @@ package com.minecraftworks.pvctrades;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,10 +14,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
+import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,12 +56,12 @@ import com.minecraftworks.pvctrades.mapart.MapArtIndex;
 import com.minecraftworks.pvctrades.mapart.MapArtIndexFetcher;
 import com.minecraftworks.pvctrades.mapart.MapArtLinker;
 import com.minecraftworks.pvctrades.mapart.MapArtNotice;
-import com.minecraftworks.pvctrades.mapart.MapArtReport;
+import com.minecraftworks.pvctrades.mapart.MapArtSendQueue;
 import com.minecraftworks.pvctrades.mapart.MapColors;
 import com.minecraftworks.pvctrades.mapart.Picture;
-import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.mapart.PieceDetector;
 import com.minecraftworks.pvctrades.mapart.PlaceQueue;
+import com.minecraftworks.pvctrades.mapart.RequestPacer;
 import com.minecraftworks.pvctrades.report.ShopReport;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
@@ -81,6 +82,7 @@ public final class MapArtController {
     static final long PLACES_EVERY_MS = 60 * 1000;
 
     private static final int BAD_REQUEST = 400;
+    private static final int TOO_MANY = 429;
     /** How long leaving the game waits for the cache's files to be written. */
     private static final long FLUSH_SECONDS = 5;
 
@@ -88,13 +90,6 @@ public final class MapArtController {
     private static final int BUTTON_WIDTH = 150;
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 4;
-
-    /** The outcome of sending a picture. */
-    public enum Sent {
-        PUBLISHED,
-        PENDING,
-        FAILED
-    }
 
     /** The trade window open now, and where its shopkeeper stands. */
     private static final class TradeWindow {
@@ -128,7 +123,10 @@ public final class MapArtController {
     private @Nullable MapArtCache cache;
     private @Nullable String cacheServer;
     private @Nullable TradeWindow window;
-    private @Nullable PieceUpload upload;
+    private final RequestPacer pacer = new RequestPacer();
+    private @Nullable MapArtSendQueue queue;
+    private @Nullable SyncApi syncApi;
+    private @Nullable String syncApiUrl;
     private long lastPlacesSent = Long.MIN_VALUE;
     private boolean sendingPlaces;
     /** The website's index, once fetched. */
@@ -173,11 +171,15 @@ public final class MapArtController {
         if (!sync.isInTradeWorld() || level == null || player == null) {
             return;
         }
+        MapArtCache current = cache(client);
+        long now = clock.getAsLong();
+        MapArtSendQueue sending = queue;
+        if (sending != null) {
+            sending.tick(now, api());
+        }
         if (++ticks % SCAN_TICKS != 0) {
             return;
         }
-        MapArtCache current = cache(client);
-        long now = clock.getAsLong();
         List<PieceDetector.Frame> frames = new ArrayList<>();
         List<String> added = scan(client, level, player, current, frames, now);
         notice.arrived(added, now);
@@ -221,6 +223,7 @@ public final class MapArtController {
         if (sendingPlaces
                 || token == null
                 || !sync.isActive()
+                || !pacer.ready(now)
                 || (lastPlacesSent != Long.MIN_VALUE && now - lastPlacesSent < PLACES_EVERY_MS)) {
             return;
         }
@@ -230,7 +233,8 @@ public final class MapArtController {
         }
         lastPlacesSent = now;
         sendingPlaces = true;
-        CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
+        pacer.used(now);
+        CompletableFuture<?> unused = syncApi()
                 .reportMapArtSeen(token, PlaceQueue.toJson(batch))
                 .whenCompleteAsync(
                         (published, error) -> {
@@ -245,6 +249,10 @@ public final class MapArtController {
                                         refused.getMessage());
                                 current.placesDropped(batch);
                             } else {
+                                if (SyncApi.cause(error) instanceof SyncApi.SyncApiException refused
+                                        && refused.status() == TOO_MANY) {
+                                    pacer.tooMany(clock.getAsLong());
+                                }
                                 LOG.debug("Map art places not sent, kept for later: {}", error.toString());
                             }
                         },
@@ -260,11 +268,11 @@ public final class MapArtController {
         cache = null;
         cacheServer = null;
         window = null;
-        PieceUpload running = upload;
+        MapArtSendQueue running = queue;
         if (running != null) {
             running.cancel();
         }
-        upload = null;
+        queue = null;
         hashes.clear();
         notice.clear();
         galleryOpen = false;
@@ -335,86 +343,83 @@ public final class MapArtController {
     }
 
     /**
-     * Sends a picture to the website ({@code POST /map-art}), with its link when it has one: on its own it goes to
-     * the website's gallery; a picture sent before goes again only to add its link.
+     * Adds pictures and larger pictures to the website: they join the send queue (or start a run), which sends one
+     * request every few seconds, keeps going when the gallery closes and says once in the chat how it went. A picture
+     * goes with the link it has; a larger picture after its maps.
      *
-     * @param done told on the client thread how it went, with a line for the player
+     * @param hashes pictures' hashes
+     * @param keys larger pictures' keys
+     * @return how many joined the queue
      */
-    public void send(Picture picture, BiConsumer<Sent, String> done) {
-        MapArtCache current = cache;
+    public int add(Collection<String> hashes, Collection<String> keys) {
+        MapArtSendQueue current = queue;
+        if (current == null || !canSend()) {
+            say.accept("Map art can be added on " + String.join(" or ", config.servers) + " with a paired game.");
+            return 0;
+        }
+        return current.add(hashes, keys);
+    }
+
+    /** Whether a run of adding goes. */
+    public boolean isAdding() {
+        MapArtSendQueue current = queue;
+        return current != null && current.isRunning();
+    }
+
+    /** How the run goes, e.g. "Adding 7 of 40…"; {@code null} when none goes. */
+    public @Nullable String progress() {
+        MapArtSendQueue current = queue;
+        return current != null && current.isRunning() ? current.progress(clock.getAsLong()) : null;
+    }
+
+    /** Whether a picture's hash or a piece's key waits to be added or is being added. */
+    public boolean isQueued(String id) {
+        MapArtSendQueue current = queue;
+        return current != null && current.isQueued(id);
+    }
+
+    /** Why a picture or piece could not be added, {@code null} when it didn't fail. */
+    public @Nullable String failure(String id) {
+        MapArtSendQueue current = queue;
+        return current == null ? null : current.failure(id);
+    }
+
+    /** Stops the run after the request on its way; the rest stay not sent. */
+    public void cancelAdding() {
+        MapArtSendQueue current = queue;
+        if (current != null) {
+            current.cancel();
+        }
+    }
+
+    /** The Worker's map art requests with this game's token; {@code null} while it can't send. */
+    private MapArtSendQueue.@Nullable Api api() {
         String token = config.pairedToken();
-        Link link = picture.link();
-        byte[] colors = current == null ? null : current.colors(picture.hash());
-        if (current == null || token == null || colors == null || !picture.canAdd()) {
-            done.accept(Sent.FAILED, "This picture can't be sent now.");
-            return;
+        if (token == null || !sync.isActive()) {
+            return null;
         }
-        boolean linkOnly = picture.needsLink();
-        String what = link == null
-                ? picture.name().isEmpty() ? "the picture" : "“" + picture.name() + "”"
-                : (linkOnly ? "the link to " : "the picture of ") + link.describeItem();
-        MapArtReport report = MapArtReport.of(picture, link, colors);
-        CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
-                .reportMapArt(token, report.toJson())
-                .whenCompleteAsync(
-                        (published, error) -> {
-                            if (error != null) {
-                                LOG.warn("Could not send the map art picture", error);
-                                String line = "Could not add the picture: " + reason(SyncApi.cause(error));
-                                say.accept(line);
-                                done.accept(Sent.FAILED, line);
-                                return;
-                            }
-                            boolean live = Boolean.TRUE.equals(published);
-                            current.sent(picture.hash(), link, report.seen(), live, clock.getAsLong());
-                            String line = live
-                                    ? "Added " + what + " to PVC Trades. The website shows it within a few minutes."
-                                    : "Sent " + what + " for review: the website shows it"
-                                            + " once the site owner trusts your account.";
-                            say.accept(line);
-                            done.accept(live ? Sent.PUBLISHED : Sent.PENDING, line);
-                        },
-                        Minecraft.getInstance());
+        return new MapArtSendQueue.Api() {
+            @Override
+            public CompletableFuture<Boolean> picture(JsonObject body) {
+                return syncApi().reportMapArt(token, body);
+            }
+
+            @Override
+            public CompletableFuture<Boolean> piece(JsonObject body) {
+                return syncApi().reportMapArtPiece(token, body);
+            }
+        };
     }
 
-    /**
-     * Adds a larger picture: its maps the website lacks, then the piece. One at a time.
-     *
-     * @param done told on the client thread how it went, with a line for the player
-     */
-    public void sendPiece(Piece piece, BiConsumer<Sent, String> done) {
-        MapArtCache current = cache;
-        String token = config.pairedToken();
-        PieceUpload running = upload;
-        if (current == null || token == null || !piece.canAdd()) {
-            done.accept(Sent.FAILED, "This larger picture can't be sent now.");
-            return;
+    private SyncApi syncApi() {
+        SyncApi current = syncApi;
+        if (current == null || !config.syncUrl.equals(syncApiUrl)) {
+            current = new SyncApi(URI.create(config.syncUrl), userAgent);
+            syncApi = current;
+            syncApiUrl = config.syncUrl;
         }
-        if (running != null && !running.isFinished()) {
-            done.accept(Sent.FAILED, "Wait until the larger picture being added is in.");
-            return;
-        }
-        PieceUpload next = new PieceUpload(
-                new SyncApi(URI.create(config.syncUrl), userAgent),
-                token,
-                current,
-                piece,
-                clock,
-                Minecraft.getInstance(),
-                (sent, line) -> {
-                    say.accept(line);
-                    done.accept(sent, line);
-                });
-        upload = next;
-        next.start();
+        return current;
     }
-
-    /** How adding a larger picture goes, e.g. "Adding 3 of 7…"; {@code null} when it isn't being added. */
-    public @Nullable String pieceProgress(String key) {
-        PieceUpload running = upload;
-        return running != null && !running.isFinished() && running.key().equals(key) ? running.progress() : null;
-    }
-
     /** Links a picture as the player chose; the website's index is checked for it at the next look. */
     public void link(Picture picture, @Nullable Link link) {
         MapArtCache current = cache;
@@ -437,6 +442,11 @@ public final class MapArtController {
             cacheServer = name;
             markedRevision = -1;
             linkedAt = -1;
+            MapArtSendQueue previous = queue;
+            if (previous != null) {
+                previous.cancel();
+            }
+            queue = new MapArtSendQueue(current, pacer, Minecraft.getInstance(), result -> say.accept(result.text()));
         }
         return current;
     }
@@ -688,17 +698,5 @@ public final class MapArtController {
     private static String name(ItemStack stack) {
         Component custom = stack.getCustomName();
         return custom == null ? "" : custom.getString();
-    }
-
-    /** Why a request failed, for the chat. */
-    static String reason(Throwable cause) {
-        if (cause instanceof SyncApi.SyncApiException refused) {
-            return switch (refused.status()) {
-                case 401 -> "this game's pairing is no longer valid.";
-                case 429 -> "too many pictures added. Wait a minute and try again.";
-                default -> "the server refused it (" + refused.getMessage() + ").";
-            };
-        }
-        return "could not reach the sync server.";
     }
 }
