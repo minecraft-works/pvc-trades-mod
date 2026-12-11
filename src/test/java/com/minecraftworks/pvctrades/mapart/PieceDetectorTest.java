@@ -33,7 +33,7 @@ class PieceDetectorTest {
                 map(10, 65, 1, "west", "b", 5, "Sunset"),
                 map(10, 65, 0, "west", "a", 0, "Sunset"),
                 empty(10, 64, 0, "west"),
-                map(10, 64, 1, "west", "c", 3, "Other"));
+                map(10, 64, 1, "west", "c", 3, "Sunset 2"));
 
         List<PieceDetector.Found> found = DETECTOR.find(frames);
 

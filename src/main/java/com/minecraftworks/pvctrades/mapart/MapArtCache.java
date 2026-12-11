@@ -343,7 +343,8 @@ public final class MapArtCache {
 
     /**
      * Keeps a larger picture its maps' names make ({@link NamePieces}), unless one with these maps is known already
-     * (found on a wall, or forgotten), or a bigger one holds them. Its place is where its top-left map was seen.
+     * (found on a wall, or forgotten), or a bigger one holds them. Names that fill their whole grid win over a wall of
+     * the same maps laid out otherwise. Its place is where its top-left map was seen.
      *
      * @return whether the cache didn't have it
      */
@@ -355,16 +356,23 @@ public final class MapArtCache {
         }
         Set<String> hashes = found.layout().hashes();
         for (Piece known : pieces.values()) {
-            if (known.layout().hashes().equals(hashes)) {
+            boolean beaten = found.decisive()
+                    && known.source() == Piece.Source.FRAME
+                    && known.state() != Picture.State.FORGOTTEN
+                    && !sameArrangement(known.layout(), found.layout());
+            if (known.layout().hashes().equals(hashes) && !beaten) {
                 return false;
             }
         }
-        return keep(new Piece(found.layout(), found.name(), topLeft.seen(), now, Piece.Source.NAME), now);
+        Piece piece = new Piece(found.layout(), found.name(), topLeft.seen(), now, Piece.Source.NAME);
+        piece.setNamesDecide(found.decisive());
+        return keep(piece, now);
     }
 
     /**
-     * Whether a bigger larger picture that isn't forgotten holds all of this one's maps, or one found on a wall holds
-     * the same maps as this one by names: then this one is a part of it, never sent.
+     * Whether a bigger larger picture that isn't forgotten holds all of this one's maps, or another holds the same
+     * maps and wins (a wall over names that leave places open, names that fill their grid over a wall): then this one
+     * is a part of it, or wrong, and never sent.
      */
     public boolean isSubPiece(Piece piece) {
         load();
@@ -377,14 +385,39 @@ public final class MapArtCache {
             int otherMaps = other.layout().maps();
             if (other.layout().hashes().containsAll(hashes)
                     && overlaps(piece, other)
-                    && (otherMaps > maps
-                            || (otherMaps == maps
-                                    && piece.source() == Piece.Source.NAME
-                                    && other.source() == Piece.Source.FRAME))) {
+                    && (otherMaps > maps || (otherMaps == maps && beats(other, piece)))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Of two larger pictures of the same maps, whether the first wins: names that say every place win over a wall
+     * that places them otherwise; else the wall (which also knows how each map is turned).
+     */
+    private static boolean beats(Piece winner, Piece loser) {
+        if (winner.source() == loser.source()) {
+            return false;
+        }
+        Piece named = winner.source() == Piece.Source.NAME ? winner : loser;
+        boolean namesWin = named.namesDecide() && !sameArrangement(winner.layout(), loser.layout());
+        return namesWin == (winner == named);
+    }
+
+    /** Whether two layouts put the same maps in the same places, however each is turned. */
+    private static boolean sameArrangement(Piece.Layout first, Piece.Layout second) {
+        if (first.width() != second.width() || first.height() != second.height()) {
+            return false;
+        }
+        for (int i = 0; i < first.cells().size(); i++) {
+            Piece.Cell a = first.cells().get(i);
+            Piece.Cell b = second.cells().get(i);
+            if (a == null ? b != null : b == null || !a.hash().equals(b.hash())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
