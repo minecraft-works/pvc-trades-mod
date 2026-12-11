@@ -141,6 +141,8 @@ public final class Piece {
     }
 
     private Source source = Source.FRAME;
+    /** By names that say every place of its grid as laid out: it wins over a wall of the same maps. */
+    private boolean namesDecide;
 
     Piece(Layout layout, String name, Picture.Seen seen, long firstSeen, Source source) {
         this(layout, name, seen, firstSeen);
@@ -154,6 +156,15 @@ public final class Piece {
         this.seen = seen;
         this.firstSeen = firstSeen;
         this.lastSeen = firstSeen;
+    }
+
+    /** Whether its maps' names say every place of its layout ({@link Source#NAME} only). */
+    public boolean namesDecide() {
+        return namesDecide;
+    }
+
+    void setNamesDecide(boolean decide) {
+        this.namesDecide = decide;
     }
 
     public Source source() {
@@ -249,6 +260,9 @@ public final class Piece {
         json.addProperty("state", state.name().toLowerCase(Locale.ROOT));
         if (source == Source.NAME) {
             json.addProperty("source", "name");
+            if (namesDecide) {
+                json.addProperty("decided", true);
+            }
         }
         if (removedOnSite) {
             json.addProperty("removed", true);
@@ -273,6 +287,8 @@ public final class Piece {
             piece.state = Picture.state(json.get("state").getAsString());
             JsonElement source = json.get("source");
             piece.source = source != null && "name".equals(source.getAsString()) ? Source.NAME : Source.FRAME;
+            JsonElement decided = json.get("decided");
+            piece.namesDecide = piece.source == Source.NAME && decided != null && decided.getAsBoolean();
             JsonElement removed = json.get("removed");
             piece.removedOnSite = removed != null && removed.getAsBoolean();
             piece.places.addAll(MapPlace.listFromJson(json.get("places")));

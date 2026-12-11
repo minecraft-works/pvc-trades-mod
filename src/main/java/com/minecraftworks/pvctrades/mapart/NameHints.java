@@ -38,26 +38,72 @@ public final class NameHints {
     }
 
     private static final String SEPARATOR = "[\\s_-]+";
-    private static final Pattern NUMBERS =
-            Pattern.compile("^(.*?\\S)" + SEPARATOR + "\\(?\\s*(\\d{1,2})\\s*[,_-]\\s*(\\d{1,2})\\s*\\)?$");
+    /** A name before its place, or nothing ("Top_left" alone). */
+    private static final String BASE = "^(?:(.*?\\S)" + SEPARATOR + ")?";
+
+    private static final String TWO_NUMBERS = "\\(?\\s*(\\d{1,2})\\s*[,_-]\\s*(\\d{1,2})\\s*\\)?";
+    private static final String ROW_THEN_COLUMN = "(?:r|row\\s*)(\\d{1,2})\\s*,?\\s*(?:c|col|column\\s*)\\s*(\\d{1,2})";
+    private static final Pattern NUMBERS = Pattern.compile(BASE + TWO_NUMBERS + "$");
     private static final Pattern NUMBERS_BARE =
             Pattern.compile("^(.*?\\S)\\s*\\(\\s*(\\d{1,2})\\s*,\\s*(\\d{1,2})\\s*\\)$");
-    private static final Pattern ROW_COLUMN = Pattern.compile(
-            "^(.*?\\S)" + SEPARATOR + "(?:r|row\\s*)(\\d{1,2})\\s*,?\\s*(?:c|col|column\\s*)\\s*(\\d{1,2})$",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern LETTERS =
-            Pattern.compile("^(.*?\\S)" + SEPARATOR + "([TMBC][LCMR]|C)$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern WORDS = Pattern.compile(
-            "^(.*?\\S)" + SEPARATOR
-                    + "(top|middle|mid|center|centre|bottom)(?:" + SEPARATOR
-                    + "(left|middle|mid|center|centre|right))?$",
-            Pattern.CASE_INSENSITIVE);
-    private static final Map<String, Integer> ROWS = Map.of(
-            "T", 0, "M", 1, "C", 1, "B", 2, "TOP", 0, "MIDDLE", 1, "MID", 1, "CENTER", 1, "CENTRE", 1, "BOTTOM", 2);
+    /** The place first: "0-1 MOON GALAXY", "(2,1) Mural". */
+    private static final Pattern NUMBERS_FIRST = Pattern.compile("^" + TWO_NUMBERS + SEPARATOR + "(.*\\S)$");
+
+    private static final Pattern ROW_COLUMN = Pattern.compile(BASE + ROW_THEN_COLUMN + "$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ROW_COLUMN_FIRST =
+            Pattern.compile("^" + ROW_THEN_COLUMN + SEPARATOR + "(.*\\S)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LETTERS = Pattern.compile(BASE + "([TMBC][LCMR])$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CENTRE_LETTER =
+            Pattern.compile("^(.*?\\S)" + SEPARATOR + "(C)$", Pattern.CASE_INSENSITIVE);
+    private static final String PLACE_WORDS =
+            "(top|middle|mid|center|centre|bottom|bot)(?:" + SEPARATOR + "(left|middle|mid|center|centre|right))?$";
+    /** Only words of a place: "bottom center" is the bottom's middle, not the centre of something named "bottom". */
+    private static final Pattern WORDS_ALONE = Pattern.compile("^()" + PLACE_WORDS, Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern WORDS = Pattern.compile(BASE + PLACE_WORDS, Pattern.CASE_INSENSITIVE);
+    /** A number in a series, not a place: "Beast (2)", "TCU Logo 1", "Choso and Yuji 1/2", "Part 2 of 4". */
+    private static final Pattern SEQUENCE = Pattern.compile(
+            "\\s*(?:\\(\\s*\\d{1,3}\\s*\\)|#?\\d{1,3}(?:\\s*(?:/|of)\\s*\\d{1,3})?)$", Pattern.CASE_INSENSITIVE);
+
+    private static final Map<String, Integer> ROWS = Map.ofEntries(
+            Map.entry("T", 0),
+            Map.entry("M", 1),
+            Map.entry("C", 1),
+            Map.entry("B", 2),
+            Map.entry("TOP", 0),
+            Map.entry("MIDDLE", 1),
+            Map.entry("MID", 1),
+            Map.entry("CENTER", 1),
+            Map.entry("CENTRE", 1),
+            Map.entry("BOTTOM", 2),
+            Map.entry("BOT", 2));
     private static final Map<String, Integer> COLUMNS = Map.of(
             "L", 0, "C", 1, "M", 1, "R", 2, "LEFT", 0, "MIDDLE", 1, "MID", 1, "CENTER", 1, "CENTRE", 1, "RIGHT", 2);
 
     private NameHints() {}
+
+    /**
+     * Whether two neighbours' names make them one series: both unnamed, or named alike once their places and
+     * sequence numbers are left out ("Gay Fiery Raccoon 0_0" and "Gay Fiery Raccoon 1_0", "Choso and Yuji 1/2" and
+     * "2/2", "Top_left" and "Mid_right"), in any case.
+     */
+    public static boolean sameSeries(String first, String second) {
+        boolean firstNamed = !first.isBlank();
+        boolean secondNamed = !second.isBlank();
+        if (firstNamed != secondNamed) {
+            return false;
+        }
+        return !firstNamed || series(first).equals(series(second));
+    }
+
+    /** A name without its place and sequence number, in lower case: what the maps of one picture share. */
+    public static String series(String name) {
+        Hint hint = of(name);
+        String base = hint == null ? name.strip() : hint.base();
+        String series = SEQUENCE.matcher(base).replaceFirst("").strip();
+        // A name that is only a number ("2") stays itself; only a place ("Top_left") is the empty series
+        return (series.isEmpty() && hint == null ? base : series).toLowerCase(Locale.ROOT);
+    }
 
     /** Where a name says its map goes; {@code null} when it says nothing. */
     public static @Nullable Hint of(String name) {
@@ -66,6 +112,10 @@ public final class NameHints {
         if (matcher.matches()) {
             return hint(matcher.group(1), Scheme.ROW_COLUMN, matcher.group(3), matcher.group(2));
         }
+        matcher = ROW_COLUMN_FIRST.matcher(text);
+        if (matcher.matches()) {
+            return hint(matcher.group(3), Scheme.ROW_COLUMN, matcher.group(2), matcher.group(1));
+        }
         matcher = NUMBERS.matcher(text);
         if (!matcher.matches()) {
             matcher = NUMBERS_BARE.matcher(text);
@@ -73,18 +123,26 @@ public final class NameHints {
         if (matcher.matches()) {
             return hint(matcher.group(1), Scheme.NUMBERS, matcher.group(2), matcher.group(3));
         }
+        matcher = NUMBERS_FIRST.matcher(text);
+        if (matcher.matches()) {
+            return hint(matcher.group(3), Scheme.NUMBERS, matcher.group(1), matcher.group(2));
+        }
+        matcher = CENTRE_LETTER.matcher(text);
+        if (matcher.matches()) {
+            return grid(matcher.group(1), 1, 1);
+        }
         matcher = LETTERS.matcher(text);
         if (matcher.matches()) {
             String code = matcher.group(2).toUpperCase(Locale.ROOT);
-            if (code.equals("C")) {
-                return grid(matcher.group(1), 1, 1);
-            }
             return grid(
                     matcher.group(1),
                     COLUMNS.getOrDefault(code.substring(1), 1),
                     ROWS.getOrDefault(code.substring(0, 1), 1));
         }
-        matcher = WORDS.matcher(text);
+        matcher = WORDS_ALONE.matcher(text);
+        if (!matcher.matches()) {
+            matcher = WORDS.matcher(text);
+        }
         if (matcher.matches()) {
             String row = matcher.group(2).toUpperCase(Locale.ROOT);
             @Nullable String column = matcher.group(3);
@@ -95,11 +153,11 @@ public final class NameHints {
         return null;
     }
 
-    private static Hint grid(String base, int column, int row) {
-        return new Hint(base.strip(), Scheme.GRID, column, row);
+    private static Hint grid(@Nullable String base, int column, int row) {
+        return new Hint(base == null ? "" : base.strip(), Scheme.GRID, column, row);
     }
 
-    private static Hint hint(String base, Scheme scheme, String column, String row) {
-        return new Hint(base.strip(), scheme, Integer.parseInt(column), Integer.parseInt(row));
+    private static Hint hint(@Nullable String base, Scheme scheme, String column, String row) {
+        return new Hint(base == null ? "" : base.strip(), scheme, Integer.parseInt(column), Integer.parseInt(row));
     }
 }

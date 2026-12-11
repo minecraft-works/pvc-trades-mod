@@ -90,7 +90,8 @@ class NamePiecesTest {
         assertNull(NameHints.of("Sunset"));
         assertNull(NameHints.of("Story 1/4"));
         assertNull(NameHints.of("Part 2 of 4"));
-        assertNull(NameHints.of("TL"));
+        assertNull(NameHints.of("C"));
+        assertNull(NameHints.of("Bottle"));
         assertEquals("napoleon\nNUMBERS", NameHints.of("NAPOLEON 0_0").group());
     }
 

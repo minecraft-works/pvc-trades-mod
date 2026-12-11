@@ -13,19 +13,16 @@ import org.jspecify.annotations.Nullable;
 /**
  * Finds larger pictures on walls: item frames facing the same way on one plane whose maps continue each other across
  * their seams, at least two maps, at most {@link Piece#MAX_SIDE} across and down. Neighbours alone are not enough
- * (two signs hang side by side): a seam joins when the pixels on both sides match ({@link #CONTINUOUS}), splits when
- * they clearly don't ({@link #BROKEN}), and otherwise (a plain edge, or in between) joins only maps made one after
- * the other ({@link #NEAR_IDS}) or named alike. Only walls: a frame on a floor or ceiling turns its map with the
- * frame's rotation in a way not modelled, so a floor or ceiling is tried every way round (see {@link #floor}).
+ * (separate pictures hang edge to edge in shops): a seam joins when shapes and colours go on across it as they do
+ * inside the maps ({@link MapEdges.Seam#strong()}). Otherwise only maps of one series join (both unnamed and made one
+ * after the other, {@link #NEAR_IDS}, or named alike but for their place, {@link NameHints#series}), unless the seam
+ * is clearly broken. A frame on a floor or ceiling turns its map with the frame's rotation in a way not modelled, so
+ * a floor or ceiling is tried every way round (see {@link #floor}).
  */
 public final class PieceDetector {
     /** Least maps in a larger picture. */
     static final int MIN_MAPS = 2;
-    /** A seam whose pixel pairs match at least this share joins. */
-    static final double CONTINUOUS = 0.6;
-    /** A seam whose pixel pairs match less than this share splits. */
-    static final double BROKEN = 0.3;
-    /** Maps whose ids are at most this far apart were made together: an unclear seam between them joins. */
+    /** Unnamed maps whose ids are at most this far apart were made together: an unclear seam between them joins. */
     static final int NEAR_IDS = 256;
     /** Seams remembered, so a wall in view isn't compared again every second. */
     private static final int MAX_SEAMS = 4_096;
@@ -338,7 +335,9 @@ public final class PieceDetector {
     }
 
     /**
-     * Whether two neighbouring maps are one picture.
+     * Whether two neighbouring maps are one picture: a strong seam always joins; otherwise only maps of one series
+     * join (named alike but for their place, or both unnamed and made one after the other), unless the seam is
+     * clearly broken. Maps named differently, or a named one beside an unnamed one, need a strong seam.
      *
      * @param first the left (or upper) one
      * @param across side by side, else one over the other
@@ -350,18 +349,18 @@ public final class PieceDetector {
             return first.waiting() || second.waiting();
         }
         MapEdges.Seam seam = seam(firstHash, first.rotation(), secondHash, second.rotation(), across);
-        if (seam != null && seam.informative()) {
-            if (seam.continuity() >= CONTINUOUS) {
-                return true;
-            }
-            if (seam.continuity() < BROKEN) {
-                return false;
-            }
+        if (seam != null && seam.strong()) {
+            return true;
         }
-        boolean known = first.mapId() != UNKNOWN_ID && second.mapId() != UNKNOWN_ID;
-        return (known && Math.abs((long) first.mapId() - second.mapId()) <= NEAR_IDS)
-                || (!first.name().isBlank()
-                        && first.name().strip().equals(second.name().strip()));
+        if ((seam != null && seam.broken()) || !NameHints.sameSeries(first.name(), second.name())) {
+            return false;
+        }
+        if (!first.name().isBlank()) {
+            return true;
+        }
+        return first.mapId() != UNKNOWN_ID
+                && second.mapId() != UNKNOWN_ID
+                && Math.abs((long) first.mapId() - second.mapId()) <= NEAR_IDS;
     }
 
     private MapEdges.@Nullable Seam seam(
@@ -414,10 +413,11 @@ public final class PieceDetector {
                     continue;
                 }
                 cells.add(new Piece.Cell(hash, Math.floorMod(frame.rotation(), QUARTER_TURNS)));
-                if (!frame.name().isBlank()) {
-                    // "Napoleon 1_0" and "Napoleon 0_0" are both "Napoleon"
-                    NameHints.Hint hint = NameHints.of(frame.name());
-                    names.merge(hint == null ? frame.name().strip() : hint.base(), 1, Integer::sum);
+                // "Napoleon 1_0" and "Napoleon 0_0" are both "Napoleon"; "Top_left" names nothing
+                NameHints.Hint hint = NameHints.of(frame.name());
+                String name = hint == null ? frame.name().strip() : hint.base();
+                if (!name.isEmpty()) {
+                    names.merge(name, 1, Integer::sum);
                 }
             }
         }
