@@ -88,6 +88,8 @@ public final class Picture {
     private @Nullable Link sentLink;
     /** Whether the website shows it with its linked item. */
     private boolean linkOnSite;
+    /** The frame places reported for it, oldest first. */
+    private final List<MapPlace> places = new ArrayList<>();
 
     Picture(String hash, Seen seen, long firstSeen) {
         this.hash = hash;
@@ -169,6 +171,20 @@ public final class Picture {
     /** Whether Add has something to send: the picture, or its link. */
     public boolean canAdd() {
         return state == State.NEW || needsLink();
+    }
+
+    /** The frame places reported for it: sent with it, or with {@code POST /map-art/seen}. */
+    public List<MapPlace> reportedPlaces() {
+        return Collections.unmodifiableList(places);
+    }
+
+    /** Whether it was sent and a frame here is far from every place reported for it: a place to report. */
+    public boolean isNewPlace(MapPlace place) {
+        return isSent() && !place.isNearAny(places);
+    }
+
+    void reported(MapPlace place) {
+        MapPlace.remember(places, place);
     }
 
     /** Linked, sent or on the website: the cache keeps it whatever its age. */
@@ -273,6 +289,9 @@ public final class Picture {
         if (linkOnSite) {
             json.addProperty("linkOnSite", true);
         }
+        if (!places.isEmpty()) {
+            json.add("places", MapPlace.toJson(places));
+        }
         return json;
     }
 
@@ -309,6 +328,7 @@ public final class Picture {
             }
             picture.state = state(json.get("state").getAsString());
             picture.sentLink = Link.fromJson(json.get("sentLink"));
+            picture.places.addAll(MapPlace.listFromJson(json.get("places")));
             picture.linkOnSite =
                     json.has("linkOnSite") && json.get("linkOnSite").getAsBoolean();
             return picture;

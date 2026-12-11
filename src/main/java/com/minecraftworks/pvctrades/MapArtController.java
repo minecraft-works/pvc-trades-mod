@@ -60,6 +60,7 @@ import com.minecraftworks.pvctrades.mapart.MapColors;
 import com.minecraftworks.pvctrades.mapart.Picture;
 import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.mapart.PieceDetector;
+import com.minecraftworks.pvctrades.mapart.PlaceQueue;
 import com.minecraftworks.pvctrades.report.ShopReport;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
@@ -76,6 +77,10 @@ public final class MapArtController {
     private static final int SCAN_TICKS = 20;
     /** The website's index is edge-cached this long: asking more often gains nothing. */
     static final long INDEX_REFRESH_MS = 5 * 60 * 1000;
+    /** Frame places go to the website at most this often. */
+    static final long PLACES_EVERY_MS = 60 * 1000;
+
+    private static final int BAD_REQUEST = 400;
     /** How long leaving the game waits for the cache's files to be written. */
     private static final long FLUSH_SECONDS = 5;
 
@@ -124,6 +129,8 @@ public final class MapArtController {
     private @Nullable String cacheServer;
     private @Nullable TradeWindow window;
     private @Nullable PieceUpload upload;
+    private long lastPlacesSent = Long.MIN_VALUE;
+    private boolean sendingPlaces;
     /** The website's index, once fetched. */
     private @Nullable MapArtIndex index;
 
@@ -200,7 +207,48 @@ public final class MapArtController {
         }
         tell(current, now);
         updateButton(current);
+        reportPlaces(current, now);
         current.saveIfDue(now);
+    }
+
+    /**
+     * Sends the frame places of sent pictures and pieces seen far from where they were reported
+     * ({@code POST /map-art/seen}): at most once a minute, a request at a time, only on the trade server with a paired
+     * game. Kept for the next try after a failure or 429; dropped when the Worker refuses them (400).
+     */
+    private void reportPlaces(MapArtCache current, long now) {
+        String token = config.pairedToken();
+        if (sendingPlaces
+                || token == null
+                || !sync.isActive()
+                || (lastPlacesSent != Long.MIN_VALUE && now - lastPlacesSent < PLACES_EVERY_MS)) {
+            return;
+        }
+        List<PlaceQueue.Entry> batch = current.placesDue();
+        if (batch.isEmpty()) {
+            return;
+        }
+        lastPlacesSent = now;
+        sendingPlaces = true;
+        CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
+                .reportMapArtSeen(token, PlaceQueue.toJson(batch))
+                .whenCompleteAsync(
+                        (published, error) -> {
+                            sendingPlaces = false;
+                            if (error == null) {
+                                current.placesReported(batch, clock.getAsLong());
+                            } else if (SyncApi.cause(error) instanceof SyncApi.SyncApiException refused
+                                    && refused.status() == BAD_REQUEST) {
+                                LOG.warn(
+                                        "The sync server refused {} map art places: {}",
+                                        batch.size(),
+                                        refused.getMessage());
+                                current.placesDropped(batch);
+                            } else {
+                                LOG.debug("Map art places not sent, kept for later: {}", error.toString());
+                            }
+                        },
+                        Minecraft.getInstance());
     }
 
     /** The player left the server: the cache is saved and let go. */
@@ -305,8 +353,9 @@ public final class MapArtController {
         String what = link == null
                 ? picture.name().isEmpty() ? "the picture" : "“" + picture.name() + "”"
                 : (linkOnly ? "the link to " : "the picture of ") + link.describeItem();
+        MapArtReport report = MapArtReport.of(picture, link, colors);
         CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
-                .reportMapArt(token, MapArtReport.of(picture, link, colors).toJson())
+                .reportMapArt(token, report.toJson())
                 .whenCompleteAsync(
                         (published, error) -> {
                             if (error != null) {
@@ -317,7 +366,7 @@ public final class MapArtController {
                                 return;
                             }
                             boolean live = Boolean.TRUE.equals(published);
-                            current.sent(picture.hash(), link, live, clock.getAsLong());
+                            current.sent(picture.hash(), link, report.seen(), live, clock.getAsLong());
                             String line = live
                                     ? "Added " + what + " to PVC Trades. The website shows it within a few minutes."
                                     : "Sent " + what + " for review: the website shows it"

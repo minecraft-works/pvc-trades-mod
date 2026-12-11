@@ -28,6 +28,11 @@ public final class MapArtPieceReport {
         this.seen = seen;
     }
 
+    /** The top-left frame's block, as sent. */
+    public Picture.Seen seen() {
+        return seen;
+    }
+
     public static MapArtPieceReport of(Piece piece) {
         return new MapArtPieceReport(piece.layout(), piece.name(), piece.seen());
     }
