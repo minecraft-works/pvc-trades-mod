@@ -99,9 +99,16 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   ("RickMap: Bottom Left" → base "RickMap").
 - The list follows the website (ADR-049 §11 in the web repo): `MapArtListing.rows`
   lists the index's pieces that use a collected map as the site lays them out,
-  hides the mod's pieces the site replaced (a site piece shares a map) or
-  removed (`Piece.isRemovedOnSite`, set by `markOnSite` when an on-site piece
-  leaves the index, kept in the cache file), and every map of a listed piece.
+  hides the mod's unsent pieces the site replaced (a site piece shares a map), and
+  every map of a listed piece. A published piece the index doesn't show is settled
+  by `MapArtCache.markOnSite` (index reads after its `sentAt`, a 304 included):
+  covered (`Piece.coveredBy`, the site piece holding the most of its maps) or, after
+  `ON_SITE_WITHIN_MS` (20 min: the index's edge cache) with none of its maps in a site
+  piece, removed (`isRemovedOnSite`; an on-site piece leaving the index at once).
+  Settled pieces are listed muted ("part of X", "removed on site") without claiming
+  their maps, never sent again, and on site again when the index shows their key. The
+  file keeps their state "sent" with `coveredBy`/`removed` beside it, so earlier
+  versions don't resend; an unknown stored state reads as sent ("linked" as new).
   Sending is unchanged: the Worker ignores a mod piece overlapping one laid
   out by hand.
 - Larger pictures come from walls only: a wall's "right" as seen facing it is

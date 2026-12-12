@@ -31,6 +31,10 @@ public final class MapArtListing {
         SENT("sent"),
         /** Sent, waits for review: the site owner doesn't trust the account yet. */
         WAITING("waiting"),
+        /** Sent and published, but the website shows its maps in a piece laid out by hand there, which wins. */
+        COVERED("part of a larger picture"),
+        /** Sent and published, but removed on the website. */
+        REMOVED("removed on site"),
         /** Waits to be sent, or is on its way. */
         SENDING("sending"),
         /** Could not be sent this session. */
@@ -58,6 +62,9 @@ public final class MapArtListing {
      * @param layout a larger picture's frames; a picture alone is one cell
      * @param seen where it was seen, {@code null} when not known (a website's larger picture nobody placed)
      * @param link a picture's link to a shop's item, {@code null} for none (and for larger pictures)
+     * @param sentAt when it was last sent, 0 when not known
+     * @param coveredBy a larger picture's: the name of the website's piece that holds its maps, {@code null} for none
+     * @param removed a larger picture removed on the website
      */
     public record Row(
             String id,
@@ -69,7 +76,10 @@ public final class MapArtListing {
             Picture.@Nullable Seen seen,
             long firstSeen,
             long lastSeen,
-            @Nullable Link link) {
+            @Nullable Link link,
+            long sentAt,
+            @Nullable String coveredBy,
+            boolean removed) {
         /** e.g. "2×2" for a larger picture, empty for a picture. */
         public String size() {
             return piece ? layout.width() + "×" + layout.height() : "";
@@ -86,12 +96,33 @@ public final class MapArtListing {
             if (queued.test(id)) {
                 return Status.SENDING;
             }
+            if (coveredBy != null) {
+                return Status.COVERED;
+            }
+            if (removed) {
+                return Status.REMOVED;
+            }
             return switch (state) {
                 case ON_SITE -> Status.ON_SITE;
                 case SENT -> Status.SENT;
                 case PENDING -> Status.WAITING;
                 default -> Status.NEW;
             };
+        }
+
+        /**
+         * The status as the list says it: "part of Chess" for a covered piece, "sent · shows soon" for what was sent
+         * less than {@link MapArtCache#ON_SITE_WITHIN_MS} ago (the website's index is cached), else its label.
+         */
+        public String statusText(Status status, long now) {
+            String cover = coveredBy;
+            if (status == Status.COVERED && cover != null) {
+                return "part of " + cover;
+            }
+            if (status == Status.SENT && sentAt != 0 && now - sentAt < MapArtCache.ON_SITE_WITHIN_MS) {
+                return "sent · shows soon";
+            }
+            return status.label();
         }
     }
 
@@ -131,15 +162,22 @@ public final class MapArtListing {
                     own == null ? shown.seen() : own.seen(),
                     own == null ? shown.at() : own.firstSeen(),
                     own == null ? shown.at() : own.lastSeen(),
-                    null));
+                    null,
+                    0,
+                    null,
+                    false));
         }
         for (Piece piece : mine.values()) {
             Set<String> maps = piece.layout().hashes();
-            // Shown above as the website has it, replaced there by another using its maps, or removed there
-            if (site.containsKey(piece.key()) || piece.isRemovedOnSite() || !Collections.disjoint(maps, onSite)) {
+            boolean settled = piece.isSettledOnSite();
+            // Shown above as the website has it, or (not sent yet) its maps there in another
+            if (site.containsKey(piece.key()) || (!settled && !Collections.disjoint(maps, onSite))) {
                 continue;
             }
-            listed.addAll(maps);
+            // Covered or removed there: its maps are listed as the website shows them, on their own or in its piece
+            if (!settled) {
+                listed.addAll(maps);
+            }
             rows.add(new Row(
                     piece.key(),
                     true,
@@ -150,7 +188,10 @@ public final class MapArtListing {
                     piece.seen(),
                     piece.firstSeen(),
                     piece.lastSeen(),
-                    null));
+                    null,
+                    piece.sentAt(),
+                    piece.coveredBy(),
+                    piece.isRemovedOnSite()));
         }
         for (Picture picture : cache.pictures()) {
             if (!listed.contains(picture.hash())) {
@@ -164,7 +205,10 @@ public final class MapArtListing {
                         picture.seen(),
                         picture.firstSeen(),
                         picture.lastSeen(),
-                        picture.link()));
+                        picture.link(),
+                        picture.sentAt(),
+                        null,
+                        false));
             }
         }
         rows.sort(Comparator.comparingLong(Row::firstSeen).reversed());
@@ -172,18 +216,23 @@ public final class MapArtListing {
     }
 
     /**
-     * The rows whose name or status has the words searched for (any case); all for an empty search.
+     * The rows whose name or status (its label, or as the list says it) has the words searched for (any case); all
+     * for an empty search.
      *
      * @param status a row's status
      */
-    public static List<Row> search(List<Row> rows, String query, Function<Row, Status> status) {
+    public static List<Row> search(List<Row> rows, String query, Function<Row, Status> status, long now) {
         String wanted = query.strip().toLowerCase(Locale.ROOT);
         if (wanted.isEmpty()) {
             return rows;
         }
         return rows.stream()
-                .filter(row -> row.name().toLowerCase(Locale.ROOT).contains(wanted)
-                        || status.apply(row).label().contains(wanted))
+                .filter(row -> {
+                    Status of = status.apply(row);
+                    return row.name().toLowerCase(Locale.ROOT).contains(wanted)
+                            || of.label().contains(wanted)
+                            || row.statusText(of, now).toLowerCase(Locale.ROOT).contains(wanted);
+                })
                 .toList();
     }
 

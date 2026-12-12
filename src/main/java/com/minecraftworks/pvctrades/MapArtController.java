@@ -154,6 +154,8 @@ public final class MapArtController {
     private boolean sendingPlaces;
     /** The website's index, once fetched. */
     private @Nullable MapArtIndex index;
+    /** When the index was last read (a 304 too): what was sent before shows by then, unless removed there. */
+    private long indexReadAt;
 
     private @Nullable MapArtIndexFetcher fetcher;
     private @Nullable String fetcherUrl;
@@ -238,7 +240,7 @@ public final class MapArtController {
         // Only with a fetched index: the empty one before it would show nothing on the website
         MapArtIndex known = index;
         if (known != null && current.revision() != markedRevision) {
-            current.markOnSite(known, now);
+            current.markOnSite(known, indexReadAt, now);
             markedRevision = current.revision();
         }
         if (sending != null
@@ -860,6 +862,9 @@ public final class MapArtController {
                             if (error != null) {
                                 LOG.debug("Map art index not fetched: {}", error.toString());
                             } else if (fetched != null) {
+                                indexReadAt = clock.getAsLong();
+                                // Unchanged (304) or not, it is newer: the pieces sent are looked at again
+                                markedRevision = -1;
                                 fetched.ifPresent(this::accept);
                             }
                         },

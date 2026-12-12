@@ -165,6 +165,24 @@ public record MapArtIndex(List<Shop> shops, Set<String> gallery, Map<String, Sit
         return pieces.containsKey(key);
     }
 
+    /**
+     * The website's larger picture that holds the most of these maps (the first on a tie), {@code null} when none holds
+     * any.
+     */
+    public @Nullable SitePiece covering(Set<String> hashes) {
+        SitePiece best = null;
+        long most = 0;
+        for (SitePiece piece : pieces.values()) {
+            long shared =
+                    piece.layout().hashes().stream().filter(hashes::contains).count();
+            if (shared > most) {
+                most = shared;
+                best = piece;
+            }
+        }
+        return best;
+    }
+
     /** Whether the website's gallery shows the picture. */
     public boolean inGallery(String hash) {
         return gallery.contains(hash);
