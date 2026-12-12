@@ -186,11 +186,8 @@ public final class SyncController implements SyncConnection.Events {
         presence.next(playerName, player, yaw, session.watchers(), System.currentTimeMillis())
                 .ifPresent(connection::send);
         if (previous.isEmpty() && !route.isEmpty()) {
-            Stop first = route.getFirst();
-            String world = first.place().world();
             say.accept("Route: " + route.size() + (route.size() == 1 ? " stop" : " stops") + ". First: "
-                    + RouteText.describe(first)
-                    + (Position.OVERWORLD.equals(world) ? "" : " in the " + RouteText.worldName(world)));
+                    + RouteText.firstStop(route.getFirst()));
         }
         tickOff(cart, collected, player);
         if (!playerNameChecked) {

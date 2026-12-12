@@ -11,6 +11,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
 
+import com.minecraftworks.pvctrades.route.Position;
+
 /**
  * The item frames with locked maps the player passed, so a wall whose frames came in over several looks is still
  * one wall: by world, block and facing, with the map's picture, id, name and the frame's rotation. A frame seen empty,
@@ -156,7 +158,7 @@ public final class FrameMemory {
             try {
                 JsonObject json = entry.getAsJsonObject();
                 Frame frame = new Frame(
-                        json.get("world").getAsString(),
+                        Position.worldId(json.get("world").getAsString()),
                         json.get("x").getAsInt(),
                         json.get("y").getAsInt(),
                         json.get("z").getAsInt(),

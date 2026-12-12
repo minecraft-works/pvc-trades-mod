@@ -26,7 +26,7 @@ final class Palette {
 
     /** The colour of a world, so a place's world shows at a glance. */
     static int world(String world) {
-        return switch (world) {
+        return switch (Position.worldId(world)) {
             case Position.NETHER -> NETHER;
             case Position.END -> END;
             default -> OVERWORLD;

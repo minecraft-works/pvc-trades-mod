@@ -8,11 +8,17 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
 
+import com.minecraftworks.pvctrades.route.Position;
+
 /**
  * An item frame's block where a picture or larger picture hangs: a place the website lists as where it can be seen
  * (docs/sync-protocol.md, "Places", in the web repository).
  */
 public record MapPlace(int x, int y, int z, String world) {
+    public MapPlace {
+        world = Position.worldId(world);
+    }
+
     /** A place this close (blocks, on each axis, same world) to one already known is that place. */
     public static final int NEAR_BLOCKS = 8;
 

@@ -133,6 +133,10 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   base) are grouped by the frames they hang in (touching blocks). A frame piece
   with the same maps wins, unless the names fill their grid untransposed
   (`Piece.namesDecide`) and the wall places the maps otherwise.
+- Every world read from synced or website data goes through `Position.worldId` (the website's
+  `getWorldId`: "nether" → `the_nether`, else "end" → `the_end`, else `overworld`): `Position`,
+  `Link`, `Picture.Seen`, `MapPlace` and `MapArtIndex.Shop` do it in their constructors. Older
+  carts hold the shop feed's names ("World", "World_nether").
 - The route's order must match the website's map (same next stop): `RouteOptimizer` is an exact
   port of `src/routing/route-optimizer.ts` (V8's `Math.hypot` to the bit, ties to the earlier
   cart entry, the 2-opt rule and epsilon), and `SyncStore` keeps a collection in the server's

@@ -40,6 +40,10 @@ public record Link(
     /** Most maps in a bundle the protocol takes. */
     public static final int MAX_PARTS = 64;
 
+    public Link {
+        world = Position.worldId(world);
+    }
+
     /** How a picture got its link: the order is how sure it is. */
     public enum Source {
         /** Its custom name equals a filled map a listed shop nearby sells. */

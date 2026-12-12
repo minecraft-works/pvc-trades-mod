@@ -124,6 +124,27 @@ class RoutePlannerTest {
     }
 
     @Test
+    void readsTheFeedsWorldNamesAsTheProtocolsIds() {
+        // Older websites wrote the shop feed's names into the cart
+        Stop stop = Stop.fromCart(ELYTRA, cartValue(1, 100, 200, "World", "Lousy map"));
+        Stop nether = Stop.fromCart("n", cartValue(1, 20, 0, "World_nether", "Quartz"));
+
+        assertEquals(Position.OVERWORLD, stop.place().world());
+        assertTrue(RoutePlanner.hasArrived(stop, new Position(105, 70, 204, Position.OVERWORLD)));
+        assertEquals("1× Lousy map from Ann", RouteText.firstStop(stop));
+        assertEquals(Position.NETHER, nether.place().world());
+        assertEquals(160, SPAWN.distanceTo(nether.place()));
+        assertEquals("1× Quartz from Ann in the Nether", RouteText.firstStop(nether));
+        assertEquals(
+                Position.END,
+                Stop.fromCart("e", cartValue(1, 0, 0, "World_the_end", "Eye"))
+                        .place()
+                        .world());
+        assertEquals(Position.END, Position.worldId("minecraft:the_end"));
+        assertEquals(Position.OVERWORLD, Position.worldId("WORLD"));
+    }
+
+    @Test
     void arrivesWithinEightBlocksBothWaysInTheSameWorld() {
         Stop stop = Stop.fromCart(ELYTRA, Examples.json("value-cart").get("v"));
         assertTrue(RoutePlanner.hasArrived(stop, new Position(105, 70, 204, Position.OVERWORLD)));
