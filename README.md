@@ -109,7 +109,19 @@ of the sync account: don't share it.
 - **Links**: a picture is linked to a listed shop's map or bundle (of any colour)
   exactly when that shop's trade window offers it, else by its name when a shop within
   16 blocks sells a map of that name; a link learnt after the picture was sent is sent
-  again with it.
+  again with it, also when the website has the picture already. The server sends no
+  pictures of the maps in a window's bundles (nor of its single maps), but copies share a
+  map id, so a slot whose map the mod saw elsewhere (the shop's wall) is linked by its id;
+  a map sold on its own and in a bundle keeps its first bundle slot. Any trade window
+  opened within 3 seconds of using an entity or a block counts, a shopkeeper without a
+  name tag or a sign shop too (the **Add to PVC Trades** button still needs a name tag);
+  its offers are looked at as soon as they come, then every second while it is open.
+- **Bundles**: when a listed shop's trade window offers bundles that hold maps, the mod
+  tells the website which (`POST /map-art/bundles`: each bundle's type, name and how many
+  maps it holds), so a bundle shows a greyed picture icon while nobody has sent its maps'
+  pictures. Once per shop a session, and again only when its list changes; one request
+  per window opening at most, paced with the other map art requests, tried again a
+  minute after a network or server error, dropped when refused.
 - **Found**: the server only sends a map's picture near you, so what matters while you
   play is that it was found: it is saved to disk within about a second, and sending goes
   on by itself in the background (also after you quit, next time). Top right, under the
@@ -121,7 +133,9 @@ of the sync account: don't share it.
 - **Chat**: at most one short line every 30 seconds, however many pictures come: "Map
   art: 7 new found (saved). **[View]**" (a setting turns it off). Sending isn't told in the
   chat, except once when it stops for good: the account may not add map art (403), or
-  the game isn't paired.
+  the game isn't paired. The same setting gives a listed shop's trade window that offers
+  map art one line when it opens: "Map art here: 2 maps, 3 bundles (11 maps) · 9 pictures
+  known" (known: the mod has the picture of that map id).
 - **The list** (`/pvctrades maps`): one line per picture or larger picture (its maps
   aren't listed again): name, size (2×2), status (new, sending, sent, waiting for review,
   on site, failed) and when last seen, newest first, with a search box (names or status)

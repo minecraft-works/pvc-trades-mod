@@ -45,7 +45,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── RouteHud.java         The route panel: the open stops (HudElementRegistry)
 ├── WorldMarkerHud.java   Markers at places' screen positions: the next stop, the shops' deals
 ├── DealsController.java  Fetches the shop deals, works out the visible shops (ray casts)
-├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list
+├── ShopReporter.java     "Add to PVC Trades" on the trade window of a shopkeeper the shop deals don't list; hands every trade window opened after using an entity or block to map art
 ├── MapArtController.java Collects map art pictures once a second (inventory, item frames, item displays, trade window), finds larger pictures, sends everything by itself, the chat line
 ├── MapArtScreen.java     The map art list (/pvctrades maps): one line per picture or larger picture (ObjectSelectionList), search, status counts, one preview
 ├── MapArtPreview.java    The list's preview textures (DynamicTexture, the game's map palette): a few at most, released on close
@@ -60,7 +60,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
-├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, following the website's pieces; search, counts), FoundIndicator (the HUD's found count and its window), SendProgress (the list header's sending batch, ETA, rate limit wait), MapArtIndex (with the website's pieces' layouts, SitePiece); network: MapArtIndexFetcher
+├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), TradeWindowMaps (a trade window's maps and bundles: exact links, its chat line), MapArtBundleReport and MapArtBundleQueue (POST /map-art/bundles: a listed shop's bundles of maps, once a session and when they change), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, following the website's pieces; search, counts), FoundIndicator (the HUD's found count and its window), SendProgress (the list header's sending batch, ETA, rate limit wait), MapArtIndex (with the website's pieces' layouts, SitePiece); network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
 src/test/                 JUnit tests of the pure packages; protocol, shop deals and map art examples in resources
 src/gametest/             Client game test (its own mod, pvctrades-gametest; never published)
@@ -73,7 +73,7 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   clear of each other and of the panel (`HudBox`).
 - `sync/`, `route/`, `deals/`, `report/`, `mapart/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
-- Every map art request (`/map-art`, `/map-art/piece`, `/map-art/seen`) asks the
+- Every map art request (`/map-art`, `/map-art/piece`, `/map-art/seen`, `/map-art/bundles`) asks the
   one `RequestPacer` first: the Worker allows 30 a minute for all three.
 - Map art (ADR-049 in the web repo) is collected only on the trade server and
   sent by itself with a paired game (`MapArtSendQueue.fill`), only once the

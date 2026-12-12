@@ -143,6 +143,40 @@ class MapArtSendQueueTest {
     }
 
     @Test
+    void aPictureOnTheWebsiteOfferedInABundleIsSentAgainWithItsSlot() {
+        String hash = pictures(1).getFirst();
+        Position shop = new Position(-71, 51, 50, Position.OVERWORLD);
+        Link single = Link.map(shop, "Garden 1", Link.Source.TRADE);
+        cache.offer(1, single, 0);
+        cache.sent(hash, single, true, 0);
+        MapArtIndex index = new MapArtIndex(
+                List.of(new MapArtIndex.Shop(
+                        -71,
+                        51,
+                        50,
+                        Position.OVERWORLD,
+                        List.of(new MapArtIndex.Item("FILLED_MAP", "Garden 1", List.of(hash))))),
+                Set.of(hash),
+                Map.of());
+        cache.markOnSite(index, 0);
+        queue.fill(0);
+        assertEquals(0, queue.waiting());
+
+        // Its map id (known from a frame) is in a bundle a trade window offers: the slot is news to the website
+        cache.offer(1, Link.bundle(shop, "RED_BUNDLE", "Garden", 2, 4, Link.Source.TRADE), 1_000);
+        cache.markOnSite(index, 1_000);
+        run(1_000, 1_000);
+
+        JsonObject body = api.sent.getFirst();
+        assertEquals("RED_BUNDLE", body.getAsJsonObject("item").get("type").getAsString());
+        assertEquals(2, body.get("part").getAsInt());
+        assertEquals(4, body.get("parts").getAsInt());
+        assertEquals(Picture.State.ON_SITE, cache.picture(hash).state());
+        queue.fill(2_000);
+        assertEquals(0, queue.waiting());
+    }
+
+    @Test
     void aTooManyWaitsAMinuteAndGoesOn() {
         pictures(2);
         queue.fill(0);
