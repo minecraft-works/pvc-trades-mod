@@ -27,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.level.Level;
 
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 
@@ -38,8 +39,9 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
  * Adds a server shop the website doesn't list: the player right-clicks a shopkeeper, and when its place
  * is not a shop of the shop deals, its trade window gets an "Add to PVC Trades" button that reports
  * every trade it offers ({@code POST /shops}). The website lists it among the admin shops within a few
- * minutes. Only while synced on the trade server. Every trade window of a clicked shopkeeper is also handed to
- * {@link MapArtController}, which looks at its map art offers. Used on the client thread.
+ * minutes. Only while synced on the trade server. Every trade window opened just after using an entity or a block,
+ * with a name tag or not, is also handed to {@link MapArtController}, which looks at its map art offers. Used on the
+ * client thread.
  */
 public final class ShopReporter {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
@@ -52,8 +54,11 @@ public final class ShopReporter {
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 4;
 
-    /** The shopkeeper last clicked: its name tag, block and world, and when. */
-    private record Clicked(String name, BlockPos block, String world, long at) {}
+    /**
+     * What the player last used that may open a trade window: its name tag ({@code null} for none: a shopkeeper whose
+     * shop has no name, or a block such as a sign), block and world, and when.
+     */
+    private record Clicked(@Nullable String name, BlockPos block, String world, long at) {}
 
     private final SyncController controller;
     private final DealsController deals;
@@ -88,19 +93,28 @@ public final class ShopReporter {
         this.clock = clock;
     }
 
-    /** The player used an entity: remember it when it has a name tag, as shopkeepers do, and forget the last one. */
+    /**
+     * The player used an entity: remember it, with its name tag when it has one, as shopkeepers do. One without (a shop
+     * without a name) still opens a trade window whose map art counts, but gets no button.
+     */
     public void used(Entity entity) {
         Component name = entity.getCustomName();
-        clicked = name == null || name.getString().isBlank()
-                ? null
-                : new Clicked(
-                        name.getString(),
-                        entity.blockPosition(),
-                        PvcTradesClient.world(entity.level()),
-                        clock.getAsLong());
+        clicked = new Clicked(
+                name == null || name.getString().isBlank() ? null : name.getString(),
+                entity.blockPosition(),
+                PvcTradesClient.world(entity.level()),
+                clock.getAsLong());
     }
 
-    /** A screen opened: a trade window of an unlisted shopkeeper gets the button; map art looks at its offers. */
+    /** The player used a block: a shop can be a sign or another block, without a name tag. */
+    public void used(BlockPos block, Level level) {
+        clicked = new Clicked(null, block.immutable(), PvcTradesClient.world(level), clock.getAsLong());
+    }
+
+    /**
+     * A screen opened: a trade window opened just after using an entity or block is handed to map art, which looks at
+     * its offers; that of an unlisted shopkeeper with a name tag gets the button.
+     */
     public void opened(Screen screen) {
         if (!(screen instanceof MerchantScreen merchant) || !controller.isInTradeWorld()) {
             return;
@@ -116,14 +130,16 @@ public final class ShopReporter {
         BlockPos block = shop.block();
         Position place = new Position(block.getX(), block.getY(), block.getZ(), shop.world());
         mapArt.tradeWindowOpened(merchant, place);
-        if (!controller.isActive()
+        String name = shop.name();
+        if (name == null
+                || !controller.isActive()
                 || deals.deals().at() == 0
                 || ShopReport.isListed(deals.deals().shops(), place)) {
             return;
         }
         int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
         Button button = Button.builder(
-                        Component.literal("Add to PVC Trades"), pressed -> report(merchant, shop, pressed))
+                        Component.literal("Add to PVC Trades"), pressed -> report(merchant, name, shop, pressed))
                 .bounds((screen.width - BUTTON_WIDTH) / 2, y, BUTTON_WIDTH, BUTTON_HEIGHT)
                 .tooltip(Tooltip.create(Component.literal(
                         "This shop is not on the PVC Trades website. Add it with all its trades, for everyone.")))
@@ -136,7 +152,7 @@ public final class ShopReporter {
         return shop == null || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS ? null : shop;
     }
 
-    private void report(MerchantScreen merchant, Clicked shop, Button button) {
+    private void report(MerchantScreen merchant, String name, Clicked shop, Button button) {
         String token = config.pairedToken();
         if (token == null) {
             return;
@@ -152,7 +168,7 @@ public final class ShopReporter {
             trades.add(new ShopReport.Trade(List.copyOf(costs), item(offer.getResult())));
         }
         BlockPos block = shop.block();
-        ShopReport report = new ShopReport(shop.name(), block.getX(), block.getY(), block.getZ(), shop.world(), trades);
+        ShopReport report = new ShopReport(name, block.getX(), block.getY(), block.getZ(), shop.world(), trades);
         if (!report.isComplete()) {
             say.accept("This shop shows no trades yet: wait a moment and try again.");
             return;

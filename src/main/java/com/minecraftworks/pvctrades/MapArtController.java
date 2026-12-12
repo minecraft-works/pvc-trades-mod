@@ -13,11 +13,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 import com.google.gson.JsonObject;
@@ -44,6 +46,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
@@ -52,10 +55,11 @@ import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.FoundIndicator;
 import com.minecraftworks.pvctrades.mapart.FrameMemory;
 import com.minecraftworks.pvctrades.mapart.Link;
+import com.minecraftworks.pvctrades.mapart.MapArtBundleQueue;
+import com.minecraftworks.pvctrades.mapart.MapArtBundleReport;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapArtIndex;
 import com.minecraftworks.pvctrades.mapart.MapArtIndexFetcher;
-import com.minecraftworks.pvctrades.mapart.MapArtLinker;
 import com.minecraftworks.pvctrades.mapart.MapArtNotice;
 import com.minecraftworks.pvctrades.mapart.MapArtSendQueue;
 import com.minecraftworks.pvctrades.mapart.MapColors;
@@ -66,6 +70,7 @@ import com.minecraftworks.pvctrades.mapart.PieceDetector;
 import com.minecraftworks.pvctrades.mapart.PlaceQueue;
 import com.minecraftworks.pvctrades.mapart.RequestPacer;
 import com.minecraftworks.pvctrades.mapart.SendProgress;
+import com.minecraftworks.pvctrades.mapart.TradeWindowMaps;
 import com.minecraftworks.pvctrades.report.ShopReport;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
@@ -74,7 +79,8 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
  * Collects the map art pictures the server sends (ADR-049 in the web repository): once a second on the trade
  * server it looks at the filled maps in the inventory, in item frames and in an open trade window, keeps the
  * pictures in a cache per server, links them to the listed shops' items, finds the larger pictures, and sends them
- * all to the website by itself (paired games only), with now and then one line in the chat. Used on the client
+ * all to the website by itself (paired games only), with now and then one line in the chat. A listed shop's trade
+ * window that offers map art gets one line in the chat, and its bundles go to the website. Used on the client
  * thread.
  */
 public final class MapArtController {
@@ -126,7 +132,12 @@ public final class MapArtController {
     private @Nullable MapArtCache cache;
     private @Nullable String cacheServer;
     private @Nullable TradeWindow window;
+    /** The trade window whose offers were looked at once: its chat line said, its bundles queued. */
+    private @Nullable MerchantScreen looked;
+
     private final RequestPacer pacer = new RequestPacer();
+    private final Executor clientThread = task -> Minecraft.getInstance().execute(task);
+    private MapArtBundleQueue bundles = new MapArtBundleQueue(pacer, clientThread);
     private @Nullable MapArtSendQueue queue;
     private final PieceDetector detector = new PieceDetector(MapArtController::rgb, hash -> {
         MapArtCache current = cache;
@@ -196,13 +207,16 @@ public final class MapArtController {
         }
         MapArtCache current = cache(client);
         long now = clock.getAsLong();
+        // Before the pictures: a shop's bundles are one request, which a long queue of pictures would hold back
+        bundles.tick(now, bundlesApi());
         MapArtSendQueue sending = queue;
         if (sending != null) {
             MapArtSendQueue.Api api = api();
             sending.tick(now, api);
             followProgress(sending, api == null, now);
         }
-        if (++ticks % SCAN_TICKS != 0) {
+        // A trade window is looked at as soon as its offers come, not up to a second later: it may close by then
+        if (++ticks % SCAN_TICKS != 0 && !offersCame(client)) {
             return;
         }
         List<PieceDetector.Frame> waiting = new ArrayList<>();
@@ -297,7 +311,9 @@ public final class MapArtController {
         cache = null;
         cacheServer = null;
         window = null;
+        looked = null;
         queue = null;
+        bundles = new MapArtBundleQueue(pacer, clientThread);
         hashes.clear();
         unlockedHashes.clear();
         notice.clear();
@@ -377,9 +393,21 @@ public final class MapArtController {
         io.shutdown();
     }
 
-    /** A trade window opened, of the shopkeeper at a place: its offers are looked at with the rest. */
+    /**
+     * A trade window opened, of the shopkeeper at a place: its offers are looked at as soon as they come, then with the
+     * rest. The same window again (rebuilt on a resize) is the same opening.
+     */
     public void tradeWindowOpened(MerchantScreen screen, Position shopkeeper) {
         window = new TradeWindow(screen, shopkeeper);
+    }
+
+    /** Whether the open trade window's offers came and weren't looked at yet. */
+    private boolean offersCame(Minecraft client) {
+        TradeWindow open = window;
+        return open != null
+                && !open.screen().equals(looked)
+                && open.screen().equals(client.screen)
+                && !open.screen().getMenu().getOffers().isEmpty();
     }
 
     /** The cache of the server the player is on; {@code null} when not on the trade server. */
@@ -441,6 +469,15 @@ public final class MapArtController {
                 return syncApi().reportMapArtPiece(token, body);
             }
         };
+    }
+
+    /** {@code POST /map-art/bundles} with this game's token; {@code null} while it can't send. */
+    private @Nullable Function<JsonObject, CompletableFuture<Boolean>> bundlesApi() {
+        String token = config.pairedToken();
+        if (token == null || !sync.isActive()) {
+            return null;
+        }
+        return body -> syncApi().reportMapArtBundles(token, body);
     }
 
     private SyncApi syncApi() {
@@ -661,38 +698,50 @@ public final class MapArtController {
         return index < MapColors.PALETTE_SIZE ? MapColor.getColorFromPackedId(index) & RGB : 0;
     }
 
+    /**
+     * Collects and links the maps a trade window offers, as themselves or in bundles (their pictures are known by map
+     * id when the server sent them elsewhere, e.g. on the shop's wall). The first look once its offers came says in
+     * the chat what map art a listed shop offers and queues its bundles for the website.
+     */
     private void scanOffers(
             ClientLevel level, MapArtCache cache, TradeWindow open, Picture.Seen seen, long now, List<String> added) {
-        List<ShopDeals.Shop> shops = deals.deals().shops();
-        for (MerchantOffer offer : open.screen().getMenu().getOffers()) {
+        List<TradeWindowMaps.Offer> offers = new ArrayList<>();
+        List<ItemStack> maps = new ArrayList<>();
+        MerchantOffers all = open.screen().getMenu().getOffers();
+        for (MerchantOffer offer : all) {
             ItemStack result = offer.getResult();
-            String name = name(result);
-            if (result.is(Items.FILLED_MAP)) {
-                MapId id = result.get(DataComponents.MAP_ID);
-                if (id != null) {
-                    offer(cache, id, MapArtLinker.exact(shops, open.shopkeeper(), Link.FILLED_MAP, name, null, null));
-                    see(level, cache, result, seen, true, now, added);
-                }
+            boolean map = result.is(Items.FILLED_MAP);
+            List<ItemStack> held = map ? List.of(result) : bundled(result);
+            if (held.isEmpty()) {
                 continue;
             }
-            List<ItemStack> maps = bundled(result);
-            String type = itemType(result);
-            for (int part = 0; part < maps.size(); part++) {
-                ItemStack map = maps.get(part);
-                MapId id = map.get(DataComponents.MAP_ID);
-                if (id == null) {
-                    continue;
-                }
-                offer(cache, id, MapArtLinker.exact(shops, open.shopkeeper(), type, name, part, maps.size()));
-                see(level, cache, map, seen, true, now, added);
+            List<@Nullable Integer> ids = new ArrayList<>();
+            for (ItemStack stack : held) {
+                MapId id = stack.get(DataComponents.MAP_ID);
+                ids.add(id == null ? null : id.id());
             }
+            offers.add(new TradeWindowMaps.Offer(map ? Link.FILLED_MAP : itemType(result), name(result), ids));
+            maps.addAll(held);
         }
-    }
-
-    private void offer(MapArtCache cache, MapId id, @Nullable Link link) {
-        if (link != null) {
-            cache.offer(id.id(), link, clock.getAsLong());
+        TradeWindowMaps art = TradeWindowMaps.of(offers);
+        List<ShopDeals.Shop> shops = deals.deals().shops();
+        art.links(shops, open.shopkeeper()).forEach((id, link) -> cache.offer(id, link, now));
+        for (ItemStack map : maps) {
+            see(level, cache, map, seen, true, now, added);
         }
+        if (all.isEmpty() || open.screen().equals(looked)) {
+            return;
+        }
+        looked = open.screen();
+        ShopDeals.Shop shop = ShopReport.listedShop(shops, open.shopkeeper());
+        if (shop == null || art.isEmpty()) {
+            return;
+        }
+        String line = art.notice(id -> cache.byMapId(id) != null);
+        if (line != null && config.mapArtNotice) {
+            chat(Component.literal(line).withStyle(ChatFormatting.WHITE));
+        }
+        bundles.offered(MapArtBundleReport.of(shop.place(), art.bundles()), now);
     }
 
     /**
@@ -778,13 +827,17 @@ public final class MapArtController {
                         .withUnderlined(true)
                         .withClickEvent(new ClickEvent.RunCommand("/pvctrades maps"))
                         .withHoverEvent(new HoverEvent.ShowText(Component.literal("List the map art collected"))));
+        chat(Component.literal(text + " ").withStyle(ChatFormatting.WHITE).append(view));
+    }
+
+    /** A line in the chat after "[PVC Trades]". */
+    private static void chat(Component line) {
         Minecraft.getInstance()
                 .gui
                 .getChat()
                 .addMessage(Component.literal("[PVC Trades] ")
                         .withStyle(ChatFormatting.GREEN)
-                        .append(Component.literal(text + " ").withStyle(ChatFormatting.WHITE))
-                        .append(view));
+                        .append(line));
     }
 
     private void fetchIndex(long now) {

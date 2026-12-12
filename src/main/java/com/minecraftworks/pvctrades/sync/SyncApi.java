@@ -147,6 +147,15 @@ public final class SyncApi {
         return publish("map-art/seen", token, places);
     }
 
+    /**
+     * Tells the bundles of map art a listed shop sells ({@code POST /map-art/bundles}, game mods only).
+     *
+     * @return true when published, false when they wait for review (202)
+     */
+    public CompletableFuture<Boolean> reportMapArtBundles(String token, JsonObject bundles) {
+        return publish("map-art/bundles", token, bundles);
+    }
+
     /** A report that is published (204) or waits for review (202). */
     private CompletableFuture<Boolean> publish(String path, String token, JsonObject body) {
         HttpRequest request = request(path)
