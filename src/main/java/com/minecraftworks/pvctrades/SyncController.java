@@ -17,7 +17,9 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.minecraftworks.pvctrades.route.LiveRoute;
 import com.minecraftworks.pvctrades.route.Position;
+import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.route.RoutePlanner;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
@@ -46,7 +48,9 @@ public final class SyncController implements SyncConnection.Events {
 
     private boolean onTradeServer;
     private boolean inSingleplayer;
+    private final LiveRoute live = new LiveRoute();
     private List<Stop> route = List.of();
+    private RoutePlan.Mode mode = RoutePlan.Mode.DYNAMIC;
     private Set<String> reached = Set.of();
     private boolean playerNameChecked;
 
@@ -96,7 +100,7 @@ public final class SyncController implements SyncConnection.Events {
             connection.stop();
             session.disconnected();
             onTradeServer = false;
-            route = List.of();
+            clearRoute();
             reached = Set.of();
         }
     }
@@ -107,7 +111,7 @@ public final class SyncController implements SyncConnection.Events {
         inSingleplayer = false;
         connection.stop();
         session.disconnected();
-        route = List.of();
+        clearRoute();
         reached = Set.of();
     }
 
@@ -166,13 +170,16 @@ public final class SyncController implements SyncConnection.Events {
      */
     public void tick(@Nullable Position player, String playerName, double yaw) {
         if (!onTradeServer || player == null || !config.isPaired()) {
-            route = List.of();
+            clearRoute();
             return;
         }
         Map<String, JsonElement> cart = session.collection("cart");
         Set<String> collected = session.collection("progress").keySet();
         List<Stop> previous = route;
-        route = RoutePlanner.openStops(cart, session.collection("route").get("plan"), collected, player);
+        // Planned again at once when the cart, progress or plan changed, here or on another device
+        RoutePlan plan = plan();
+        mode = plan.mode();
+        route = live.update(cart, plan, collected, player);
         if (!session.isReady()) {
             return;
         }
@@ -198,6 +205,63 @@ public final class SyncController implements SyncConnection.Events {
     /** The open stops in visiting order. */
     public List<Stop> route() {
         return route;
+    }
+
+    /** How the route is ordered: the {@code route.plan} value's mode. */
+    public RoutePlan.Mode routeMode() {
+        return mode;
+    }
+
+    /**
+     * Says how the route is ordered ({@code /pvctrades route}), or switches it and tells every device
+     * ({@code /pvctrades route dynamic|static}). Switching to static keeps the route shown now: the collected stops
+     * first, then the open ones in the order shown.
+     *
+     * @param mode the mode to switch to, {@code null} to only say it
+     */
+    public void routeMode(RoutePlan.@Nullable Mode mode) {
+        if (!config.isPaired()) {
+            say.accept("Not paired: in the web app, Sync → Add a device, then /pvctrades pair <code>.");
+            return;
+        }
+        RoutePlan plan = plan();
+        if (mode == null) {
+            say.accept(describe(plan.mode()) + ". Switch with /pvctrades route dynamic or static.");
+            return;
+        }
+        if (!onTradeServer) {
+            say.accept("The route can be switched on " + String.join(" or ", config.servers) + ".");
+            return;
+        }
+        long now = System.currentTimeMillis();
+        RoutePlan next;
+        if (mode == RoutePlan.Mode.STATIC) {
+            Map<String, JsonElement> cart = session.collection("cart");
+            Set<String> collected = session.collection("progress").keySet();
+            List<String> shown = route.stream().map(Stop::key).toList();
+            next = plan.frozen(cart.keySet(), collected, shown, now);
+        } else {
+            next = plan.withMode(mode, now);
+        }
+        change(List.of(new Entry(
+                "route", "plan", next.toJson(session.collection("route").get("plan")))));
+        say.accept(describe(mode));
+    }
+
+    private RoutePlan plan() {
+        return RoutePlan.parse(session.collection("route").get("plan"));
+    }
+
+    private static String describe(RoutePlan.Mode mode) {
+        return mode == RoutePlan.Mode.STATIC
+                ? "Route: static (keeps its order)"
+                : "Route: dynamic (shortest from where you are)";
+    }
+
+    private void clearRoute() {
+        live.clear();
+        route = List.of();
+        mode = RoutePlan.Mode.DYNAMIC;
     }
 
     public boolean isActive() {
@@ -300,7 +364,7 @@ public final class SyncController implements SyncConnection.Events {
         session.reset();
         config.unpair();
         config.save();
-        route = List.of();
+        clearRoute();
         say.accept(message + " To pair again: /pvctrades pair <code>");
     }
 

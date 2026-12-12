@@ -40,11 +40,8 @@ class RoutePlannerTest {
         return cart;
     }
 
-    private static JsonElement plan(String... keys) {
-        JsonObject plan = new JsonObject();
-        plan.add("order", JsonParser.parseString(new com.google.gson.Gson().toJson(keys)));
-        plan.addProperty("at", 1);
-        return plan;
+    private static RoutePlan plan(RoutePlan.Mode mode, int fixed, String... keys) {
+        return new RoutePlan(List.of(keys), 1, mode, fixed);
     }
 
     private static List<String> keys(List<Stop> stops) {
@@ -62,14 +59,20 @@ class RoutePlannerTest {
     }
 
     @Test
-    void followsThePublishedRouteAndSkipsStaleKeys() {
+    void aStaticRouteKeepsItsOrderAndPlansWhatItLacksFromItsLastStop() {
         Map<String, JsonElement> cart = exampleCart();
         cart.put("b", cartValue(1, 10, 10, Position.OVERWORLD, "Bread"));
-        JsonElement route = Examples.json("value-route").get("v").deepCopy();
-        route.getAsJsonObject().getAsJsonArray("order").add("b");
+        cart.put("far", cartValue(1, 1000, 0, Position.OVERWORLD, "Sand"));
+        cart.put("near", cartValue(1, 120, 200, Position.OVERWORLD, "Dirt"));
+        JsonObject value = Examples.json("value-route").getAsJsonObject("v").deepCopy();
+        value.addProperty("mode", "static");
+        value.getAsJsonArray("order").add("b");
 
-        // The example route also names a Nether trade that is not in the cart
-        assertEquals(List.of(ELYTRA, "b"), keys(RoutePlanner.openStops(cart, route, Set.of(), SPAWN)));
+        // The example route also names a Nether trade that is not in the cart; "far" and "near" go after the
+        // bread, nearest first from it
+        assertEquals(
+                List.of(ELYTRA, "b", "near", "far"),
+                keys(RoutePlanner.openStops(cart, RoutePlan.parse(value), Set.of(), new Position(990, 64, 0, "x"))));
     }
 
     @Test
@@ -78,22 +81,46 @@ class RoutePlannerTest {
         cart.put("zero", cartValue(0, 5, 5, Position.OVERWORLD, "Dirt"));
         cart.put("done", cartValue(1, 6, 6, Position.OVERWORLD, "Sand"));
 
-        List<Stop> open = RoutePlanner.openStops(cart, plan(ELYTRA, "zero", "done"), Set.of("done"), SPAWN);
-
-        assertEquals(List.of(ELYTRA), keys(open));
+        for (RoutePlan.Mode mode : RoutePlan.Mode.values()) {
+            List<Stop> open =
+                    RoutePlanner.openStops(cart, plan(mode, 0, ELYTRA, "zero", "done"), Set.of("done"), SPAWN);
+            assertEquals(List.of(ELYTRA), keys(open));
+        }
     }
 
     @Test
-    void ordersNearestFirstWhenTheRouteLacksACartTrade() {
+    void aDynamicRouteIsTheShortestFromThePlayerWhateverTheOrder() {
         Map<String, JsonElement> cart = exampleCart();
         // 20 Nether blocks are 160 overworld blocks: nearer than the Elytra (about 224), farther than the bread
         cart.put("nether", cartValue(1, 20, 0, Position.NETHER, "Quartz"));
         cart.put("near", cartValue(1, 30, 0, Position.OVERWORLD, "Bread"));
 
-        List<Stop> open = RoutePlanner.openStops(cart, plan(ELYTRA, "nether"), Set.of(), SPAWN);
+        List<String> shortest = List.of("near", "nether", ELYTRA);
+        assertEquals(
+                shortest,
+                keys(RoutePlanner.openStops(
+                        cart, plan(RoutePlan.Mode.DYNAMIC, 0, ELYTRA, "nether", "near"), Set.of(), SPAWN)));
+        assertEquals(shortest, keys(RoutePlanner.openStops(cart, RoutePlan.NONE, Set.of(), SPAWN)));
+        // From the Elytra's shop the other way round
+        assertEquals(
+                List.of(ELYTRA, "nether", "near"),
+                keys(RoutePlanner.openStops(cart, RoutePlan.NONE, Set.of(), new Position(100, 64, 210, "overworld"))));
+    }
 
-        assertEquals(List.of("near", "nether", ELYTRA), keys(open));
-        assertEquals(List.of("near", "nether", ELYTRA), keys(RoutePlanner.openStops(cart, null, Set.of(), SPAWN)));
+    @Test
+    void aDynamicRouteKeepsItsFixedStepsFirstAndPlansTheRestFromTheLastOpenOne() {
+        Map<String, JsonElement> cart = exampleCart();
+        cart.put("step1", cartValue(1, 500, 0, Position.OVERWORLD, "Iron"));
+        cart.put("step2", cartValue(1, -500, 0, Position.OVERWORLD, "Gold"));
+        cart.put("near", cartValue(1, -490, 0, Position.OVERWORLD, "Bread"));
+        RoutePlan plan = plan(RoutePlan.Mode.DYNAMIC, 2, "step1", "step2", ELYTRA, "near");
+
+        // The Elytra (100, 200) is nearer the player, but the rest is planned from step 2
+        assertEquals(
+                List.of("step1", "step2", "near", ELYTRA), keys(RoutePlanner.openStops(cart, plan, Set.of(), SPAWN)));
+        // Fixed steps collected: from the player
+        assertEquals(
+                List.of(ELYTRA, "near"), keys(RoutePlanner.openStops(cart, plan, Set.of("step1", "step2"), SPAWN)));
     }
 
     @Test

@@ -57,7 +57,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── ModMenuIntegration.java  Mod Menu's settings button (`modmenu` entrypoint; Mod Menu is compile-only)
 ├── ModConfig.java        config/pvctrades.json: sync URL, servers, HUD toggle, token
 ├── sync/                 Pure protocol (SyncSession, SyncStore, Entry) and network (SyncConnection, SyncApi)
-├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlanner, RouteText
+├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlan (route.plan: order, mode dynamic/static, fixed steps), RoutePlanner (open stops by mode), RouteOptimizer (exact port of the website's computeOptimalOrder), LiveRoute (plans again on a change, a world change or 10 blocks moved), RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
 ├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), TradeWindowMaps (a trade window's maps and bundles: exact links, its chat line), MapArtBundleReport and MapArtBundleQueue (POST /map-art/bundles: a listed shop's bundles of maps, once a session and when they change), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, following the website's pieces; search, counts), FoundIndicator (the HUD's found count and its window), SendProgress (the list header's sending batch, ETA, rate limit wait), MapArtIndex (with the website's pieces' layouts, SitePiece); network: MapArtIndexFetcher
@@ -133,6 +133,12 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   base) are grouped by the frames they hang in (touching blocks). A frame piece
   with the same maps wins, unless the names fill their grid untransposed
   (`Piece.namesDecide`) and the wall places the maps otherwise.
+- The route's order must match the website's map (same next stop): `RouteOptimizer` is an exact
+  port of `src/routing/route-optimizer.ts` (V8's `Math.hypot` to the bit, ties to the earlier
+  cart entry, the 2-opt rule and epsilon), and `SyncStore` keeps a collection in the server's
+  order (by revision). `src/test/resources/route/optimizer-vectors.json` holds orders the
+  website's code gave; when that file changes on the website, port the change and make new
+  vectors with its `computeOptimalOrder` (run it with the web repo's `tsx`).
 - Network callbacks are handed to the client thread (`Minecraft.execute`);
   `SyncSession` and `SyncController` are only used there.
 - A setting is a field of `ModConfig` (clamped in `load`), an `OptionInstance` in
