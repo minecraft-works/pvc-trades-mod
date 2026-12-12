@@ -2,7 +2,6 @@ package com.minecraftworks.pvctrades;
 
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,10 +16,10 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.minecraftworks.pvctrades.route.ArrivalTimer;
 import com.minecraftworks.pvctrades.route.LiveRoute;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlan;
-import com.minecraftworks.pvctrades.route.RoutePlanner;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 import com.minecraftworks.pvctrades.sync.Entry;
@@ -51,7 +50,7 @@ public final class SyncController implements SyncConnection.Events {
     private final LiveRoute live = new LiveRoute();
     private List<Stop> route = List.of();
     private RoutePlan.Mode mode = RoutePlan.Mode.DYNAMIC;
-    private Set<String> reached = Set.of();
+    private final ArrivalTimer arrivals = new ArrivalTimer();
     private boolean playerNameChecked;
 
     /**
@@ -101,7 +100,7 @@ public final class SyncController implements SyncConnection.Events {
             session.disconnected();
             onTradeServer = false;
             clearRoute();
-            reached = Set.of();
+            arrivals.clear();
         }
     }
 
@@ -112,7 +111,7 @@ public final class SyncController implements SyncConnection.Events {
         connection.stop();
         session.disconnected();
         clearRoute();
-        reached = Set.of();
+        arrivals.clear();
     }
 
     /** Joins the sync account of a pairing code made in the web app. */
@@ -326,23 +325,26 @@ public final class SyncController implements SyncConnection.Events {
         }
     }
 
+    /** Ticks off the stops the player has stayed at long enough ({@link ArrivalTimer}), any open stop of the cart. */
     private void tickOff(Map<String, JsonElement> cart, Set<String> collected, Position player) {
-        Set<String> now = new HashSet<>();
-        List<Entry> ops = new ArrayList<>();
+        List<Stop> bought = new ArrayList<>();
         for (Map.Entry<String, JsonElement> entry : cart.entrySet()) {
             Stop stop = Stop.fromCart(entry.getKey(), entry.getValue());
-            if (stop == null || stop.quantity() <= 0 || !RoutePlanner.hasArrived(stop, player)) {
-                continue;
-            }
-            now.add(stop.key());
-            // Only on arrival: a stop unticked elsewhere while the player stands there stays open
-            if (!reached.contains(stop.key()) && !collected.contains(stop.key())) {
-                ops.add(new Entry("progress", stop.key(), new JsonPrimitive(true)));
-                say.accept("✔ " + RouteText.describe(stop));
+            if (stop != null && stop.quantity() > 0) {
+                bought.add(stop);
             }
         }
-        reached = now;
+        List<Entry> ops = new ArrayList<>();
+        for (Stop stop : arrivals.update(bought, collected, player, System.currentTimeMillis())) {
+            ops.add(new Entry("progress", stop.key(), new JsonPrimitive(true)));
+            say.accept("✔ " + RouteText.describe(stop));
+        }
         change(ops);
+    }
+
+    /** How long the player still has to stay at a stop to reach it, in milliseconds; {@code -1} when not there. */
+    public long arrivalLeft(Stop stop) {
+        return arrivals.remaining(stop.key(), System.currentTimeMillis());
     }
 
     private void change(List<Entry> ops) {

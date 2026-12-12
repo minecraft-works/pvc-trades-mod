@@ -10,8 +10,11 @@ import com.google.gson.JsonElement;
 
 /** Which stops are still to visit, and in what order (docs/sync-protocol.md, "What the mod does"). */
 public final class RoutePlanner {
-    /** Within this many blocks, horizontally and vertically, a stop counts as reached (as on the web). */
-    public static final double ARRIVAL_DISTANCE = 8;
+    /**
+     * Within this many blocks, horizontally and vertically, the player is at a stop (as on the web); staying
+     * {@link ArrivalTimer#DWELL_MS} reaches it.
+     */
+    public static final double ARRIVAL_DISTANCE = 4;
 
     private RoutePlanner() {}
 

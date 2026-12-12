@@ -130,7 +130,7 @@ class RoutePlannerTest {
         Stop nether = Stop.fromCart("n", cartValue(1, 20, 0, "World_nether", "Quartz"));
 
         assertEquals(Position.OVERWORLD, stop.place().world());
-        assertTrue(RoutePlanner.hasArrived(stop, new Position(105, 70, 204, Position.OVERWORLD)));
+        assertTrue(RoutePlanner.hasArrived(stop, new Position(102, 67, 203, Position.OVERWORLD)));
         assertEquals("1× Lousy map from Ann", RouteText.firstStop(stop));
         assertEquals(Position.NETHER, nether.place().world());
         assertEquals(160, SPAWN.distanceTo(nether.place()));
@@ -145,11 +145,11 @@ class RoutePlannerTest {
     }
 
     @Test
-    void arrivesWithinEightBlocksBothWaysInTheSameWorld() {
+    void isAtAStopWithinFourBlocksBothWaysInTheSameWorld() {
         Stop stop = Stop.fromCart(ELYTRA, Examples.json("value-cart").get("v"));
-        assertTrue(RoutePlanner.hasArrived(stop, new Position(105, 70, 204, Position.OVERWORLD)));
-        assertFalse(RoutePlanner.hasArrived(stop, new Position(108, 64, 200, Position.OVERWORLD)));
-        assertFalse(RoutePlanner.hasArrived(stop, new Position(100, 72, 200, Position.OVERWORLD)));
+        assertTrue(RoutePlanner.hasArrived(stop, new Position(102, 67, 203, Position.OVERWORLD)));
+        assertFalse(RoutePlanner.hasArrived(stop, new Position(104, 64, 200, Position.OVERWORLD)));
+        assertFalse(RoutePlanner.hasArrived(stop, new Position(100, 68, 200, Position.OVERWORLD)));
         assertFalse(RoutePlanner.hasArrived(stop, new Position(100, 64, 200, Position.NETHER)));
     }
 }
