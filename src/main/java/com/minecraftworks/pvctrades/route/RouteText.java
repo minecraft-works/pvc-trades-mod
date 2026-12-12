@@ -52,11 +52,17 @@ public final class RouteText {
     }
     /** e.g. "Overworld", "Nether", "End" */
     public static String worldName(String world) {
-        return switch (world) {
+        return switch (Position.worldId(world)) {
             case Position.NETHER -> "Nether";
             case Position.END -> "End";
             default -> "Overworld";
         };
+    }
+
+    /** The chat's first stop of a new route, e.g. "1× Lousy map from Ann", "… in the Nether" (the overworld unsaid). */
+    public static String firstStop(Stop stop) {
+        String world = stop.place().world();
+        return describe(stop) + (Position.OVERWORLD.equals(world) ? "" : " in the " + worldName(world));
     }
 
     /** e.g. "350 m", "1.2 km" */

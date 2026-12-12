@@ -46,6 +46,10 @@ public final class Picture {
      * @param kind in a frame, the inventory or a trade window
      */
     public record Seen(Kind kind, int x, int y, int z, String world) {
+        public Seen {
+            world = Position.worldId(world);
+        }
+
         public Position place() {
             return new Position(x, y, z, world);
         }

@@ -15,6 +15,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 
+import com.minecraftworks.pvctrades.route.Position;
+
 /**
  * The website's map art, version 1: the history Worker's {@code GET /map-art} (docs/map-art.md in the web
  * repository). Unknown fields are ignored; an invalid shop, item or larger picture is skipped.
@@ -42,7 +44,11 @@ public record MapArtIndex(List<Shop> shops, Set<String> gallery, Map<String, Sit
     public record SitePiece(String key, String name, Piece.Layout layout, Picture.@Nullable Seen seen, long at) {}
 
     /** A shop with pictures, at its place as the shop deals give it. */
-    public record Shop(int x, int y, int z, String world, List<Item> items) {}
+    public record Shop(int x, int y, int z, String world, List<Item> items) {
+        public Shop {
+            world = Position.worldId(world);
+        }
+    }
 
     /**
      * Map art a shop sells.
