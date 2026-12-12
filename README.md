@@ -153,7 +153,7 @@ of the sync account: don't share it.
   known" (known: the mod has the picture of that map id).
 - **The list** (`/pvctrades maps`): one line per picture or larger picture (its maps
   aren't listed again): name, size (2×2), status (new, sending, sent, waiting for review,
-  on site, failed) and when last seen, newest first, with a search box (names or status)
+  on site, failed, part of …, removed on site) and when last seen, newest first, with a search box (names or status)
   and the counts on top. Right of the title, how sending goes, live: "Sending 12 / 40 ·
   ~1 min" over a thin bar (the total grows when more is found meanwhile; one request
   every 2.5 seconds), "waiting (rate limit) 0:42" after a 429, or "All sent". The
@@ -163,10 +163,17 @@ of the sync account: don't share it.
 - **The list follows the website**: once the website's index is in (and again each time
   it is fetched, every 5 minutes), a larger picture the website shows with any of your
   maps is listed as the website has it (its name, size and layout, also one laid out
-  there by hand), "on site", and its maps aren't listed again. The mod's own larger
-  picture is left out when the website replaced it (another larger picture there uses
-  one of its maps) or removed it (it was on the website and no longer is); one never
-  published, waiting for review or still to send stays. The preview draws the website's
+  there by hand), "on site", and its maps aren't listed again. The website's index is
+  cached for up to 15 minutes, so what was sent shows there within about 20: until then
+  the list says "sent · shows soon". A larger picture of yours that was published but that
+  the website shows as part of another one laid out by hand there (which wins) is listed
+  muted as "part of Chess" (that piece's name); one it doesn't show 20 minutes after it
+  was sent, with none of its maps in another, was removed there: "removed on site",
+  muted, its maps listed on their own. Both are final: never sent again, until the
+  website shows their own layout again (then "on site"). A larger picture not sent yet
+  whose maps are in a piece on the website is left out; one waiting for review or still
+  to send stays. The cache keeps them "sent" with the reason beside it, so an earlier
+  version of the mod doesn't send them again. The preview draws the website's
   layout from the pictures this game has; a map it never saw stays empty (nothing is
   downloaded for it).
 - **Larger pictures**: maps side by side in item frames on one wall (facing the same way,

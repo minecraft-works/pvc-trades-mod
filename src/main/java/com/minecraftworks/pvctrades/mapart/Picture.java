@@ -84,6 +84,8 @@ public final class Picture {
     private @Nullable Link sentLink;
     /** Whether the website shows it with its linked item. */
     private boolean linkOnSite;
+    /** When it was last sent (the client's clock), 0 when not known (sent by an earlier version). */
+    private long sentAt;
     /** The frame places reported for it, oldest first. */
     private final List<MapPlace> places = new ArrayList<>();
 
@@ -141,6 +143,11 @@ public final class Picture {
     /** The link the last send carried, {@code null} for none. */
     public @Nullable Link sentLink() {
         return sentLink;
+    }
+
+    /** When it was last sent (the client's clock), 0 when not known. */
+    public long sentAt() {
+        return sentAt;
     }
 
     /** Whether the website shows it with its linked item. */
@@ -218,8 +225,9 @@ public final class Picture {
     }
 
     /** It was sent, with this link or on its own. */
-    void sent(@Nullable Link with, boolean published) {
+    void sent(@Nullable Link with, boolean published, long now) {
         sentLink = with;
+        sentAt = now;
         if (state != State.ON_SITE) {
             state = published ? State.SENT : State.PENDING;
         }
@@ -271,6 +279,9 @@ public final class Picture {
         if (linkOnSite) {
             json.addProperty("linkOnSite", true);
         }
+        if (sentAt != 0) {
+            json.addProperty("sentAt", sentAt);
+        }
         if (!places.isEmpty()) {
             json.add("places", MapPlace.toJson(places));
         }
@@ -306,20 +317,24 @@ public final class Picture {
             picture.places.addAll(MapPlace.listFromJson(json.get("places")));
             picture.linkOnSite =
                     json.has("linkOnSite") && json.get("linkOnSite").getAsBoolean();
+            picture.sentAt = json.has("sentAt") ? json.get("sentAt").getAsLong() : 0;
             return picture;
         } catch (RuntimeException e) {
             return null;
         }
     }
 
-    /** A stored state; one this version doesn't know (an earlier "linked") is a picture not sent. */
+    /**
+     * A stored state. An earlier version's "linked" is a picture not sent; any other this version doesn't know (a later
+     * version's) is sent, so it isn't sent again.
+     */
     static State state(String stored) {
         for (State state : State.values()) {
             if (state.name().equalsIgnoreCase(stored)) {
                 return state;
             }
         }
-        return State.NEW;
+        return "linked".equalsIgnoreCase(stored) ? State.NEW : State.SENT;
     }
 
     static JsonObject seenJson(Seen seen) {

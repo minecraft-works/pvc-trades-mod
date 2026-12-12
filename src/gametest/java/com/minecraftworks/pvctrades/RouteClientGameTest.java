@@ -317,7 +317,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                     .filter(piece -> piece.name().equals("RickMap"))
                     .findFirst()
                     .orElseThrow();
-            List<Piece.Cell> cells = new ArrayList<>();
+            List<Piece.@Nullable Cell> cells = new ArrayList<>();
             for (int id : ids) {
                 cells.add(
                         new Piece.Cell(Objects.requireNonNull(cache.byMapId(id)).hash(), 0));

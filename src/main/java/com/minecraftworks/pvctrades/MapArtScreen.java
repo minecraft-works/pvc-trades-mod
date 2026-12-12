@@ -46,7 +46,9 @@ final class MapArtScreen extends Screen {
     private static final int REFRESH_TICKS = 20;
 
     private static final int AGE_WIDTH = 34;
-    private static final int STATUS_WIDTH = 46;
+    /** Wide enough for "sent · shows soon"; "part of …" is cut to it. */
+    private static final int STATUS_WIDTH = 84;
+
     private static final int SIZE_WIDTH = 34;
     private static final int COLUMN_GAP = 4;
 
@@ -138,7 +140,7 @@ final class MapArtScreen extends Screen {
         String query = search == null ? "" : search.getValue();
         List<Line> lines = new ArrayList<>();
         Line keep = null;
-        for (MapArtListing.Row row : MapArtListing.search(rows, query, this::status)) {
+        for (MapArtListing.Row row : MapArtListing.search(rows, query, this::status, System.currentTimeMillis())) {
             Line entry = new Line(row);
             lines.add(entry);
             MapArtListing.Row current = selected;
@@ -216,7 +218,7 @@ final class MapArtScreen extends Screen {
         }
         MapArtListing.Status status = status(row);
         String failure = row.site() ? null : controller.failure(row.id());
-        String said = row.site() ? "On the website, as laid out there" : describe(status);
+        String said = row.site() ? "On the website, as laid out there" : describe(row, status);
         Picture picture = row.piece() ? null : cache.picture(row.id());
         if (picture != null && picture.isUnlocked()) {
             said += " · unlocked map: may change";
@@ -241,10 +243,17 @@ final class MapArtScreen extends Screen {
         }
     }
 
-    private static String describe(MapArtListing.Status status) {
+    private static String describe(MapArtListing.Row row, MapArtListing.Status status) {
         return switch (status) {
             case ON_SITE -> "On the PVC Trades website";
-            case SENT -> "Sent to the website";
+            case SENT ->
+                row.statusText(status, System.currentTimeMillis()).equals(status.label())
+                        ? "Sent to the website"
+                        : "Sent: on the website within about 20 minutes";
+            case COVERED ->
+                "Sent, but the website shows its maps in “" + row.coveredBy()
+                        + "”, laid out by hand there. Not sent again.";
+            case REMOVED -> "Removed on the website. Not sent again.";
             case WAITING -> "Sent, waiting for review";
             case SENDING -> "Waiting to be sent";
             case FAILED -> "Could not be sent";
@@ -280,7 +289,7 @@ final class MapArtScreen extends Screen {
             case WAITING -> YELLOW;
             case SENDING -> AQUA;
             case FAILED -> ORANGE;
-            case NEW -> GREY;
+            case NEW, COVERED, REMOVED -> GREY;
         };
     }
 
@@ -343,7 +352,8 @@ final class MapArtScreen extends Screen {
             int statusX = right - AGE_WIDTH - COLUMN_GAP - STATUS_WIDTH;
             graphics.drawString(font, row.size(), statusX - COLUMN_GAP - SIZE_WIDTH, y, GREY);
             MapArtListing.Status status = status(row);
-            graphics.drawString(font, status.label(), statusX, y, color(status));
+            String said = row.statusText(status, System.currentTimeMillis());
+            graphics.drawString(font, font.plainSubstrByWidth(said, STATUS_WIDTH), statusX, y, color(status));
             String age = ago(row.lastSeen());
             graphics.drawString(font, age, right - font.width(age), y, GREY);
         }
@@ -351,7 +361,7 @@ final class MapArtScreen extends Screen {
         @Override
         public Component getNarration() {
             return Component.literal((row.name().isEmpty() ? "Unnamed" : row.name()) + ", "
-                    + status(row).label());
+                    + row.statusText(status(row), System.currentTimeMillis()));
         }
     }
 }

@@ -44,6 +44,11 @@ public final class MapArtCache {
     static final int MAX_OFFERED = 20_000;
     /** A change is saved this long after it, with those that follow. */
     public static final long SAVE_DELAY_MS = 30_000;
+    /**
+     * What was sent shows on the website within this long: the index is edge-cached up to 15 minutes and read every 5.
+     * A published piece not shown by then was removed there.
+     */
+    public static final long ON_SITE_WITHIN_MS = 20 * 60_000;
     /** A picture's last sighting is updated at most this often, so a wall in view doesn't change the index. */
     static final long LAST_SEEN_STEP_MS = 60_000;
 
@@ -300,7 +305,7 @@ public final class MapArtCache {
         if (picture == null) {
             return;
         }
-        picture.sent(link, published);
+        picture.sent(link, published, now);
         MapPlace place = seen == null ? null : MapPlace.of(seen);
         if (place != null) {
             picture.reported(place);
@@ -313,6 +318,18 @@ public final class MapArtCache {
      * each one's link. One it no longer shows was removed there: it stays sent, so it isn't sent again by itself.
      */
     public void markOnSite(MapArtIndex index, long now) {
+        markOnSite(index, now, now);
+    }
+
+    /**
+     * Marks the pictures and larger pictures the website shows as on the website ({@link #markOnSite(MapArtIndex,
+     * long)}), and settles the published larger pictures it doesn't show: covered when one of its pieces holds any of
+     * their maps under another key (laid out by hand there, which wins), removed when none does and they were sent at
+     * least {@link #ON_SITE_WITHIN_MS} before the index was read. Both are final until the website shows their own key.
+     *
+     * @param readAt when the index was last read (a 304 counts): what was sent before it shows unless removed
+     */
+    public void markOnSite(MapArtIndex index, long readAt, long now) {
         load();
         for (Picture picture : pictures.values()) {
             if (picture.state() == Picture.State.FORGOTTEN) {
@@ -325,17 +342,43 @@ public final class MapArtCache {
             }
         }
         for (Piece piece : pieces.values()) {
-            boolean listed = index.hasPiece(piece.key());
-            if (listed && piece.state() != Picture.State.ON_SITE && piece.state() != Picture.State.FORGOTTEN) {
-                piece.setState(Picture.State.ON_SITE);
-                piece.setRemovedOnSite(false);
-                changed(now);
-            } else if (!listed && piece.state() == Picture.State.ON_SITE) {
-                // Removed or replaced there: never sent again by itself, and the list leaves it out
+            if (piece.state() == Picture.State.FORGOTTEN) {
+                continue;
+            }
+            if (index.hasPiece(piece.key())) {
+                if (piece.state() != Picture.State.ON_SITE || piece.isSettledOnSite()) {
+                    piece.setState(Picture.State.ON_SITE);
+                    piece.setRemovedOnSite(false);
+                    piece.setCoveredBy(null);
+                    changed(now);
+                }
+                continue;
+            }
+            boolean wasShown = piece.state() == Picture.State.ON_SITE;
+            if (wasShown) {
+                // Gone from the website: never sent again by itself
                 piece.setState(Picture.State.SENT);
-                piece.setRemovedOnSite(true);
                 changed(now);
             }
+            if (piece.state() == Picture.State.SENT && !piece.isSettledOnSite() && readAt > piece.sentAt()) {
+                settle(piece, index, readAt, wasShown, now);
+            }
+        }
+    }
+
+    /** A published piece the index doesn't show: covered by another, or removed once it had time to show. */
+    private void settle(Piece piece, MapArtIndex index, long readAt, boolean wasShown, long now) {
+        MapArtIndex.SitePiece cover = index.covering(piece.layout().hashes());
+        if (cover != null) {
+            String name = cover.name().strip();
+            piece.setCoveredBy(
+                    name.isEmpty()
+                            ? cover.layout().width() + "×" + cover.layout().height()
+                            : name);
+            changed(now);
+        } else if (wasShown || readAt - piece.sentAt() >= ON_SITE_WITHIN_MS) {
+            piece.setRemovedOnSite(true);
+            changed(now);
         }
     }
 
@@ -584,6 +627,7 @@ public final class MapArtCache {
         if (piece.state() != Picture.State.ON_SITE) {
             piece.setState(published ? Picture.State.SENT : Picture.State.PENDING);
         }
+        piece.setSentAt(now);
         MapPlace place = MapPlace.of(seen);
         if (place != null) {
             piece.reported(place);

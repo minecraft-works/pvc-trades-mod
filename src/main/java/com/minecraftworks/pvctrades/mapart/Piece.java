@@ -41,11 +41,14 @@ public final class Piece {
      * @param cells {@code width × height} cells, {@code null} for a frame without a map
      */
     public record Layout(int width, int height, List<@Nullable Cell> cells) {
-        public Layout {
+        // Not a compact constructor: NullAway then reads the parameter's type argument as non-null
+        public Layout(int width, int height, List<@Nullable Cell> cells) {
             if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE || cells.size() != width * height) {
                 throw new IllegalArgumentException("Not a piece of " + width + " × " + height);
             }
-            cells = Collections.unmodifiableList(new ArrayList<>(cells));
+            this.width = width;
+            this.height = height;
+            this.cells = Collections.unmodifiableList(new ArrayList<>(cells));
         }
 
         /** SHA-256 (hex) of {@code <width>x<height>:} and the cells joined with "," as {@code <hash>/<rotation>} or "-". */
@@ -127,8 +130,12 @@ public final class Piece {
     private final long firstSeen;
     private long lastSeen;
     private Picture.State state = Picture.State.NEW;
-    /** The website showed it and no longer does: removed or replaced there. */
+    /** Removed on the website: sent long enough ago and not in its index, nor any of its maps in another piece. */
     private boolean removedOnSite;
+    /** The website's piece that holds its maps under another key (laid out by hand there, which wins). */
+    private @Nullable String coveredBy;
+    /** When it was last sent, 0 when not known (sent by an earlier version). */
+    private long sentAt;
     /** The top-left frame places reported for it, oldest first. */
     private final List<MapPlace> places = new ArrayList<>();
 
@@ -202,9 +209,27 @@ public final class Piece {
         return state;
     }
 
-    /** Whether the website showed it and no longer does (removed or replaced there): the list leaves it out. */
+    /** Whether it was removed on the website: final, never sent again by itself. */
     public boolean isRemovedOnSite() {
         return removedOnSite;
+    }
+
+    /**
+     * The name (or size) of the website's piece that holds its maps under another key, {@code null} when none does:
+     * final, never sent again by itself, as a layout made by hand there wins.
+     */
+    public @Nullable String coveredBy() {
+        return coveredBy;
+    }
+
+    /** Covered by or removed on the website: it stays as it is until the website shows its own key. */
+    public boolean isSettledOnSite() {
+        return removedOnSite || coveredBy != null;
+    }
+
+    /** When it was last sent (the client's clock), 0 when not known. */
+    public long sentAt() {
+        return sentAt;
     }
 
     /** Whether it waits to be sent. */
@@ -251,6 +276,14 @@ public final class Piece {
         this.removedOnSite = removed;
     }
 
+    void setCoveredBy(@Nullable String name) {
+        this.coveredBy = name;
+    }
+
+    void setSentAt(long at) {
+        this.sentAt = at;
+    }
+
     JsonObject toJson() {
         JsonObject json = layout.toJson();
         json.addProperty("name", name);
@@ -264,8 +297,16 @@ public final class Piece {
                 json.addProperty("decided", true);
             }
         }
+        // The state stays "sent": earlier versions read only these fields they know, and send nothing again
         if (removedOnSite) {
             json.addProperty("removed", true);
+        }
+        String cover = coveredBy;
+        if (cover != null) {
+            json.addProperty("coveredBy", cover);
+        }
+        if (sentAt != 0) {
+            json.addProperty("sentAt", sentAt);
         }
         if (!places.isEmpty()) {
             json.add("places", MapPlace.toJson(places));
@@ -291,6 +332,10 @@ public final class Piece {
             piece.namesDecide = piece.source == Source.NAME && decided != null && decided.getAsBoolean();
             JsonElement removed = json.get("removed");
             piece.removedOnSite = removed != null && removed.getAsBoolean();
+            JsonElement cover = json.get("coveredBy");
+            piece.coveredBy = cover == null || cover.isJsonNull() ? null : cover.getAsString();
+            JsonElement sent = json.get("sentAt");
+            piece.sentAt = sent == null ? 0 : sent.getAsLong();
             piece.places.addAll(MapPlace.listFromJson(json.get("places")));
             return piece;
         } catch (RuntimeException e) {
