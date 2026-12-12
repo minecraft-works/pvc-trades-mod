@@ -18,7 +18,6 @@ import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.Position;
-import com.minecraftworks.pvctrades.route.RoutePlanner;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 
@@ -37,6 +36,10 @@ final class WorldMarkerHud implements HudElement {
     private static final double MARKER_HEIGHT = 1.2;
     /** Places further away are projected at this distance in their direction (inside the far plane). */
     private static final double PROJECTION_REACH = 32;
+    /** A stop this many blocks higher or lower gets ▲/▼ and the difference: a floor or more, not a step. */
+    private static final double HEIGHT_HINT = 8;
+
+    private static final double MS_PER_SECOND = 1000;
 
     private record Placed(ShopDeals.Shop shop, double distance, ScreenPlacement placement) {}
 
@@ -88,7 +91,7 @@ final class WorldMarkerHud implements HudElement {
         // Only the way: what the stop is, is in the panel. The square (or the edge arrow) has the
         // colour of the stop's world, as on the website: in another world, this place is the portal side
         int worldColour = Palette.world(stop.place().world());
-        String way = RouteText.distance(distance) + height(here.y() - player.y());
+        String way = RouteText.distance(distance) + height(here.y() - player.y()) + waiting(stop);
         String arrow = placement.onScreen() ? "" : placement.arrow() + " ";
         Font font = minecraft.font;
         float scale = scale();
@@ -230,12 +233,18 @@ final class WorldMarkerHud implements HudElement {
         return good ? Palette.GOOD_DEAL : Palette.BAD_DEAL;
     }
 
-    /** e.g. " ▲ 12" when the place is more than the arrival distance higher. */
+    /** e.g. " ▲ 12" when the place is at least {@link #HEIGHT_HINT} blocks higher. */
     private static String height(double difference) {
-        if (Math.abs(difference) < RoutePlanner.ARRIVAL_DISTANCE) {
+        if (Math.abs(difference) < HEIGHT_HINT) {
             return "";
         }
         return (difference > 0 ? " ▲ " : " ▼ ") + Math.round(Math.abs(difference));
+    }
+
+    /** e.g. " · 3 s" while the player stays at the stop before it is ticked off; empty otherwise. */
+    private String waiting(Stop stop) {
+        long left = route.arrivalLeft(stop);
+        return left < 0 ? "" : " · " + Math.max(1, (long) Math.ceil(left / MS_PER_SECOND)) + " s";
     }
 
     private static ScreenPlacement place(GuiGraphics graphics, Minecraft minecraft, double x, double y, double z) {

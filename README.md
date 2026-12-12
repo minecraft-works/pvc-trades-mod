@@ -81,9 +81,11 @@ of the sync account: don't share it.
   in columns like the panel's. The deals come from the web
   app's hourly snapshot (`GET /shop-deals` of the history Worker, docs/shop-deals.md
   there), fetched at most every 10 minutes while on the server: stock can be an hour old.
-- **Tick off**: entering 8 blocks of a stop (horizontally and vertically, as
-  on the web) sends `progress` for it; it is only ticked on arrival, so a
-  stop unticked elsewhere while you stand there stays open.
+- **Tick off**: staying within 4 blocks of a stop (horizontally and vertically, same
+  world, as on the web) for 5 seconds without leaving sends `progress` for it; leaving
+  starts the 5 seconds over, and the marker counts them down ("12 m · 3 s"). Any open
+  stop of the cart ticks, once a visit: a stop unticked elsewhere while you stand there
+  stays open until you leave and come back.
 - **Add a missing shop**: open the trade window of a server shopkeeper the
   website doesn't list (no shop of the shop deals within a block) and press
   **Add to PVC Trades** under it. Every trade the window shows is sent

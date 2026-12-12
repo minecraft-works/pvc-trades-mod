@@ -57,7 +57,7 @@ src/main/java/com/minecraftworks/pvctrades/
 ├── ModMenuIntegration.java  Mod Menu's settings button (`modmenu` entrypoint; Mod Menu is compile-only)
 ├── ModConfig.java        config/pvctrades.json: sync URL, servers, HUD toggle, token
 ├── sync/                 Pure protocol (SyncSession, SyncStore, Entry) and network (SyncConnection, SyncApi)
-├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlan (route.plan: order, mode dynamic/static, fixed steps), RoutePlanner (open stops by mode), RouteOptimizer (exact port of the website's computeOptimalOrder), LiveRoute (plans again on a change, a world change or 10 blocks moved), RouteText
+├── route/                Pure: Stop, Position (worlds, Nether × 8), RoutePlan (route.plan: order, mode dynamic/static, fixed steps), RoutePlanner (open stops by mode; at a stop: within 4 blocks both ways), ArrivalTimer (a stop is reached after 5 s there without leaving, client clock), RouteOptimizer (exact port of the website's computeOptimalOrder), LiveRoute (plans again on a change, a world change or 10 blocks moved), RouteText
 ├── deals/                Pure: ShopDeals (the document), DealText; network: ShopDealsFetcher
 ├── report/               Pure: ShopReport, a shop's trades as the body of POST /shops, and whether the shop deals list a place
 ├── mapart/               Pure: MapColors (hash, raw deflate), Picture, Link, MapArtLinker, MapArtCache (config/pvctrades/map-art/<server>/), MapArtNotice, MapArtReport (POST /map-art), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names), FrameMemory (frames with locked maps passed), NameHints and NamePieces (larger pictures by their maps' names), MapArtPieceReport (POST /map-art/piece), TradeWindowMaps (a trade window's maps and bundles: exact links, its chat line), MapArtBundleReport and MapArtBundleQueue (POST /map-art/bundles: a listed shop's bundles of maps, once a session and when they change), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtListing (the list's rows, following the website's pieces; search, counts), FoundIndicator (the HUD's found count and its window), SendProgress (the list header's sending batch, ETA, rate limit wait), MapArtIndex (with the website's pieces' layouts, SitePiece); network: MapArtIndexFetcher
@@ -133,6 +133,9 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   base) are grouped by the frames they hang in (touching blocks). A frame piece
   with the same maps wins, unless the names fill their grid untransposed
   (`Piece.namesDecide`) and the wall places the maps otherwise.
+- Arrival is the website's rule: within `RoutePlanner.ARRIVAL_DISTANCE` (4 blocks, horizontally and
+  vertically, same world) for `ArrivalTimer.DWELL_MS` (5 s, the client's clock) without leaving;
+  once a visit. Change both together with the website.
 - Every world read from synced or website data goes through `Position.worldId` (the website's
   `getWorldId`: "nether" → `the_nether`, else "end" → `the_end`, else `overworld`): `Position`,
   `Link`, `Picture.Seen`, `MapPlace` and `MapArtIndex.Shop` do it in their constructors. Older

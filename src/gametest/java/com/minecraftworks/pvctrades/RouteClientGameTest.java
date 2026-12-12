@@ -51,6 +51,8 @@ import com.minecraftworks.pvctrades.route.Stop;
 public final class RouteClientGameTest implements FabricClientGameTest {
     private static final String NEAR = "near";
     private static final String FAR = "far";
+    /** Long enough for the 5 seconds at a stop, however fast the test ticks. */
+    private static final int ARRIVAL_TICKS = 20 * 60;
 
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -98,7 +100,10 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             singleplayer
                     .getServer()
                     .runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f", near.x() + 2, near.y(), near.z()));
-            context.waitFor(client -> mod.controller().route().size() == 1);
+            // Reached after 5 seconds there (the client's clock), not at once
+            context.waitTicks(5);
+            assertRoute(context, mod, List.of(NEAR, FAR));
+            context.waitFor(client -> mod.controller().route().size() == 1, ARRIVAL_TICKS);
             assertRoute(context, mod, List.of(FAR));
             context.takeScreenshot("pvctrades-route-after-arrival");
 
