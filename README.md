@@ -25,6 +25,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades pair <code>` | Join your sync account with a code from the web app |
 | `/pvctrades unpair` | Remove this game from the account and forget its token |
 | `/pvctrades hud` | Show or hide the route |
+| `/pvctrades route` | Say how the route is ordered; `/pvctrades route dynamic\|static` switches it for every device |
 | `/pvctrades deals` | Show or hide the shops' deals |
 | `/pvctrades maps` | The map art the mod collected and sent, one line each, and how sending goes |
 | `/pvctrades maps hud on\|off` | Show or hide "Map art: +3 found" top right when new map art is saved (on by default) |
@@ -50,10 +51,22 @@ of the sync account: don't share it.
 
 ## What it does
 
-- **Route**: the open stops are the `route.plan` keys that are in the cart
-  (bought at least once) and not collected. Without a published route, or
-  when the cart has trades the route lacks, the mod orders them itself,
-  nearest first from the player (Nether × 8 = overworld).
+- **Route**: the open stops are the cart's trades bought at least once and not
+  collected, in the order of the route's mode (`route.plan`'s `mode`, the same on the
+  website and in the game; a switch on either side changes the other):
+  - **dynamic** (the default): planned again as you go, always the shortest from where
+    you are. A flip's or trade chain's steps (the first `fixed` keys of the plan) come
+    first in their order, and the rest is the shortest from the last of them. The
+    shortest order is the website's own (nearest neighbour, then 2-opt; Nether × 8 =
+    overworld, height ignored), so the game and the website's map show the same next
+    stop. It is planned again when you have moved more than 10 blocks on x or z since
+    the last plan, change world, or the cart, the collected stops or the plan change
+    (here or on another device).
+  - **static**: never changes, keeps its order (e.g. the one a trade chain gave);
+    trades it lacks come after it, shortest from its last open stop.
+  - `/pvctrades route` says the mode, `/pvctrades route dynamic` or `static` switches
+    it for every device. Static keeps the route you see at that moment. The panel's
+    title says "static" while it is.
 - **Display**: a square on the next stop with its distance (and ▲/▼ when it is more
   than 8 blocks higher or lower); out of view, an arrow at the screen's edge. The
   square's colour is the stop's world, as on the website: green the overworld, orange

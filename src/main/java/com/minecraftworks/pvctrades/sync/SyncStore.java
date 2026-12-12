@@ -9,7 +9,9 @@ import com.google.gson.JsonElement;
 
 /**
  * The account's entries as this device knows them: what the server last said
- * ({@code known}) with the changes it has not acknowledged yet on top.
+ * ({@code known}) with the changes it has not acknowledged yet on top. A collection
+ * keeps its entries in the server's order (by revision: a changed entry goes last),
+ * which breaks the route planner's ties as on the website.
  */
 final class SyncStore {
     private final Map<String, Map<String, JsonElement>> known = new HashMap<>();
@@ -21,10 +23,9 @@ final class SyncStore {
 
     void applyKnown(Iterable<Entry> entries) {
         for (Entry entry : entries) {
-            Map<String, JsonElement> collection = known.computeIfAbsent(entry.c(), c -> new HashMap<>());
-            if (entry.isDeletion()) {
-                collection.remove(entry.k());
-            } else {
+            Map<String, JsonElement> collection = known.computeIfAbsent(entry.c(), c -> new LinkedHashMap<>());
+            collection.remove(entry.k());
+            if (!entry.isDeletion()) {
                 collection.put(entry.k(), entry.v());
             }
         }
@@ -53,15 +54,14 @@ final class SyncStore {
 
     /** A collection as it will be once the pending changes are applied. */
     Map<String, JsonElement> view(String collection) {
-        Map<String, JsonElement> result = new HashMap<>(known.getOrDefault(collection, Map.of()));
+        Map<String, JsonElement> result = new LinkedHashMap<>(known.getOrDefault(collection, Map.of()));
         for (List<Entry> ops : pending.values()) {
             for (Entry entry : ops) {
                 if (!entry.c().equals(collection)) {
                     continue;
                 }
-                if (entry.isDeletion()) {
-                    result.remove(entry.k());
-                } else {
+                result.remove(entry.k());
+                if (!entry.isDeletion()) {
                     result.put(entry.k(), entry.v());
                 }
             }

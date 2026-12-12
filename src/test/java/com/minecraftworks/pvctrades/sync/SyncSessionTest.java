@@ -49,6 +49,21 @@ class SyncSessionTest {
     }
 
     @Test
+    void keepsACollectionInTheServersOrderAChangedEntryLast() {
+        JsonObject welcome = parse(welcome(1, true));
+        welcome.add(
+                "entries",
+                JsonParser.parseString("[{\"c\":\"cart\",\"k\":\"b\",\"v\":1},{\"c\":\"cart\",\"k\":\"a\",\"v\":1},"
+                        + "{\"c\":\"cart\",\"k\":\"c\",\"v\":1}]"));
+        session.receive(welcome.toString());
+        session.receive("{\"type\":\"changes\",\"rev\":2,\"entries\":[{\"c\":\"cart\",\"k\":\"b\",\"v\":2}]}");
+        session.change(List.of(new Entry("cart", "a", new JsonPrimitive(3))));
+
+        assertEquals(
+                List.of("c", "b", "a"), List.copyOf(session.collection("cart").keySet()));
+    }
+
+    @Test
     void changesWaitForTheWelcomeAndSkipThoseAlreadyApplied() {
         assertEquals(Optional.empty(), session.change(List.of(COLLECT)));
         session.change(List.of(new Entry("cart", ELYTRA, null)));

@@ -13,6 +13,7 @@ import net.minecraft.client.player.LocalPlayer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
+import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 
@@ -99,6 +100,9 @@ final class RouteHud implements HudElement {
     private List<TextTable.Row> rows(List<Stop> route, Font font) {
         List<TextTable.Row> lines = new ArrayList<>();
         String header = "Route · " + route.size() + (route.size() == 1 ? " stop" : " stops");
+        if (controller.routeMode() == RoutePlan.Mode.STATIC) {
+            header += " · static";
+        }
         lines.add(TextTable.Row.text(controller.isConnected() ? header : header + " · offline", Palette.ACCENT));
         for (int i = 0; i < Math.min(route.size(), MAX_STOPS); i++) {
             lines.add(stop(route.get(i), i == 0 ? Palette.TEXT : Palette.SECONDARY, font));

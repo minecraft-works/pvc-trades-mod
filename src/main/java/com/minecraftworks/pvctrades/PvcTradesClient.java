@@ -31,6 +31,7 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 
 import com.minecraftworks.pvctrades.route.Position;
+import com.minecraftworks.pvctrades.route.RoutePlan;
 
 /** The client entrypoint: wires sync, the route display and {@code /pvctrades}. */
 public final class PvcTradesClient implements ClientModInitializer {
@@ -164,6 +165,10 @@ public final class PvcTradesClient implements ClientModInitializer {
                     controller.unpair();
                     return 1;
                 }))
+                .then(literal("route")
+                        .executes(context -> routeMode(controller, null))
+                        .then(literal("dynamic").executes(context -> routeMode(controller, RoutePlan.Mode.DYNAMIC)))
+                        .then(literal("static").executes(context -> routeMode(controller, RoutePlan.Mode.STATIC))))
                 .then(literal("hud").executes(context -> {
                     config.hud = !config.hud;
                     config.save();
@@ -192,6 +197,11 @@ public final class PvcTradesClient implements ClientModInitializer {
                                             + ".");
                     return 1;
                 })));
+    }
+
+    private static int routeMode(SyncController controller, RoutePlan.@Nullable Mode mode) {
+        controller.routeMode(mode);
+        return 1;
     }
 
     private static int mapArtHud(ModConfig config, boolean shown) {

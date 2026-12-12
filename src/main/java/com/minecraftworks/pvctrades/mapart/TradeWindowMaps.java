@@ -28,8 +28,11 @@ public final class TradeWindowMaps {
      *     without one
      */
     public record Offer(String type, String name, List<@Nullable Integer> mapIds) {
-        public Offer {
-            mapIds = Collections.unmodifiableList(new ArrayList<>(mapIds));
+        // Not a compact constructor: NullAway then reads the parameter's type argument as non-null
+        public Offer(String type, String name, List<@Nullable Integer> mapIds) {
+            this.type = type;
+            this.name = name;
+            this.mapIds = Collections.unmodifiableList(new ArrayList<>(mapIds));
         }
 
         public boolean isBundle() {
