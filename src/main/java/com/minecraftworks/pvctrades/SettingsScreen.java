@@ -1,7 +1,6 @@
 package com.minecraftworks.pvctrades;
 
 import java.util.Objects;
-import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
@@ -97,7 +96,8 @@ final class SettingsScreen extends OptionsSubScreen {
      * name ({@code across.start}, {@code across.middle}, {@code across.end}; the same for {@code down}),
      * the rest in percent.
      */
-    private static OptionInstance<Integer> place(String name, String axis, int value, Consumer<Integer> set) {
+    private static OptionInstance<Integer> place(
+            String name, String axis, int value, OptionInstance.ValueUpdateListener<Integer> set) {
         return new OptionInstance<>(
                 KEY + name,
                 OptionInstance.noTooltip(),
@@ -120,7 +120,8 @@ final class SettingsScreen extends OptionsSubScreen {
     }
 
     /** A slider from {@link ModConfig#MIN_SCALE} to {@link ModConfig#MAX_SCALE} percent. */
-    private static OptionInstance<Integer> percent(String name, int value, Consumer<Integer> set) {
+    private static OptionInstance<Integer> percent(
+            String name, int value, OptionInstance.ValueUpdateListener<Integer> set) {
         return new OptionInstance<>(
                 KEY + name,
                 OptionInstance.noTooltip(),

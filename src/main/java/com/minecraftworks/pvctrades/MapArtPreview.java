@@ -6,7 +6,7 @@ import java.util.Map;
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -48,7 +48,7 @@ final class MapArtPreview {
      *
      * @return the height drawn
      */
-    int draw(GuiGraphics graphics, String id, Piece.Layout layout, int x, int y, int size) {
+    int draw(GuiGraphicsExtractor graphics, String id, Piece.Layout layout, int x, int y, int size) {
         Made texture = textures.get(id);
         if (texture == null) {
             texture = make(layout);

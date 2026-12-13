@@ -279,7 +279,7 @@ public final class MapArtController {
         lastPlacesSent = now;
         sendingPlaces = true;
         pacer.used(now);
-        CompletableFuture<?> unused = syncApi()
+        CompletableFuture<?> _ = syncApi()
                 .reportMapArtSeen(token, PlaceQueue.toJson(batch))
                 .whenCompleteAsync(
                         (published, error) -> {
@@ -408,7 +408,7 @@ public final class MapArtController {
         TradeWindow open = window;
         return open != null
                 && !open.screen().equals(looked)
-                && open.screen().equals(client.screen)
+                && open.screen().equals(client.gui.screen())
                 && !open.screen().getMenu().getOffers().isEmpty();
     }
 
@@ -430,7 +430,7 @@ public final class MapArtController {
             say.accept("Map art pictures are collected on " + String.join(" or ", config.servers) + ".");
             return;
         }
-        client.setScreen(new MapArtScreen(this, current));
+        client.gui.setScreen(new MapArtScreen(this, current));
     }
 
     /** Whether a picture's hash or a piece's key waits to be sent or is being sent. */
@@ -494,7 +494,7 @@ public final class MapArtController {
 
     private MapArtCache cache(Minecraft client) {
         ServerData server = client.getCurrentServer();
-        String name = server == null || client.isSingleplayer() ? "singleplayer" : server.ip;
+        String name = server == null || client.isLocalServer() ? "singleplayer" : server.ip;
         MapArtCache current = cache;
         if (current == null || !name.equals(cacheServer)) {
             if (current != null) {
@@ -592,7 +592,7 @@ public final class MapArtController {
         }
         forgetGoneFrames(level, player, cache, world, framesSeen, now);
         TradeWindow open = window;
-        if (open != null && Objects.equals(client.screen, open.screen())) {
+        if (open != null && Objects.equals(client.gui.screen(), open.screen())) {
             scanOffers(level, cache, open, seen(Picture.Kind.TRADE, at, world), now, added);
         }
         return added;
@@ -836,8 +836,9 @@ public final class MapArtController {
     private static void chat(Component line) {
         Minecraft.getInstance()
                 .gui
+                .hud
                 .getChat()
-                .addMessage(Component.literal("[PVC Trades] ")
+                .addClientSystemMessage(Component.literal("[PVC Trades] ")
                         .withStyle(ChatFormatting.GREEN)
                         .append(line));
     }
@@ -854,7 +855,7 @@ public final class MapArtController {
             fetcher = current;
             fetcherUrl = config.historyUrl;
         }
-        CompletableFuture<?> unused = current.fetch()
+        CompletableFuture<?> _ = current.fetch()
                 .whenCompleteAsync(
                         (fetched, error) -> {
                             fetching = false;
@@ -888,7 +889,7 @@ public final class MapArtController {
 
     /** An item's type as the feed writes it, e.g. {@code RED_BUNDLE}. */
     private static String itemType(ItemStack stack) {
-        return ShopReport.itemType(stack.getItemHolder().getRegisteredName());
+        return ShopReport.itemType(stack.typeHolder().getRegisteredName());
     }
 
     /** An item's custom name as plain text, empty for none. */

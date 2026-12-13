@@ -6,8 +6,8 @@ same change.
 
 ## Project
 
-Client-only Fabric mod (Minecraft 1.21.11, Mojang mappings, Loom
-`net.fabricmc.fabric-loom-remap`) that shows the PVC Trades route from the
+Client-only Fabric mod (Minecraft 26.2, unobfuscated: Mojang's names, Loom
+`net.fabricmc.fabric-loom` without remapping, Java 25) that shows the PVC Trades route from the
 web app's device sync, the deals of the shops around the player, and collects the
 map art pictures the server sends to add them to the website. The contracts
 are the web repository's `docs/sync-protocol.md`, `docs/shop-deals.md` and
@@ -18,10 +18,10 @@ server (skill: `sync-protocol`). Unknown message types and fields must be ignore
 
 | Command | What it does |
 |---------|--------------|
-| `gradlew build` | Everything CI's build job checks: Spotless, Error Prone + NullAway, `-Xlint -Werror`, unit tests, coverage floor; remapped jar in `build/libs` |
+| `gradlew build` | Everything CI's build job checks: Spotless, Error Prone + NullAway, `-Xlint -Werror`, unit tests, coverage floor; the mod jar in `build/libs` |
 | `gradlew spotlessApply` | Format the code (Palantir Java Format, import order, LF) |
 | `gradlew test` | Unit tests (JUnit), with the JaCoCo report |
-| `gradlew runProductionClientGameTest` | The client game test against the remapped jar, as CI runs it; screenshots in `build/run/productionClientGameTest/screenshots/` |
+| `gradlew runProductionClientGameTest` | The client game test against the mod jar, as CI runs it; screenshots in `build/run/productionClientGameTest/screenshots/` |
 | `gradlew runClientGameTest` | The same test in the development environment (faster to debug) |
 | `gradlew installMod` | Build and put the jar in your own game's mods folder, replacing the previous version (close the game first); the folder is `pvcTradesModsDir` in `~/.gradle/gradle.properties` |
 | `gradlew runClient` | Development client |
@@ -173,8 +173,8 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   possible null dereference. Copy a nullable field to a local before
   checking it.
 - Error Prone runs on every compilation, as errors with `-Werror`. Don't
-  ignore a returned `Future`: handle its failure and assign it to a variable
-  named `unused`. Suppress a check only with a comment saying why.
+  ignore a returned `Future`: handle its failure and assign it to the unnamed
+  variable `_` (`CompletableFuture<?> _ = …`). Suppress a check only with a comment saying why.
 - Formatting is Spotless's job (Palantir Java Format, 120 columns, imports
   `java`, `javax`, others, `net.minecraft`, `net.fabricmc`,
   `com.minecraftworks`); run `gradlew spotlessApply`, don't format by hand.
@@ -209,7 +209,8 @@ tag yet, it publishes the tested jar as a GitHub release (tag `v<version>`,
 changelog from the commit subjects) and to Modrinth when `modrinth_project` is
 set and the `MODRINTH_TOKEN` secret exists. Releasing is raising
 `mod_version` (semantic versioning; the jar version is
-`<mod_version>+<minecraft_version>`).
+`<mod_version>+<minecraft_version>`). The previous Minecraft version stays buildable on a
+branch `mc/<version>` (`mc/1.21.11`: the 0.4.x releases); CI releases only from `main`.
 
 ## Git
 

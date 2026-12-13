@@ -1,7 +1,7 @@
 package com.minecraftworks.pvctrades;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 import java.util.concurrent.Executor;
 
@@ -87,7 +87,7 @@ public final class PvcTradesClient implements ClientModInitializer {
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
             ServerData server = client.getCurrentServer();
-            controller.joined(server == null ? null : server.ip, client.isSingleplayer());
+            controller.joined(server == null ? null : server.ip, client.isLocalServer());
         }));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             controller.left();
@@ -178,7 +178,7 @@ public final class PvcTradesClient implements ClientModInitializer {
                 .then(literal("settings").executes(context -> {
                     Minecraft client = context.getSource().getClient();
                     // Queued: the chat screen closes after the command, and would close this one too
-                    client.schedule(() -> client.setScreen(new SettingsScreen(null, config, controller)));
+                    client.schedule(() -> client.gui.setScreen(new SettingsScreen(null, config, controller)));
                     return 1;
                 }))
                 .then(literal("deals").executes(context -> {
@@ -222,8 +222,9 @@ public final class PvcTradesClient implements ClientModInitializer {
     private static void say(String text) {
         Minecraft.getInstance()
                 .gui
+                .hud
                 .getChat()
-                .addMessage(Component.literal("[PVC Trades] ")
+                .addClientSystemMessage(Component.literal("[PVC Trades] ")
                         .withStyle(ChatFormatting.GREEN)
                         .append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
     }

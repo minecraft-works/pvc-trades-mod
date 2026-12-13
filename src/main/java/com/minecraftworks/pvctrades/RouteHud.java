@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -56,7 +56,7 @@ final class RouteHud implements HudElement {
     private record Layout(TextTable table, float scale, HudBox box) {}
 
     @Override
-    public void render(GuiGraphics graphics, DeltaTracker delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         Minecraft minecraft = Minecraft.getInstance();
         Layout layout = layout(graphics, minecraft);
         if (layout == null) {
@@ -70,18 +70,18 @@ final class RouteHud implements HudElement {
     }
 
     /** Where the panel is this frame, or {@code null} when it is not shown: the world markers keep clear of it. */
-    @Nullable HudBox area(GuiGraphics graphics, Minecraft minecraft) {
+    @Nullable HudBox area(GuiGraphicsExtractor graphics, Minecraft minecraft) {
         Layout layout = layout(graphics, minecraft);
         return layout == null ? null : layout.box();
     }
 
-    private @Nullable Layout layout(GuiGraphics graphics, Minecraft minecraft) {
+    private @Nullable Layout layout(GuiGraphicsExtractor graphics, Minecraft minecraft) {
         List<Stop> route = controller.route();
         LocalPlayer player = minecraft.player;
         if (!config.hud
                 || route.isEmpty()
                 || player == null
-                || minecraft.options.hideGui
+                || minecraft.gui.hud.isHidden()
                 || minecraft.getDebugOverlay().showDebugScreen()) {
             return null;
         }

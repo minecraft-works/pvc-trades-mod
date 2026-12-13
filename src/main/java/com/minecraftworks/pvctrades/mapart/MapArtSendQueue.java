@@ -256,7 +256,7 @@ public final class MapArtSendQueue {
     private void request(Job job, long now, CompletableFuture<Boolean> answer, Consumer<Boolean> took) {
         inFlight = job;
         pacer.used(now);
-        CompletableFuture<?> unused = answer.whenCompleteAsync(
+        CompletableFuture<?> _ = answer.whenCompleteAsync(
                 (published, error) -> {
                     inFlight = null;
                     if (error == null) {

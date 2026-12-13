@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/minecraft-works/pvc-trades-mod/actions/workflows/ci.yml/badge.svg)](https://github.com/minecraft-works/pvc-trades-mod/actions/workflows/ci.yml)
 
-A small client-side Fabric mod for Minecraft 1.21.11 that shows your
+A small client-side Fabric mod for Minecraft 26.2 that shows your
 [PVC Trades](https://github.com/minecraft-works/pvc-trades) shopping route in the game.
 Fill a cart in the web app and the route appears on your screen on PeacefulVanilla:
 a marker over the next stop in the world, with its distance (at the screen's edge
@@ -224,14 +224,15 @@ Not yet: changing the cart from the game.
 
 ## Install
 
-Download `pvc-trades-mod-<version>+1.21.11.jar` from the
+Download `pvc-trades-mod-<version>+26.2.jar` from the
 [releases](https://github.com/minecraft-works/pvc-trades-mod/releases) and
-put it, with [Fabric API](https://modrinth.com/mod/fabric-api), in your
-`mods` folder (Fabric Loader 0.17 or newer).
+put it, with [Fabric API](https://modrinth.com/mod/fabric-api) for 26.2, in your
+`mods` folder (Fabric Loader 0.18.4 or newer, Java 25). For Minecraft 1.21.11, take
+a 0.4.x release (`+1.21.11`); the branch `mc/1.21.11` builds it.
 
 ## Build
 
-Needs a JDK 21 or newer (CI uses 25).
+Needs a JDK 25 or newer.
 
 ```
 gradlew build                          # lint, static analysis, unit tests, coverage; jar in build/libs

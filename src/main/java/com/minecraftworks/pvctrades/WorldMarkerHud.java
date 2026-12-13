@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.phys.Vec3;
@@ -56,11 +56,11 @@ final class WorldMarkerHud implements HudElement {
     }
 
     @Override
-    public void render(GuiGraphics graphics, DeltaTracker delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (player == null
-                || minecraft.options.hideGui
+                || minecraft.gui.hud.isHidden()
                 || minecraft.getDebugOverlay().showDebugScreen()) {
             return;
         }
@@ -80,7 +80,7 @@ final class WorldMarkerHud implements HudElement {
     }
 
     private void drawRouteMarker(
-            GuiGraphics graphics, Minecraft minecraft, Stop stop, Position player, List<HudBox> taken) {
+            GuiGraphicsExtractor graphics, Minecraft minecraft, Stop stop, Position player, List<HudBox> taken) {
         Position here = stop.place().in(player.world());
         if (here == null) {
             return;
@@ -112,15 +112,19 @@ final class WorldMarkerHud implements HudElement {
         if (placement.onScreen()) {
             Swatch.draw(graphics, 0, (font.lineHeight - Swatch.SIZE) / 2, Swatch.SIZE, worldColour);
         } else {
-            graphics.drawString(font, arrow, 0, 0, worldColour, true);
+            graphics.text(font, arrow, 0, 0, worldColour, true);
         }
-        graphics.drawString(font, way, lead, 0, Palette.TEXT, true);
+        graphics.text(font, way, lead, 0, Palette.TEXT, true);
         graphics.pose().popMatrix();
         taken.add(box);
     }
 
     private void drawShops(
-            GuiGraphics graphics, Minecraft minecraft, LocalPlayer player, float partialTick, List<HudBox> taken) {
+            GuiGraphicsExtractor graphics,
+            Minecraft minecraft,
+            LocalPlayer player,
+            float partialTick,
+            List<HudBox> taken) {
         Vec3 eyes = player.getEyePosition(partialTick);
         Vec3 view = player.getViewVector(partialTick);
         DealText.Nearby looked = DealText.lookedAt(
@@ -168,7 +172,7 @@ final class WorldMarkerHud implements HudElement {
     }
 
     /** The box moved right of what it overlaps, or below it when there is no room on the right. */
-    private static HudBox clear(HudBox box, List<HudBox> taken, GuiGraphics graphics) {
+    private static HudBox clear(HudBox box, List<HudBox> taken, GuiGraphicsExtractor graphics) {
         HudBox moved = box;
         for (HudBox other : taken) {
             if (!moved.overlaps(other)) {
@@ -247,13 +251,14 @@ final class WorldMarkerHud implements HudElement {
         return left < 0 ? "" : " · " + Math.max(1, (long) Math.ceil(left / MS_PER_SECOND)) + " s";
     }
 
-    private static ScreenPlacement place(GuiGraphics graphics, Minecraft minecraft, double x, double y, double z) {
+    private static ScreenPlacement place(
+            GuiGraphicsExtractor graphics, Minecraft minecraft, double x, double y, double z) {
         return place(minecraft, graphics.guiWidth(), graphics.guiHeight(), new Vec3(x, y, z));
     }
 
     /** Where a place in the world is on a GUI of the given size (package-private for the game test). */
     static ScreenPlacement place(Minecraft minecraft, int width, int height, Vec3 point) {
-        Vec3 camera = minecraft.gameRenderer.getMainCamera().position();
+        Vec3 camera = minecraft.gameRenderer.mainCamera().position();
         Vec3 offset = point.subtract(camera);
         double[] near = ScreenPlacement.withinReach(offset.x, offset.y, offset.z, PROJECTION_REACH);
         Vec3 ndc = minecraft.gameRenderer.projectPointToScreen(camera.add(near[0], near[1], near[2]));
@@ -270,7 +275,8 @@ final class WorldMarkerHud implements HudElement {
     }
 
     /** The open label's box at its fixed place on the screen. */
-    private static HudBox fixedBox(TextTable table, PanelPosition position, GuiGraphics graphics, float scale) {
+    private static HudBox fixedBox(
+            TextTable table, PanelPosition position, GuiGraphicsExtractor graphics, float scale) {
         int width = Math.round(table.width() * scale);
         int height = Math.round(table.height() * scale);
         int[] corner = position.place(graphics.guiWidth(), graphics.guiHeight(), width, height, RouteHud.MARGIN);
@@ -278,7 +284,7 @@ final class WorldMarkerHud implements HudElement {
     }
 
     /** A label in its box, drawn at the box's size. */
-    private static void draw(GuiGraphics graphics, Font font, TextTable table, HudBox box, float scale) {
+    private static void draw(GuiGraphicsExtractor graphics, Font font, TextTable table, HudBox box, float scale) {
         graphics.pose().pushMatrix();
         graphics.pose().translate(box.left(), box.top());
         graphics.pose().scale(scale, scale);

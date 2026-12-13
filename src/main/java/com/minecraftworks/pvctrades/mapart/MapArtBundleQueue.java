@@ -81,7 +81,7 @@ public final class MapArtBundleQueue {
             MapArtBundleReport report = next.report();
             inFlight = report;
             pacer.used(now);
-            CompletableFuture<?> unused = send.apply(report.toJson())
+            CompletableFuture<?> _ = send.apply(report.toJson())
                     .whenCompleteAsync((published, error) -> answer(report, error, now), executor);
             return;
         }

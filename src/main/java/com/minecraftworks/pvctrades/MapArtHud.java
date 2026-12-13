@@ -3,7 +3,7 @@ package com.minecraftworks.pvctrades;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -36,15 +36,15 @@ final class MapArtHud implements HudElement {
     }
 
     @Override
-    public void render(GuiGraphics graphics, DeltaTracker delta) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         String line = mapArt.foundLine();
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
         if (!config.mapArtHud
                 || line == null
                 || player == null
-                || minecraft.screen != null
-                || minecraft.options.hideGui
+                || minecraft.gui.screen() != null
+                || minecraft.gui.hud.isHidden()
                 || minecraft.getDebugOverlay().showDebugScreen()) {
             return;
         }
@@ -64,7 +64,7 @@ final class MapArtHud implements HudElement {
         if (route != null && route.overlaps(new HudBox(left, top, right, top + font.lineHeight))) {
             top = route.bottom() + MARGIN;
         }
-        graphics.drawString(font, text, left, top, ARGB.color(opacity, Palette.GOOD_DEAL), true);
+        graphics.text(font, text, left, top, ARGB.color(opacity, Palette.GOOD_DEAL), true);
     }
 
     /** How many rows of effect icons the game draws top right: none, one or two (good and bad). */

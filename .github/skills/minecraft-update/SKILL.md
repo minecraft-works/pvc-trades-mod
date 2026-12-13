@@ -10,6 +10,8 @@ only updates the build tooling.
 
 ## Checklist
 
+0. **Keep the old version**: push a branch `mc/<old version>` at `main`
+   before porting (e.g. `mc/1.21.11`), so it stays buildable; port on `main`.
 1. **Versions** from https://fabricmc.net/develop (or
    `https://meta.fabricmc.net/v2/versions/loader` and the Fabric maven):
    `minecraft_version`, `loader_version`, `fabric_api_version` in
@@ -25,9 +27,21 @@ only updates the build tooling.
 4. **Check names instead of guessing**: after `gradlew compileJava` fails,
    look the class up in the mapped jar under
    `~/.gradle/caches/fabric-loom/minecraftMaven/.../minecraft-merged-*.jar`
-   or `.gradle/loom-cache/remapped_mods` (Fabric API) with
-   `javap -cp <jar> <class>`. Mojang renamed e.g. `ResourceLocation` to
-   `Identifier` in 1.21.11.
+   (26.x: `minecraft-merged-deobf-<version>.jar`), and Fabric API's modules in
+   `~/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/` (the
+   versions in the `fabric-api` pom), with `javap -cp <jar> <class>`. Mojang
+   renamed e.g. `ResourceLocation` to `Identifier` in 1.21.11; 1.21.11 → 26.2:
+   `GuiGraphics` → `GuiGraphicsExtractor` (`drawString` → `text`, HUD and
+   screen `render` → `extractRenderState`, list entries' `renderContent` →
+   `extractContent`), `Minecraft.screen`/`setScreen` → `gui.screen()`/
+   `gui.setScreen`, `options.hideGui` → `gui.hud.isHidden()`,
+   `gui.getChat()` → `gui.hud.getChat()` (`addClientSystemMessage`),
+   `isSingleplayer()` → `isLocalServer()`, `getMainCamera()` →
+   `mainCamera()`, `ItemStack.getItemHolder()` → `typeHolder()`,
+   `EntityType.X` → `EntityTypes.X`; Fabric's `ClientCommandManager` →
+   `ClientCommands`, `Screens.getButtons` → `getWidgets`, the game test's
+   `getClientWorld()` → `getConnection()`. Java 25 turns on Error Prone's
+   `UnnamedVariable`: an ignored future is `_`.
 5. **Verify in the game**: `gradlew build` and
    `gradlew runProductionClientGameTest`, then look at the screenshots in
    `build/run/productionClientGameTest/screenshots/` (under

@@ -8,7 +8,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
@@ -157,11 +157,11 @@ final class MapArtScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawString(font, title, MARGIN, MARGIN, WHITE);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        graphics.text(font, title, MARGIN, MARGIN, WHITE);
         sending(graphics);
-        graphics.drawString(font, summary, MARGIN, MARGIN + LINE + 2, GREY);
+        graphics.text(font, summary, MARGIN, MARGIN + LINE + 2, GREY);
         String reason = controller.notSending();
         int y = SEARCH_TOP;
         if (reason != null) {
@@ -187,7 +187,7 @@ final class MapArtScreen extends Screen {
      * How sending goes, right of the title where the list ends: "Sending 12 / 40 · ~1 min" over a thin bar, or "All
      * sent" (nothing when the game can't send: the panel says why).
      */
-    private void sending(GuiGraphics graphics) {
+    private void sending(GuiGraphicsExtractor graphics) {
         SendProgress.View sending = controller.progress();
         if (!sending.active() && controller.notSending() != null) {
             return;
@@ -203,7 +203,7 @@ final class MapArtScreen extends Screen {
             case WAITING, PAUSED -> ORANGE;
         };
         int left = panelX - MARGIN - progressWidth;
-        graphics.drawString(font, progressText, left, MARGIN, color, true);
+        graphics.text(font, progressText, left, MARGIN, color, true);
         if (sending.active()) {
             int bar = MARGIN + font.lineHeight + 1;
             graphics.fill(left, bar, left + progressWidth, bar + BAR_HEIGHT, TRACK);
@@ -211,7 +211,7 @@ final class MapArtScreen extends Screen {
         }
     }
 
-    private void details(GuiGraphics graphics, MapArtListing.Row row, int top) {
+    private void details(GuiGraphicsExtractor graphics, MapArtListing.Row row, int top) {
         int y = text(graphics, row.name().isEmpty() ? "Unnamed" : row.name(), top, WHITE);
         if (row.piece()) {
             y = text(graphics, row.layout().describe(), y, GREY);
@@ -262,10 +262,10 @@ final class MapArtScreen extends Screen {
     }
 
     /** Draws wrapped text in the panel; the next line's y. */
-    private int text(GuiGraphics graphics, String text, int y, int color) {
+    private int text(GuiGraphicsExtractor graphics, String text, int y, int color) {
         int line = y;
         for (FormattedCharSequence part : font.split(Component.literal(text), panelWidth)) {
-            graphics.drawString(font, part, panelX, line, color);
+            graphics.text(font, part, panelX, line, color);
             line += LINE;
         }
         return line;
@@ -337,25 +337,26 @@ final class MapArtScreen extends Screen {
         }
 
         @Override
-        public void renderContent(GuiGraphics graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+        public void extractContent(
+                GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
             int x = getContentX();
             int y = getContentY() + 1;
             int right = getContentRight();
             int nameWidth = Math.max(0, right - x - AGE_WIDTH - STATUS_WIDTH - SIZE_WIDTH - 3 * COLUMN_GAP);
             String name = row.name().isEmpty() ? "Unnamed" : row.name();
-            graphics.drawString(
+            graphics.text(
                     font,
                     font.plainSubstrByWidth(name, nameWidth),
                     x,
                     y,
                     row.name().isEmpty() ? GREY : WHITE);
             int statusX = right - AGE_WIDTH - COLUMN_GAP - STATUS_WIDTH;
-            graphics.drawString(font, row.size(), statusX - COLUMN_GAP - SIZE_WIDTH, y, GREY);
+            graphics.text(font, row.size(), statusX - COLUMN_GAP - SIZE_WIDTH, y, GREY);
             MapArtListing.Status status = status(row);
             String said = row.statusText(status, System.currentTimeMillis());
-            graphics.drawString(font, font.plainSubstrByWidth(said, STATUS_WIDTH), statusX, y, color(status));
+            graphics.text(font, font.plainSubstrByWidth(said, STATUS_WIDTH), statusX, y, color(status));
             String age = ago(row.lastSeen());
-            graphics.drawString(font, age, right - font.width(age), y, GREY);
+            graphics.text(font, age, right - font.width(age), y, GREY);
         }
 
         @Override

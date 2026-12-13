@@ -5,7 +5,7 @@ import java.util.List;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -97,7 +97,7 @@ final class TextTable {
     }
 
     /** Draws the box with its top left corner at the pose's origin. */
-    void draw(GuiGraphics graphics, Font font) {
+    void draw(GuiGraphicsExtractor graphics, Font font) {
         graphics.fill(0, 0, width, height, Palette.BACKGROUND);
         int y = PADDING;
         for (Row row : rows) {
@@ -107,10 +107,10 @@ final class TextTable {
             int x = PADDING + row.indent();
             if (row.inColumns()) {
                 for (int i = 0; i < row.cells().size(); i++) {
-                    graphics.drawString(font, row.cells().get(i), x + starts.get(i), y, Palette.TEXT, true);
+                    graphics.text(font, row.cells().get(i), x + starts.get(i), y, Palette.TEXT, true);
                 }
             } else {
-                graphics.drawString(font, row.cells().getFirst(), x, y, Palette.TEXT, true);
+                graphics.text(font, row.cells().getFirst(), x, y, Palette.TEXT, true);
             }
             y += font.lineHeight + 1;
         }
