@@ -16,6 +16,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
 
+import com.minecraftworks.pvctrades.client.screen.MapArtScreen;
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapArtNotice;

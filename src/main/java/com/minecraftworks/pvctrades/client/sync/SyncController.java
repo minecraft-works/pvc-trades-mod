@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.sync;
 
 import java.net.URI;
 import java.util.List;
@@ -13,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.route.RouteText;

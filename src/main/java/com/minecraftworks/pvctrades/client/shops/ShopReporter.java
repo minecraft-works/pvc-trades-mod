@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.shops;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -31,6 +31,10 @@ import net.minecraft.world.level.Level;
 
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.PvcTradesClient;
+import com.minecraftworks.pvctrades.client.mapart.MapArtController;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.report.ShopReport;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;

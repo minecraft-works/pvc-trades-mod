@@ -24,6 +24,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
 
+import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.Stop;
@@ -63,7 +64,7 @@ record GameTestWorld(
     }
 
     private static GameTestWorld open(ClientGameTestContext context) {
-        PvcTradesClient.Running mod = PvcTradesClient.running;
+        PvcTradesClient.Running mod = PvcTradesClient.running();
         if (mod == null) {
             throw new AssertionError("The PVC Trades mod did not initialise");
         }
@@ -133,15 +134,12 @@ record GameTestWorld(
                     mod.controller().setSingleplayer(false);
                 }
                 mod.controller().unpair();
-                // What leaving the world does: the mod's DISCONNECT handler queues this with client.execute, but
-                // Minecraft.disconnect drops queued tasks (dropAllTasks), so it may never run and the next world
-                // would keep this one's map art
-                mod.controller().left();
-                mod.mapArt().left();
             });
         } finally {
             singleplayer.close();
         }
+        // Leaving the world lets go of its sync connection, route and map art by itself (ServerVisit)
+        context.waitFor(client -> !mod.visit().isJoined());
     }
 
     /**

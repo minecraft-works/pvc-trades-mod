@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.hud;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +16,10 @@ import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.PvcTradesClient;
+import com.minecraftworks.pvctrades.client.shops.DealsController;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.deals.DealText;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
@@ -29,7 +33,7 @@ import com.minecraftworks.pvctrades.route.Stop;
  * next stop (at the screen's edge when out of view), and the deals of the shop whose shopkeeper the
  * crosshair is on: all its offers. Other shops get nothing.
  */
-final class WorldMarkerHud implements HudElement {
+public final class WorldMarkerHud implements HudElement {
     /** How far from the screen's edge an edge marker stays. */
     private static final int EDGE_MARGIN = 16;
 
@@ -51,7 +55,7 @@ final class WorldMarkerHud implements HudElement {
     private final DealsController deals;
     private final ModConfig config;
 
-    WorldMarkerHud(SyncController route, RouteHud panel, DealsController deals, ModConfig config) {
+    public WorldMarkerHud(SyncController route, RouteHud panel, DealsController deals, ModConfig config) {
         this.route = route;
         this.panel = panel;
         this.deals = deals;
@@ -259,8 +263,8 @@ final class WorldMarkerHud implements HudElement {
         return place(minecraft, graphics.guiWidth(), graphics.guiHeight(), new Vec3(x, y, z));
     }
 
-    /** Where a place in the world is on a GUI of the given size (package-private for the game test). */
-    static ScreenPlacement place(Minecraft minecraft, int width, int height, Vec3 point) {
+    /** Where a place in the world is on a GUI of the given size (public for the game test). */
+    public static ScreenPlacement place(Minecraft minecraft, int width, int height, Vec3 point) {
         Camera camera = minecraft.gameRenderer.mainCamera();
         Vec3 offset = point.subtract(camera.position());
         Vector3fc left = camera.leftVector();

@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.mapart;
 
 import java.net.URI;
 import java.util.List;
@@ -13,6 +13,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.mapart.MapArtBundleQueue;
 import com.minecraftworks.pvctrades.mapart.MapArtBundleReport;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;

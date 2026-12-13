@@ -31,13 +31,13 @@ public final class ModConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String DEFAULT_SYNC_URL = "https://pvc-sync.minecraft-works.workers.dev/";
     private static final String DEFAULT_HISTORY_URL = "https://pvc-history.minecraft-works.workers.dev/";
-    static final int MIN_DEALS_DISTANCE = 8;
-    static final int MAX_DEALS_DISTANCE = 64;
+    public static final int MIN_DEALS_DISTANCE = 8;
+    public static final int MAX_DEALS_DISTANCE = 64;
     private static final int DEFAULT_DEALS_DISTANCE = 24;
     /** Sizes of the panel and the markers, in percent of the game's text. */
-    static final int MIN_SCALE = 50;
+    public static final int MIN_SCALE = 50;
 
-    static final int MAX_SCALE = 200;
+    public static final int MAX_SCALE = 200;
     private static final int DEFAULT_SCALE = 100;
     private static final List<String> DEFAULT_SERVERS = List.of("peacefulvanilla.club");
     /** Hosts that may be reached over plain {@code http://}: a sync or history Worker run on this computer. */
