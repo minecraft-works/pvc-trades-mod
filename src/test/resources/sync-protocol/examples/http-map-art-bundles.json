@@ -1,0 +1,18 @@
+{
+  "x": -71,
+  "y": 51,
+  "z": 50,
+  "world": "overworld",
+  "bundles": [
+    {
+      "type": "BUNDLE",
+      "name": "Garden",
+      "maps": 4
+    },
+    {
+      "type": "RED_BUNDLE",
+      "name": "Long Cat",
+      "maps": 3
+    }
+  ]
+}

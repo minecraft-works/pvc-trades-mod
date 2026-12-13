@@ -15,6 +15,7 @@ import com.google.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 
 import com.minecraftworks.pvctrades.Examples;
+import com.minecraftworks.pvctrades.route.RoutePlan;
 
 class SyncSessionTest {
     private static final String ELYTRA = "100,64,200,overworld,Elytra,Diamond|1:32";
@@ -108,6 +109,32 @@ class SyncSessionTest {
 
         assertEquals("limit", refused.error());
         assertFalse(session.collection("progress").containsKey("other"));
+    }
+
+    @Test
+    void theRoutePlanKeepsItsModeAndFixedStepsBothWays() {
+        session.receive(Examples.text("server-welcome"));
+        JsonObject changes = Examples.json("server-changes");
+        JsonObject example = Examples.json("value-route");
+        changes.add("entries", JsonParser.parseString("[" + example + "]"));
+        session.receive(changes.toString());
+
+        RoutePlan plan = RoutePlan.parse(session.collection("route").get("plan"));
+        assertEquals(
+                example.getAsJsonObject("v").get("mode").getAsString(),
+                plan.mode().wire());
+        assertEquals(example.getAsJsonObject("v").get("fixed").getAsInt(), plan.fixed());
+
+        RoutePlan chain = new RoutePlan(plan.order(), 9, RoutePlan.Mode.STATIC, 1);
+        JsonObject sent = parse(session.change(List.of(new Entry(
+                        "route",
+                        "plan",
+                        chain.toJson(session.collection("route").get("plan")))))
+                .orElseThrow());
+        JsonObject value = sent.getAsJsonArray("ops").get(0).getAsJsonObject().getAsJsonObject("v");
+        assertEquals("static", value.get("mode").getAsString());
+        assertEquals(1, value.get("fixed").getAsInt());
+        assertEquals(chain, RoutePlan.parse(session.collection("route").get("plan")));
     }
 
     @Test
