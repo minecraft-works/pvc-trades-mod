@@ -65,6 +65,13 @@ public final class RouteText {
         return describe(stop) + (Position.OVERWORLD.equals(world) ? "" : " in the " + worldName(world));
     }
 
+    /** How the route is ordered, for the chat: "Route: static (keeps its order)". */
+    public static String mode(RoutePlan.Mode mode) {
+        return mode == RoutePlan.Mode.STATIC
+                ? "Route: static (keeps its order)"
+                : "Route: dynamic (shortest from where you are)";
+    }
+
     /** e.g. "350 m", "1.2 km" */
     public static String distance(double blocks) {
         return blocks < 1000 ? Math.round(blocks) + " m" : String.format(Locale.ROOT, "%.1f km", blocks / 1000);
