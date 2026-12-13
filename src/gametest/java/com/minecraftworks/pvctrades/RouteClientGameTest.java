@@ -122,6 +122,30 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                 throw new AssertionError("The far stop's marker is not ahead: " + farMarker);
             }
             context.takeScreenshot("pvctrades-route-far-ahead");
+            // Turned right until the stop is 127° to the left, behind: an arrow on the left edge, never a
+            // square on the right (26.x's reversed depth projects a point behind as if in view, mirrored)
+            for (int turn : new int[] {127, -127}) {
+                singleplayer
+                        .getServer()
+                        .runCommand(String.format(
+                                Locale.ROOT,
+                                "tp @a %.1f %.1f %.1f %.1f 0",
+                                arrived.x(),
+                                arrived.y(),
+                                arrived.z(),
+                                yaw + turn));
+                context.waitTicks(3);
+                ScreenPlacement behind = context.computeOnClient(client -> WorldMarkerHud.place(
+                        client, 400, 200, new Vec3(farHere.x() + 0.5, farHere.y() + 1.2, farHere.z() + 0.5)));
+                boolean left = turn > 0;
+                if (behind.onScreen() || (left ? behind.x() > 100 : behind.x() < 300)) {
+                    throw new AssertionError(
+                            "The stop behind is not at the " + (left ? "left" : "right") + " edge: " + behind);
+                }
+                if (left) {
+                    context.takeScreenshot("pvctrades-route-behind-left");
+                }
+            }
             singleplayer
                     .getServer()
                     .runCommand(String.format(
