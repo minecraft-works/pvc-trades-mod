@@ -149,7 +149,7 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
   carts hold the shop feed's names ("World", "World_nether").
 - The route's order must match the website's map (same next stop): `RouteOptimizer` is an exact
   port of `src/routing/route-optimizer.ts` (V8's `Math.hypot` to the bit, ties to the earlier
-  cart entry, the 2-opt rule and epsilon), and `SyncStore` keeps a collection in the server's
+  cart entry, the 2-opt rule and epsilon, the first stop kept: always the nearest), and `SyncStore` keeps a collection in the server's
   order (by revision). `src/test/resources/route/optimizer-vectors.json` holds orders the
   website's code gave; when that file changes on the website, port the change and make new
   vectors with its `computeOptimalOrder` (run it with the web repo's `tsx`).
