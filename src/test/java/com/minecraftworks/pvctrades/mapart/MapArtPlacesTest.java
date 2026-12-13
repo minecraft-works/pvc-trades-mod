@@ -79,7 +79,7 @@ class MapArtPlacesTest {
 
     @Test
     void aSentPictureSeenInAFarFrameQueuesThatPlace() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         byte[] sunset = MapArtReportTest.examplePicture();
         Picture.Seen first = frame(-54, 67, 52, Position.OVERWORLD);
         cache.see(new MapArtCache.Sighting(SUNSET, 1, "Sunset", first), sunset, 0);
@@ -116,17 +116,12 @@ class MapArtPlacesTest {
         cache.see(new MapArtCache.Sighting(SUNSET, 1, "", frame(405, 70, -925, Position.OVERWORLD)), sunset, 5_000);
         assertTrue(cache.placesDue().isEmpty());
         cache.save();
-        assertEquals(
-                3,
-                new MapArtCache(folder, Runnable::run)
-                        .picture(SUNSET)
-                        .reportedPlaces()
-                        .size());
+        assertEquals(3, Caches.open(folder).picture(SUNSET).reportedPlaces().size());
     }
 
     @Test
     void aPictureOnTheWebsiteFromOthersReportsItsFirstFrame() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         byte[] chess = MapArtReportTest.unlinkedPicture();
         cache.see(new MapArtCache.Sighting(CHESS, 2, "Chess", frame(0, 64, 0, Position.OVERWORLD)), chess, 0);
         cache.markOnSite(new MapArtIndex(List.of(), Set.of(CHESS), Map.of()), 0);
@@ -142,7 +137,7 @@ class MapArtPlacesTest {
 
     @Test
     void aSentPieceSeenOnAFarWallQueuesItsTopLeftFrame() throws Exception {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         Piece.Layout layout = new Piece.Layout(2, 1, List.of(new Piece.Cell(SUNSET, 0), new Piece.Cell(CHESS, 0)));
         String key = layout.key();
         cache.seePiece(new PieceDetector.Found(layout, "", -55, 68, 52), Position.OVERWORLD, 0);
@@ -158,17 +153,12 @@ class MapArtPlacesTest {
         cache.placesReported(cache.placesDue(), 4_000);
         cache.save();
         assertTrue(Files.readString(folder.resolve("index.json")).contains("\"places\""));
-        assertEquals(
-                2,
-                new MapArtCache(folder, Runnable::run)
-                        .piece(key)
-                        .reportedPlaces()
-                        .size());
+        assertEquals(2, Caches.open(folder).piece(key).reportedPlaces().size());
     }
 
     @Test
     void readsACacheFileOfBeforePlaces() throws Exception {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         byte[] sunset = MapArtReportTest.examplePicture();
         cache.see(new MapArtCache.Sighting(SUNSET, 1, "", frame(0, 64, 0, Position.OVERWORLD)), sunset, 0);
         cache.sent(SUNSET, null, true, 0);
@@ -176,7 +166,7 @@ class MapArtPlacesTest {
         String index = Files.readString(folder.resolve("index.json"));
         assertFalse(index.contains("\"places\""));
 
-        Picture kept = new MapArtCache(folder, Runnable::run).picture(SUNSET);
+        Picture kept = Caches.open(folder).picture(SUNSET);
 
         assertTrue(kept.reportedPlaces().isEmpty());
         assertTrue(kept.isNewPlace(new MapPlace(0, 64, 0, Position.OVERWORLD)));

@@ -1,9 +1,13 @@
 package com.minecraftworks.pvctrades;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -12,14 +16,15 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.material.MapColor;
 
-import com.minecraftworks.pvctrades.mapart.MapArtCache;
+import com.minecraftworks.pvctrades.mapart.MapArtColors;
 import com.minecraftworks.pvctrades.mapart.MapColors;
 import com.minecraftworks.pvctrades.mapart.MapEdges;
 import com.minecraftworks.pvctrades.mapart.Piece;
 
 /**
  * The map art list's preview: one texture per picture or larger picture shown, made with the game's own map palette
- * (a larger picture as one texture of at most {@link #MAX_SIDE} pixels, each map turned as it hangs). At most
+ * (a larger picture as one texture of at most {@link #MAX_SIDE} pixels, each map turned as it hangs). Its pictures'
+ * colours are read off the client thread ({@link MapArtColors}): until they came, a dark square stands in. At most
  * {@link #MAX_TEXTURES} are kept; the oldest is released, and all when the list closes.
  */
 final class MapArtPreview {
@@ -34,13 +39,17 @@ final class MapArtPreview {
     private record Made(Identifier id, int width, int height) {}
 
     private final Minecraft minecraft;
-    private final MapArtCache cache;
+    private final MapArtColors colors;
     private final Map<String, Made> textures = new LinkedHashMap<>(MAX_TEXTURES, 0.75f, true);
+    /** Colours read for the textures to make, {@code null} for a picture that can't be read: kept until made. */
+    private final Map<String, byte @Nullable []> fetched = new HashMap<>();
+
+    private final Set<String> reading = new HashSet<>();
     private int made;
 
-    MapArtPreview(Minecraft minecraft, MapArtCache cache) {
+    MapArtPreview(Minecraft minecraft, MapArtColors colors) {
         this.minecraft = minecraft;
-        this.cache = cache;
+        this.colors = colors;
     }
 
     /**
@@ -52,6 +61,9 @@ final class MapArtPreview {
         Made texture = textures.get(id);
         if (texture == null) {
             texture = make(layout);
+            if (texture == null) {
+                return drawWaiting(graphics, layout, x, y, size);
+            }
             textures.put(id, texture);
             while (textures.size() > MAX_TEXTURES) {
                 Map.Entry<String, Made> eldest = textures.entrySet().iterator().next();
@@ -78,20 +90,65 @@ final class MapArtPreview {
         return height;
     }
 
+    /** The dark square of the texture's size, while its pictures are read. */
+    private static int drawWaiting(GuiGraphicsExtractor graphics, Piece.Layout layout, int x, int y, int size) {
+        int cell = cell(layout);
+        double scale = Math.min((double) size / (layout.width() * cell), (double) size / (layout.height() * cell));
+        int width = (int) (layout.width() * cell * scale);
+        int height = (int) (layout.height() * cell * scale);
+        int left = x + (size - width) / 2;
+        graphics.fill(left, y, left + width, y + height, BACKDROP);
+        return height;
+    }
+
     /** Releases every texture: the list closed. */
     void close() {
         for (Made texture : textures.values()) {
             minecraft.getTextureManager().release(texture.id());
         }
         textures.clear();
+        fetched.clear();
     }
 
-    private Made make(Piece.Layout layout) {
-        int cell = Math.clamp(MAX_SIDE / Math.max(layout.width(), layout.height()), MIN_CELL, MapEdges.SIDE);
+    private static int cell(Piece.Layout layout) {
+        return Math.clamp(MAX_SIDE / Math.max(layout.width(), layout.height()), MIN_CELL, MapEdges.SIDE);
+    }
+
+    /** The texture of a layout, {@code null} while its pictures are read (asked for now). */
+    private @Nullable Made make(Piece.Layout layout) {
+        Map<String, byte @Nullable []> pictures = new HashMap<>();
+        boolean missing = false;
+        for (Piece.Cell map : layout.cells()) {
+            if (map == null || pictures.containsKey(map.hash())) {
+                continue;
+            }
+            String hash = map.hash();
+            byte[] known = fetched.containsKey(hash) ? fetched.get(hash) : colors.now(hash);
+            if (known != null || fetched.containsKey(hash)) {
+                pictures.put(hash, known);
+            } else {
+                missing = true;
+                if (reading.add(hash)) {
+                    colors.get(hash, found -> {
+                        reading.remove(hash);
+                        fetched.put(hash, found);
+                    });
+                }
+            }
+        }
+        if (missing) {
+            return null;
+        }
+        pictures.keySet().forEach(fetched::remove);
+        return make(layout, pictures);
+    }
+
+    private Made make(Piece.Layout layout, Map<String, byte @Nullable []> pictures) {
+        int cell = cell(layout);
         NativeImage image = new NativeImage(layout.width() * cell, layout.height() * cell, false);
         for (int i = 0; i < layout.cells().size(); i++) {
             Piece.Cell map = layout.cells().get(i);
-            byte[] colors = map == null ? null : cache.colors(map.hash());
+            byte[] colors = map == null ? null : pictures.get(map.hash());
             int left = i % layout.width() * cell;
             int top = i / layout.width() * cell;
             for (int y = 0; y < cell; y++) {
