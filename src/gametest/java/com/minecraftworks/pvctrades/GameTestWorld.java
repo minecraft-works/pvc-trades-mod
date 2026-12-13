@@ -133,15 +133,12 @@ record GameTestWorld(
                     mod.controller().setSingleplayer(false);
                 }
                 mod.controller().unpair();
-                // What leaving the world does: the mod's DISCONNECT handler queues this with client.execute, but
-                // Minecraft.disconnect drops queued tasks (dropAllTasks), so it may never run and the next world
-                // would keep this one's map art
-                mod.controller().left();
-                mod.mapArt().left();
             });
         } finally {
             singleplayer.close();
         }
+        // Leaving the world lets go of its sync connection, route and map art by itself (ServerVisit)
+        context.waitFor(client -> !mod.visit().isJoined());
     }
 
     /**
