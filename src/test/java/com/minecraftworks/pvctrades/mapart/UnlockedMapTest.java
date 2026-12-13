@@ -64,7 +64,7 @@ class UnlockedMapTest {
 
     @Test
     void anUnlockedMapThatChangesReplacesItsPicture() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         byte[] before = picture(1);
         byte[] after = picture(2);
         assertTrue(cache.seeUnlocked(sighting(before, 7, "RickMap: Bottom Left"), before, 0));
@@ -84,14 +84,14 @@ class UnlockedMapTest {
         assertEquals("RickMap: Bottom Left", now.name());
         assertTrue(now.isUnlocked());
         assertTrue(now.needsSending());
-        assertArrayEquals(after, cache.colors(now.hash()));
+        assertArrayEquals(after, Caches.read(cache, folder, now.hash()));
         cache.save();
-        assertTrue(new MapArtCache(folder, Runnable::run).byMapId(7).isUnlocked());
+        assertTrue(Caches.open(folder).byMapId(7).isUnlocked());
     }
 
     @Test
     void aPictureAnotherMapStillShowsStays() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         byte[] before = picture(1);
         byte[] after = picture(2);
         cache.seeUnlocked(sighting(before, 7, "Old Shop Art"), before, 0);
@@ -121,7 +121,7 @@ class UnlockedMapTest {
 
     @Test
     void rickMapsNamesMakeTheThreeByThreeAndItsWallJoinsAsALockedOne() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         List<String> hashes = new ArrayList<>();
         List<PieceDetector.Frame> wall = new ArrayList<>();
         int seed = 10;
@@ -137,7 +137,7 @@ class UnlockedMapTest {
                 seed++;
             }
         }
-        PieceDetector detector = new PieceDetector(index -> index * 0x010101, cache::colors);
+        PieceDetector detector = new PieceDetector(index -> index * 0x010101, Caches.colors(cache, folder)::now);
 
         List<NamePieces.Found> byNames = NamePieces.find(cache.pictures(), detector);
         List<PieceDetector.Found> onTheWall = detector.find(wall);
