@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.screen;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +17,7 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
+import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapArtColors;
@@ -30,7 +31,7 @@ import com.minecraftworks.pvctrades.mapart.SendProgress;
  * when seen) in a scrolling list with a search box, and a small preview of the selected one. Everything is sent by
  * itself; this only shows how far it got. Textures: only the preview's ({@link MapArtPreview}).
  */
-final class MapArtScreen extends Screen {
+public final class MapArtScreen extends Screen {
     private static final int MARGIN = 8;
     private static final int LINE = 10;
     private static final int ROW = 12;
@@ -83,7 +84,7 @@ final class MapArtScreen extends Screen {
     private String progressText = "";
     private int progressWidth;
 
-    MapArtScreen(MapArtController controller, MapArtCache cache, MapArtColors colors) {
+    public MapArtScreen(MapArtController controller, MapArtCache cache, MapArtColors colors) {
         super(Component.literal("Map art"));
         this.controller = controller;
         this.cache = cache;
@@ -279,7 +280,7 @@ final class MapArtScreen extends Screen {
     }
 
     /** How many lines the list shows (for the game test). */
-    int shownRows() {
+    public int shownRows() {
         RowList shown = list;
         return shown == null ? 0 : shown.children().size();
     }

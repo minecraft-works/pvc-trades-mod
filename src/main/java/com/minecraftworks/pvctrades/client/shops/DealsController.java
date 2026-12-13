@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.shops;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -16,6 +16,8 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.deals.DealText;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.deals.ShopDealsFetcher;
@@ -35,7 +37,7 @@ public final class DealsController {
     /** Ticks between working out the visible shops (ray casts). */
     private static final int VISIBILITY_TICKS = 5;
     /** Height of a shop's label point above its block: over the shopkeeper's head. */
-    static final double LABEL_HEIGHT = 2.4;
+    public static final double LABEL_HEIGHT = 2.4;
     /** A ray that stops this close to the shop still sees it (the shopkeeper's own block). */
     private static final double SEE_THROUGH = 1.5;
 

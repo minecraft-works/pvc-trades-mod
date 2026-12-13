@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.hud;
 
 import java.util.ArrayList;
 import java.util.List;

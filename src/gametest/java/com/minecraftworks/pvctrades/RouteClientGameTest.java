@@ -8,6 +8,7 @@ import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
+import com.minecraftworks.pvctrades.client.hud.WorldMarkerHud;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.Position;
 
