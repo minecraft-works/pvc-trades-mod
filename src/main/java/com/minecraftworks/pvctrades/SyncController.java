@@ -1,10 +1,7 @@
 package com.minecraftworks.pvctrades;
 
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
@@ -16,10 +13,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.minecraftworks.pvctrades.route.ArrivalTimer;
-import com.minecraftworks.pvctrades.route.LiveRoute;
 import com.minecraftworks.pvctrades.route.Position;
-import com.minecraftworks.pvctrades.route.RouteLog;
 import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
@@ -30,8 +24,9 @@ import com.minecraftworks.pvctrades.sync.SyncConnection;
 import com.minecraftworks.pvctrades.sync.SyncSession;
 
 /**
- * Keeps the route in step with the sync account while the player is on the
- * trade server, and ticks off the stops the player reaches. Used on the client thread.
+ * Keeps the sync connection while the player is on the trade server, paired, and hands the session to the route
+ * ({@link RouteController}): the connection's lifecycle, pairing, and the messages to and from the account. Used on the
+ * client thread.
  */
 public final class SyncController implements SyncConnection.Events {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
@@ -46,18 +41,10 @@ public final class SyncController implements SyncConnection.Events {
             new SyncSession(() -> ThreadLocalRandom.current().nextLong(1, MAX_MESSAGE_ID));
     private final SyncConnection connection;
     private final PresenceThrottle presence = new PresenceThrottle();
+    private final RouteController routes;
 
     private boolean onTradeServer;
     private boolean inSingleplayer;
-    private final LiveRoute live = new LiveRoute();
-    private List<Stop> route = List.of();
-    private RoutePlan.Mode mode = RoutePlan.Mode.DYNAMIC;
-    private final ArrivalTimer arrivals = new ArrivalTimer();
-    private final RouteLog routeLog = new RouteLog();
-    /** The next stop last written to the game log, {@code null} while the route is empty. */
-    private @Nullable Stop loggedFirst;
-
-    private int loggedOpen;
     private boolean playerNameChecked;
 
     /**
@@ -70,6 +57,7 @@ public final class SyncController implements SyncConnection.Events {
         this.say = say;
         this.userAgent = userAgent;
         this.connection = new SyncConnection(clientThread, this);
+        this.routes = new RouteController(session, say, this::change);
     }
 
     /**
@@ -81,8 +69,9 @@ public final class SyncController implements SyncConnection.Events {
     public void joined(@Nullable String serverAddress, boolean singleplayer) {
         inSingleplayer = singleplayer;
         onTradeServer = singleplayer ? config.singleplayer : config.isTradeServer(serverAddress);
-        log("joined " + (singleplayer ? "a single-player world" : serverAddress) + ", trade server: " + onTradeServer
-                + ", paired: " + config.isPaired() + ", route " + route.size() + " stops");
+        routes.log("joined " + (singleplayer ? "a single-player world" : serverAddress) + ", trade server: "
+                + onTradeServer + ", paired: " + config.isPaired() + ", route "
+                + routes.route().size() + " stops");
         if (onTradeServer && config.isPaired()) {
             connect();
         }
@@ -108,8 +97,7 @@ public final class SyncController implements SyncConnection.Events {
             connection.stop();
             session.disconnected();
             onTradeServer = false;
-            clearRoute("test mode off");
-            arrivals.clear();
+            routes.leave("test mode off");
         }
     }
 
@@ -119,8 +107,7 @@ public final class SyncController implements SyncConnection.Events {
         inSingleplayer = false;
         connection.stop();
         session.disconnected();
-        clearRoute("left the server");
-        arrivals.clear();
+        routes.leave("left the server");
     }
 
     /** Joins the sync account of a pairing code made in the web app. */
@@ -169,8 +156,8 @@ public final class SyncController implements SyncConnection.Events {
     }
 
     /**
-     * Updates the route, ticks off the stops the player reached, and sends where the player is to the web pages
-     * that watch.
+     * Updates the route and ticks off the stops the player reached ({@link RouteController}), and sends where the
+     * player is to the web pages that watch.
      *
      * @param player     where the player is, or {@code null} when not in a world
      * @param playerName the player's name
@@ -178,27 +165,17 @@ public final class SyncController implements SyncConnection.Events {
      */
     public void tick(@Nullable Position player, String playerName, double yaw) {
         if (!onTradeServer || player == null || !config.isPaired()) {
-            clearRoute(!onTradeServer ? "not on the trade server" : player == null ? NO_PLAYER : "not paired");
+            routes.clear(!onTradeServer ? "not on the trade server" : player == null ? NO_PLAYER : "not paired");
             return;
         }
-        Map<String, JsonElement> cart = session.collection("cart");
-        Set<String> collected = session.collection("progress").keySet();
-        List<Stop> previous = route;
-        // Planned again at once when the cart, progress or plan changed, here or on another device
-        RoutePlan plan = plan();
-        mode = plan.mode();
-        route = live.update(cart, plan, collected, player);
-        followFirst(player, plan, cart.size(), collected.size());
+        if (session.isReady()) {
+            presence.next(playerName, player, yaw, session.watchers(), System.currentTimeMillis())
+                    .ifPresent(connection::send);
+        }
+        routes.tick(player);
         if (!session.isReady()) {
             return;
         }
-        presence.next(playerName, player, yaw, session.watchers(), System.currentTimeMillis())
-                .ifPresent(connection::send);
-        if (previous.isEmpty() && !route.isEmpty()) {
-            say.accept("Route: " + route.size() + (route.size() == 1 ? " stop" : " stops") + ". First: "
-                    + RouteText.firstStop(route.getFirst()));
-        }
-        tickOff(cart, collected, player);
         if (!playerNameChecked) {
             playerNameChecked = true;
             JsonElement known = session.collection("prefs").get("player");
@@ -210,12 +187,12 @@ public final class SyncController implements SyncConnection.Events {
 
     /** The open stops in visiting order. */
     public List<Stop> route() {
-        return route;
+        return routes.route();
     }
 
     /** How the route is ordered: the {@code route.plan} value's mode. */
     public RoutePlan.Mode routeMode() {
-        return mode;
+        return routes.mode();
     }
 
     /**
@@ -230,80 +207,16 @@ public final class SyncController implements SyncConnection.Events {
             say.accept("Not paired: in the web app, Sync → Add a device, then /pvctrades pair <code>.");
             return;
         }
-        RoutePlan plan = plan();
         if (mode == null) {
-            say.accept(describe(plan.mode()) + ". Switch with /pvctrades route dynamic or static.");
+            say.accept(RouteText.mode(routes.plan().mode()) + ". Switch with /pvctrades route dynamic or static.");
             return;
         }
         if (!onTradeServer) {
             say.accept("The route can be switched on " + String.join(" or ", config.servers) + ".");
             return;
         }
-        long now = System.currentTimeMillis();
-        RoutePlan next;
-        if (mode == RoutePlan.Mode.STATIC) {
-            Map<String, JsonElement> cart = session.collection("cart");
-            Set<String> collected = session.collection("progress").keySet();
-            List<String> shown = route.stream().map(Stop::key).toList();
-            next = plan.frozen(cart.keySet(), collected, shown, now);
-        } else {
-            next = plan.withMode(mode, now);
-        }
-        change(List.of(new Entry(
-                "route", "plan", next.toJson(session.collection("route").get("plan")))));
-        say.accept(describe(mode));
-    }
-
-    private RoutePlan plan() {
-        return RoutePlan.parse(session.collection("route").get("plan"));
-    }
-
-    private static String describe(RoutePlan.Mode mode) {
-        return mode == RoutePlan.Mode.STATIC
-                ? "Route: static (keeps its order)"
-                : "Route: dynamic (shortest from where you are)";
-    }
-
-    private void clearRoute(String why) {
-        if (loggedFirst != null) {
-            log(RouteLog.emptied(why, loggedOpen));
-            loggedFirst = null;
-        }
-        live.clear();
-        route = List.of();
-        mode = RoutePlan.Mode.DYNAMIC;
-    }
-
-    /** Writes to the game log when the route's next stop changes, and when the route goes empty or comes back. */
-    private void followFirst(Position player, RoutePlan plan, int cartEntries, int collected) {
-        Stop before = loggedFirst;
-        String sync = session.isReady() ? "" : ", sync not connected yet";
-        if (route.isEmpty()) {
-            if (before != null) {
-                log(RouteLog.emptied(
-                        "no open stops: " + cartEntries + " cart entries, " + collected + " collected" + sync,
-                        loggedOpen));
-                loggedFirst = null;
-            }
-            return;
-        }
-        Stop first = route.getFirst();
-        loggedOpen = route.size();
-        if (before != null && before.key().equals(first.key())) {
-            return;
-        }
-        LiveRoute.Reason replanned = live.replanned();
-        String reason =
-                (before == null ? "route back, " : "") + (replanned == null ? "not re-planned" : replanned.label());
-        log(RouteLog.firstChanged(reason + sync, player, before, first, route.size(), plan));
-        loggedFirst = first;
-    }
-
-    private void log(String text) {
-        String line = routeLog.take(text, System.currentTimeMillis());
-        if (line != null) {
-            LOG.info(line);
-        }
+        routes.switchMode(mode);
+        say.accept(RouteText.mode(mode));
     }
 
     public boolean isActive() {
@@ -332,7 +245,7 @@ public final class SyncController implements SyncConnection.Events {
         if (!session.isReady()) {
             return "Paired, connecting…";
         }
-        return "Synced: " + route.size() + " open stops, " + session.watchers() + " other devices online.";
+        return "Synced: " + routes.route().size() + " open stops, " + session.watchers() + " other devices online.";
     }
 
     @Override
@@ -371,28 +284,9 @@ public final class SyncController implements SyncConnection.Events {
         }
     }
 
-    /** Ticks off the stops the player has stayed at long enough ({@link ArrivalTimer}), any open stop of the cart. */
-    private void tickOff(Map<String, JsonElement> cart, Set<String> collected, Position player) {
-        List<Stop> bought = new ArrayList<>();
-        for (Map.Entry<String, JsonElement> entry : cart.entrySet()) {
-            Stop stop = Stop.fromCart(entry.getKey(), entry.getValue());
-            if (stop != null && stop.quantity() > 0) {
-                bought.add(stop);
-            }
-        }
-        List<Entry> ops = new ArrayList<>();
-        long now = System.currentTimeMillis();
-        for (Stop stop : arrivals.update(bought, collected, player, now)) {
-            log(RouteLog.tickedOff(stop, player, arrivals.dwell(stop.key(), now)));
-            ops.add(new Entry("progress", stop.key(), new JsonPrimitive(true)));
-            say.accept("✔ " + RouteText.describe(stop));
-        }
-        change(ops);
-    }
-
     /** How long the player still has to stay at a stop to reach it, in milliseconds; {@code -1} when not there. */
     public long arrivalLeft(Stop stop) {
-        return arrivals.remaining(stop.key(), System.currentTimeMillis());
+        return routes.arrivalLeft(stop);
     }
 
     private void change(List<Entry> ops) {
@@ -411,7 +305,7 @@ public final class SyncController implements SyncConnection.Events {
         session.reset();
         config.unpair();
         config.save();
-        clearRoute("unpaired");
+        routes.clear("unpaired");
         say.accept(message + " To pair again: /pvctrades pair <code>");
     }
 
