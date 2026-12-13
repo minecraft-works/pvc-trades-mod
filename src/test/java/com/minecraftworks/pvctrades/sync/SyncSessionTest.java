@@ -67,6 +67,20 @@ class SyncSessionTest {
     }
 
     @Test
+    void skipsTheEntriesOfACollectionItDoesNotKnow() {
+        SyncSession.Reaction reaction = session.receive(Examples.text("server-welcome-unknown-collection"));
+        assertTrue(reaction.welcomed());
+        assertTrue(session.collection("watchlist").containsKey("beacon"));
+        assertTrue(session.collection("notes").isEmpty());
+
+        session.receive(Examples.text("server-changes-unknown-collection"));
+        assertTrue(session.collection("progress").containsKey(ELYTRA));
+        assertTrue(session.collection("notes").isEmpty());
+        // The message still counts: the next hello asks for what came after it
+        assertEquals(45, parse(session.hello("t.s")).get("since").getAsLong());
+    }
+
+    @Test
     void keepsACollectionInTheServersOrderAChangedEntryLast() {
         JsonObject welcome = parse(welcome(1, true));
         welcome.add(

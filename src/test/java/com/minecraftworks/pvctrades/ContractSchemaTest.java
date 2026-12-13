@@ -51,6 +51,9 @@ class ContractSchemaTest {
             Map.entry("server-watchers", SERVER),
             Map.entry("server-welcome", SERVER),
             Map.entry("server-unknown-field", SERVER),
+            // A collection this version doesn't know: the server's messages read any, a client skips its entries
+            Map.entry("server-changes-unknown-collection", SERVER),
+            Map.entry("server-welcome-unknown-collection", SERVER),
             Map.entry("http-credentials", "sync-device-credentials"),
             Map.entry("http-devices", "sync-device-list"),
             Map.entry("http-register", "sync-device-registration"),
@@ -65,6 +68,8 @@ class ContractSchemaTest {
     /** Examples of a newer device or server, which this version's schema refuses. */
     private static final Map<String, String> NEWER = Map.of(
             "client-unknown-type", CLIENT,
+            // ops only take the collections the server knows
+            "client-ops-unknown-collection", CLIENT,
             "client-hello-unsupported-version", CLIENT,
             "server-unknown-type", SERVER);
 

@@ -28,20 +28,10 @@
             "type": "object",
             "properties": {
               "c": {
-                "enum": [
-                  "cart",
-                  "route",
-                  "progress",
-                  "watchlist",
-                  "hidden",
-                  "prefs"
-                ],
                 "type": "string"
               },
               "k": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "type": "string"
               },
               "v": {}
             },
@@ -97,20 +87,10 @@
             "type": "object",
             "properties": {
               "c": {
-                "enum": [
-                  "cart",
-                  "route",
-                  "progress",
-                  "watchlist",
-                  "hidden",
-                  "prefs"
-                ],
                 "type": "string"
               },
               "k": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "type": "string"
               },
               "v": {}
             },
