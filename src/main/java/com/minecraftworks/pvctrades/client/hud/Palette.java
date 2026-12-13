@@ -1,9 +1,9 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.hud;
 
 import com.minecraftworks.pvctrades.route.Position;
 
 /** The web app's Pale Garden colours (styles/base.css there), as ARGB for the HUD. */
-final class Palette {
+public final class Palette {
     /** Panels: the pale oak log's bark, translucent. */
     static final int BACKGROUND = 0x90201A1D;
     /** Headers: leaf sage (--color-accent). */

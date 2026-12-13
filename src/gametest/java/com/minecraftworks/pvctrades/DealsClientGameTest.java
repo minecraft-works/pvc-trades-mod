@@ -3,6 +3,7 @@ package com.minecraftworks.pvctrades;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
+import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.route.Position;
 

@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.hud;
 
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -10,13 +10,16 @@ import net.minecraft.world.effect.MobEffectInstance;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.client.mapart.MapArtController;
+
 /**
  * "Map art: +3 found" top right under the effect icons, for a few seconds after the scans saved new map art, so the
  * player knows they can move on (sending goes on by itself). One shadowed line that fades out; hidden with F1, the
  * debug screen and any open screen; moved below the route panel when that is there. Nothing is made per frame but
  * the line's width when its text changes.
  */
-final class MapArtHud implements HudElement {
+public final class MapArtHud implements HudElement {
     private static final int MARGIN = 4;
     /** The effect icons' rows (good, then bad), as the game draws them top right. */
     private static final int EFFECT_ROW = 25;
@@ -29,7 +32,7 @@ final class MapArtHud implements HudElement {
     private String text = "";
     private int width;
 
-    MapArtHud(MapArtController mapArt, ModConfig config, RouteHud panel) {
+    public MapArtHud(MapArtController mapArt, ModConfig config, RouteHud panel) {
         this.mapArt = mapArt;
         this.config = config;
         this.panel = panel;

@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.screen;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +16,7 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.material.MapColor;
 
+import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.mapart.MapArtColors;
 import com.minecraftworks.pvctrades.mapart.MapColors;
 import com.minecraftworks.pvctrades.mapart.MapEdges;

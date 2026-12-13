@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.sync;
 
 import java.util.List;
 import java.util.Map;

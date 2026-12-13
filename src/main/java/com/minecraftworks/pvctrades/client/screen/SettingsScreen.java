@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.screen;
 
 import java.util.Objects;
 
@@ -12,13 +12,15 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.network.chat.Component;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 
 /**
  * The mod's settings, in the game's own options style: opened from Mod Menu or with
  * {@code /pvctrades settings}. Changes apply at once and are saved when it closes.
  */
-final class SettingsScreen extends OptionsSubScreen {
+public final class SettingsScreen extends OptionsSubScreen {
     private static final String KEY = "pvctrades.options.";
     private static final String ACROSS = "across";
     private static final String DOWN = "down";
@@ -28,7 +30,7 @@ final class SettingsScreen extends OptionsSubScreen {
 
     // Without a parent (opened by command) closing returns to the game: setScreen(null), as the game closes screens
     @SuppressWarnings("NullAway")
-    SettingsScreen(@Nullable Screen parent, ModConfig config, SyncController controller) {
+    public SettingsScreen(@Nullable Screen parent, ModConfig config, SyncController controller) {
         super(parent, Minecraft.getInstance().options, Component.translatable(KEY + "title"));
         this.config = config;
         this.controller = controller;

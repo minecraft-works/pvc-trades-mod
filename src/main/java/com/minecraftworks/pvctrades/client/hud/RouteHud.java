@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.hud;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +13,8 @@ import net.minecraft.client.player.LocalPlayer;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
@@ -21,7 +23,7 @@ import com.minecraftworks.pvctrades.route.Stop;
  * The open stops of the route, on the left of the screen: each with a square in its world's
  * colour, the next one bright. The way to it is on its marker ({@link WorldMarkerHud}).
  */
-final class RouteHud implements HudElement {
+public final class RouteHud implements HudElement {
     private static final int MAX_STOPS = 4;
     static final int MARGIN = 4;
     /** The widest an item (what you hand over, what you get) or a shop may be, unscaled; longer ends in "…". */
@@ -47,7 +49,7 @@ final class RouteHud implements HudElement {
     private final SyncController controller;
     private final ModConfig config;
 
-    RouteHud(SyncController controller, ModConfig config) {
+    public RouteHud(SyncController controller, ModConfig config) {
         this.controller = controller;
         this.config = config;
     }
