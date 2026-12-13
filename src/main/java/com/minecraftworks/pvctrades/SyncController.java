@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import com.minecraftworks.pvctrades.route.ArrivalTimer;
 import com.minecraftworks.pvctrades.route.LiveRoute;
 import com.minecraftworks.pvctrades.route.Position;
+import com.minecraftworks.pvctrades.route.RouteLog;
 import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
@@ -35,6 +36,7 @@ import com.minecraftworks.pvctrades.sync.SyncSession;
 public final class SyncController implements SyncConnection.Events {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     private static final long MAX_MESSAGE_ID = 1L << 53;
+    private static final String NO_PLAYER = "no player: loading or changing world";
 
     private final ModConfig config;
     private final Executor clientThread;
@@ -51,6 +53,11 @@ public final class SyncController implements SyncConnection.Events {
     private List<Stop> route = List.of();
     private RoutePlan.Mode mode = RoutePlan.Mode.DYNAMIC;
     private final ArrivalTimer arrivals = new ArrivalTimer();
+    private final RouteLog routeLog = new RouteLog();
+    /** The next stop last written to the game log, {@code null} while the route is empty. */
+    private @Nullable Stop loggedFirst;
+
+    private int loggedOpen;
     private boolean playerNameChecked;
 
     /**
@@ -74,6 +81,8 @@ public final class SyncController implements SyncConnection.Events {
     public void joined(@Nullable String serverAddress, boolean singleplayer) {
         inSingleplayer = singleplayer;
         onTradeServer = singleplayer ? config.singleplayer : config.isTradeServer(serverAddress);
+        log("joined " + (singleplayer ? "a single-player world" : serverAddress) + ", trade server: " + onTradeServer
+                + ", paired: " + config.isPaired() + ", route " + route.size() + " stops");
         if (onTradeServer && config.isPaired()) {
             connect();
         }
@@ -99,7 +108,7 @@ public final class SyncController implements SyncConnection.Events {
             connection.stop();
             session.disconnected();
             onTradeServer = false;
-            clearRoute();
+            clearRoute("test mode off");
             arrivals.clear();
         }
     }
@@ -110,7 +119,7 @@ public final class SyncController implements SyncConnection.Events {
         inSingleplayer = false;
         connection.stop();
         session.disconnected();
-        clearRoute();
+        clearRoute("left the server");
         arrivals.clear();
     }
 
@@ -169,7 +178,7 @@ public final class SyncController implements SyncConnection.Events {
      */
     public void tick(@Nullable Position player, String playerName, double yaw) {
         if (!onTradeServer || player == null || !config.isPaired()) {
-            clearRoute();
+            clearRoute(!onTradeServer ? "not on the trade server" : player == null ? NO_PLAYER : "not paired");
             return;
         }
         Map<String, JsonElement> cart = session.collection("cart");
@@ -179,6 +188,7 @@ public final class SyncController implements SyncConnection.Events {
         RoutePlan plan = plan();
         mode = plan.mode();
         route = live.update(cart, plan, collected, player);
+        followFirst(player, plan, cart.size(), collected.size());
         if (!session.isReady()) {
             return;
         }
@@ -254,10 +264,46 @@ public final class SyncController implements SyncConnection.Events {
                 : "Route: dynamic (shortest from where you are)";
     }
 
-    private void clearRoute() {
+    private void clearRoute(String why) {
+        if (loggedFirst != null) {
+            log(RouteLog.emptied(why, loggedOpen));
+            loggedFirst = null;
+        }
         live.clear();
         route = List.of();
         mode = RoutePlan.Mode.DYNAMIC;
+    }
+
+    /** Writes to the game log when the route's next stop changes, and when the route goes empty or comes back. */
+    private void followFirst(Position player, RoutePlan plan, int cartEntries, int collected) {
+        Stop before = loggedFirst;
+        String sync = session.isReady() ? "" : ", sync not connected yet";
+        if (route.isEmpty()) {
+            if (before != null) {
+                log(RouteLog.emptied(
+                        "no open stops: " + cartEntries + " cart entries, " + collected + " collected" + sync,
+                        loggedOpen));
+                loggedFirst = null;
+            }
+            return;
+        }
+        Stop first = route.getFirst();
+        loggedOpen = route.size();
+        if (before != null && before.key().equals(first.key())) {
+            return;
+        }
+        LiveRoute.Reason replanned = live.replanned();
+        String reason =
+                (before == null ? "route back, " : "") + (replanned == null ? "not re-planned" : replanned.label());
+        log(RouteLog.firstChanged(reason + sync, player, before, first, route.size(), plan));
+        loggedFirst = first;
+    }
+
+    private void log(String text) {
+        String line = routeLog.take(text, System.currentTimeMillis());
+        if (line != null) {
+            LOG.info(line);
+        }
     }
 
     public boolean isActive() {
@@ -335,7 +381,9 @@ public final class SyncController implements SyncConnection.Events {
             }
         }
         List<Entry> ops = new ArrayList<>();
-        for (Stop stop : arrivals.update(bought, collected, player, System.currentTimeMillis())) {
+        long now = System.currentTimeMillis();
+        for (Stop stop : arrivals.update(bought, collected, player, now)) {
+            log(RouteLog.tickedOff(stop, player, arrivals.dwell(stop.key(), now)));
             ops.add(new Entry("progress", stop.key(), new JsonPrimitive(true)));
             say.accept("✔ " + RouteText.describe(stop));
         }
@@ -363,7 +411,7 @@ public final class SyncController implements SyncConnection.Events {
         session.reset();
         config.unpair();
         config.save();
-        clearRoute();
+        clearRoute("unpaired");
         say.accept(message + " To pair again: /pvctrades pair <code>");
     }
 

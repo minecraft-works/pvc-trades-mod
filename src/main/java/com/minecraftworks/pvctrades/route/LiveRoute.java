@@ -16,6 +16,32 @@ public final class LiveRoute {
     /** Moving this far on x or z (blocks, in the player's world) since the last plan plans again. */
     public static final double REPLAN_DISTANCE = 10;
 
+    /** Why the route was planned again. */
+    public enum Reason {
+        /** No plan before (joined, or the route was cleared). */
+        FIRST("first plan"),
+        /** The cart changed (an entry, or its order). */
+        CART("cart"),
+        /** A stop was collected or unticked. */
+        PROGRESS("progress"),
+        /** The {@code route.plan} value changed (mode, order, fixed steps). */
+        PLAN("plan"),
+        /** The player is in another world. */
+        WORLD("world change"),
+        /** The player moved more than {@link #REPLAN_DISTANCE} on x or z. */
+        MOVED("move re-plan");
+
+        private final String label;
+
+        Reason(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+    }
+
     /** What a plan was made from; the cart's keys apart, as its order breaks ties. */
     private record Inputs(
             Map<String, JsonElement> cart, List<String> cartOrder, RoutePlan plan, Set<String> collected) {}
@@ -23,6 +49,7 @@ public final class LiveRoute {
     private List<Stop> stops = List.of();
     private @Nullable Inputs inputs;
     private @Nullable Position plannedAt;
+    private @Nullable Reason replanned;
 
     /**
      * The open stops in visiting order, planned again when needed.
@@ -34,17 +61,41 @@ public final class LiveRoute {
      */
     public List<Stop> update(Map<String, JsonElement> cart, RoutePlan plan, Set<String> collected, Position player) {
         Inputs next = new Inputs(Map.copyOf(cart), List.copyOf(cart.keySet()), plan, Set.copyOf(collected));
-        Position at = plannedAt;
-        if (!next.equals(inputs)
-                || at == null
-                || !at.world().equals(player.world())
-                || Math.abs(player.x() - at.x()) > REPLAN_DISTANCE
-                || Math.abs(player.z() - at.z()) > REPLAN_DISTANCE) {
+        replanned = reason(next, player);
+        if (replanned != null) {
             stops = RoutePlanner.openStops(cart, plan, collected, player);
             inputs = next;
             plannedAt = player;
         }
         return stops;
+    }
+
+    /** Why the last {@link #update} planned again, {@code null} when it kept the route. */
+    public @Nullable Reason replanned() {
+        return replanned;
+    }
+
+    private @Nullable Reason reason(Inputs next, Position player) {
+        Inputs last = inputs;
+        Position at = plannedAt;
+        if (last == null || at == null) {
+            return Reason.FIRST;
+        }
+        if (!next.cart().equals(last.cart()) || !next.cartOrder().equals(last.cartOrder())) {
+            return Reason.CART;
+        }
+        if (!next.collected().equals(last.collected())) {
+            return Reason.PROGRESS;
+        }
+        if (!next.plan().equals(last.plan())) {
+            return Reason.PLAN;
+        }
+        if (!at.world().equals(player.world())) {
+            return Reason.WORLD;
+        }
+        boolean moved =
+                Math.abs(player.x() - at.x()) > REPLAN_DISTANCE || Math.abs(player.z() - at.z()) > REPLAN_DISTANCE;
+        return moved ? Reason.MOVED : null;
     }
 
     /** The open stops as last planned. */
@@ -57,5 +108,6 @@ public final class LiveRoute {
         stops = List.of();
         inputs = null;
         plannedAt = null;
+        replanned = null;
     }
 }
