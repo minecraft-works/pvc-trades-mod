@@ -59,20 +59,45 @@ class RoutePlannerTest {
     }
 
     @Test
-    void aStaticRouteKeepsItsOrderAndPlansWhatItLacksFromItsLastStop() {
+    void aStaticRouteKeepsItsOrderAndPutsWhatItLacksWhereItAddsTheLeastWalking() {
         Map<String, JsonElement> cart = exampleCart();
         cart.put("b", cartValue(1, 10, 10, Position.OVERWORLD, "Bread"));
         cart.put("far", cartValue(1, 1000, 0, Position.OVERWORLD, "Sand"));
-        cart.put("near", cartValue(1, 120, 200, Position.OVERWORLD, "Dirt"));
+        cart.put("between", cartValue(1, 60, 110, Position.OVERWORLD, "Dirt"));
         JsonObject value = Examples.json("value-route").getAsJsonObject("v").deepCopy();
         value.addProperty("mode", "static");
         value.getAsJsonArray("order").add("b");
 
-        // The example route also names a Nether trade that is not in the cart; "far" and "near" go after the
-        // bread, nearest first from it
+        // The example route also names a Nether trade that is not in the cart. "between" lies on the way from the
+        // Elytra to the bread, "far" past the bread; where the player is doesn't matter
         assertEquals(
-                List.of(ELYTRA, "b", "near", "far"),
+                List.of(ELYTRA, "between", "b", "far"),
                 keys(RoutePlanner.openStops(cart, RoutePlan.parse(value), Set.of(), new Position(990, 64, 0, "x"))));
+    }
+
+    @Test
+    void aStaticRouteCountsTheCollectedStopsPlacesForANewStop() {
+        Map<String, JsonElement> cart = new LinkedHashMap<>();
+        cart.put("done", cartValue(1, 0, 1000, Position.OVERWORLD, "Sand"));
+        cart.put("c", cartValue(1, 5, 0, Position.OVERWORLD, "Bread"));
+        cart.put("new", cartValue(1, 0, 10, Position.OVERWORLD, "Dirt"));
+        RoutePlan plan = plan(RoutePlan.Mode.STATIC, 0, "done", "c");
+
+        // From spawn to the collected stop, "new" is on the way: before it, so before "c" too
+        assertEquals(List.of("new", "c"), keys(RoutePlanner.openStops(cart, plan, Set.of("done"), SPAWN)));
+    }
+
+    @Test
+    void aStaticRoutePutsANewStopAfterItsFixedSteps() {
+        Map<String, JsonElement> cart = new LinkedHashMap<>();
+        cart.put("step", cartValue(1, 500, 0, Position.OVERWORLD, "Iron"));
+        cart.put("e", cartValue(1, 100, 0, Position.OVERWORLD, "Bread"));
+        cart.put("new", cartValue(1, 10, 0, Position.OVERWORLD, "Dirt"));
+
+        // Without the step, "new" would go first: it is on the way from spawn
+        assertEquals(
+                List.of("step", "e", "new"),
+                keys(RoutePlanner.openStops(cart, plan(RoutePlan.Mode.STATIC, 1, "step", "e"), Set.of(), SPAWN)));
     }
 
     @Test
