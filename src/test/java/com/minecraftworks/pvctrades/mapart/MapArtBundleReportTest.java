@@ -6,24 +6,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
 class MapArtBundleReportTest {
     private static final Position SHOP = new Position(-71, 51, 50, Position.OVERWORLD);
 
     @Test
-    void writesTheShopsPlaceAndItsBundles() {
-        JsonObject json = MapArtBundleReport.of(SHOP, List.of(new MapArtBundleReport.Bundle("BUNDLE", "Garden", 4)))
-                .toJson();
+    void writesTheExample() {
+        MapArtBundleReport report = MapArtBundleReport.of(
+                SHOP,
+                List.of(
+                        new MapArtBundleReport.Bundle("BUNDLE", "Garden", 4),
+                        new MapArtBundleReport.Bundle("RED_BUNDLE", "Long Cat", 3)));
 
-        assertEquals(JsonParser.parseString("""
-                        { "x": -71, "y": 51, "z": 50, "world": "overworld",
-                          "bundles": [ { "type": "BUNDLE", "name": "Garden", "maps": 4 } ] }
-                        """), json);
+        assertEquals(Examples.json("http-map-art-bundles"), report.toJson());
     }
 
     @Test

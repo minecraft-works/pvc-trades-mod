@@ -42,9 +42,24 @@ jobs:
         with:
           cache-provider: basic
 
-      # spotlessCheck, Error Prone + NullAway, -Xlint -Werror, unit tests, coverage floor
+      # The web repository's contract examples at the commit in contract.ref, for ContractDriftTest
+      - name: Read contract.ref
+        id: contract
+        run: echo "ref=$(tr -d '[:space:]' < contract.ref)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the web contract
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: minecraft-works/pvc-trades
+          ref: ${{ steps.contract.outputs.ref }}
+          path: web-contract
+          sparse-checkout: docs
+          persist-credentials: false
+
+      # spotlessCheck, Error Prone + NullAway, -Xlint -Werror, unit tests (the copied examples
+      # equal the web's), coverage floor
       - name: Build
-        run: ./gradlew build
+        run: ./gradlew build -PwebDocs=web-contract/docs
 
       - name: Upload the mod
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
