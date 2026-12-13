@@ -9,7 +9,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The shortest order to visit places in: an exact port of the website's {@code computeOptimalOrder}
- * ({@code src/routing/route-optimizer.ts}, nearest neighbour then 2-opt on the open path, ADR-004), so the mod and the
+ * ({@code src/routing/route-optimizer.ts}, nearest neighbour then 2-opt on the open path after the first stop, which
+ * is always the nearest: ADR-004, ADR-050), so the mod and the
  * website pick the same next stop from the same places. Keep it in step with that file: the same distances, the same
  * tie-breaks (on equal distance the earlier place wins), the same swap rule.
  */
@@ -142,15 +143,18 @@ public final class RouteOptimizer {
         throw new IllegalStateException("Every place is visited");
     }
 
-    /** Passes of 2-opt on the open path (no way back to the start) until one swaps nothing. */
+    /**
+     * Passes of 2-opt on the open path (no way back to the start) until one swaps nothing. The first stop stays: it is
+     * the nearest (nearest neighbour), and moving it would send a player near a shop to a stop far away (ADR-050).
+     */
     private static void twoOpt(List<Integer> order, double[][] matrix) {
-        if (order.size() < 3) {
+        if (order.size() < 4) {
             return;
         }
         boolean improved = true;
         while (improved) {
             improved = false;
-            for (int start = 0; start < order.size() - 1; start++) {
+            for (int start = 1; start < order.size() - 1; start++) {
                 for (int end = start + 2; end < order.size(); end++) {
                     if (shouldSwap(order, start, end, matrix)) {
                         Collections.reverse(order.subList(start, end + 1));
