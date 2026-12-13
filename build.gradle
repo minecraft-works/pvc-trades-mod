@@ -152,6 +152,13 @@ tasks.named('compileTestJava') {
 test {
 	useJUnitPlatform()
 	finalizedBy jacocoTestReport
+	// The web repository's docs for ContractDriftTest: `-PwebDocs=<dir>` (CI checks it out at contract.ref)
+	def webDocs = providers.gradleProperty('webDocs')
+	if (webDocs.present) {
+		def webDocsDir = file(webDocs.get())
+		inputs.dir(webDocsDir).withPropertyName('webDocs').withPathSensitivity(PathSensitivity.RELATIVE)
+		systemProperty 'pvctrades.webDocs', webDocsDir.absolutePath
+	}
 }
 
 // The pure packages are covered by unit tests; network and Minecraft code by the game test
