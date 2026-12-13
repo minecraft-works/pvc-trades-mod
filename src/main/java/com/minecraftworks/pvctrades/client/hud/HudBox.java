@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.hud;
 
 /** A rectangle on the HUD, in GUI pixels (right and bottom exclusive). */
 record HudBox(int left, int top, int right, int bottom) {

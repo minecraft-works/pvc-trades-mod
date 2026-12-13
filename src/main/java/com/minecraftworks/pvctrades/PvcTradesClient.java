@@ -30,6 +30,14 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 
+import com.minecraftworks.pvctrades.client.hud.MapArtHud;
+import com.minecraftworks.pvctrades.client.hud.RouteHud;
+import com.minecraftworks.pvctrades.client.hud.WorldMarkerHud;
+import com.minecraftworks.pvctrades.client.mapart.MapArtController;
+import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
+import com.minecraftworks.pvctrades.client.shops.DealsController;
+import com.minecraftworks.pvctrades.client.shops.ShopReporter;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.visit.ServerVisit;
@@ -39,15 +47,20 @@ public final class PvcTradesClient implements ClientModInitializer {
     public static final String MOD_ID = "pvctrades";
     private static final int DEVICE_NAME_MAX = 40;
 
-    /** The mod as it runs, for the client game test (src/gametest). */
-    record Running(
+    /** The mod as it runs, for Mod Menu's settings button and the client game test (src/gametest). */
+    public record Running(
             SyncController controller,
             DealsController deals,
             MapArtController mapArt,
             ModConfig config,
             ServerVisit visit) {}
 
-    static @Nullable Running running;
+    private static @Nullable Running running;
+
+    /** The mod as it runs; {@code null} before it initialised. */
+    public static @Nullable Running running() {
+        return running;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -133,12 +146,12 @@ public final class PvcTradesClient implements ClientModInitializer {
     }
 
     /** The player's place, in the protocol's world names. */
-    static Position position(LocalPlayer player) {
+    public static Position position(LocalPlayer player) {
         return new Position(player.getX(), player.getY(), player.getZ(), world(player.level()));
     }
 
     /** A level's world in the protocol's names. */
-    static String world(Level level) {
+    public static String world(Level level) {
         if (level.dimension().equals(Level.NETHER)) {
             return Position.NETHER;
         }

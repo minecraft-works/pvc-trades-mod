@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.hud;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 

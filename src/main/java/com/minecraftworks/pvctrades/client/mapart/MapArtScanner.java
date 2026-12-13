@@ -1,4 +1,4 @@
-package com.minecraftworks.pvctrades;
+package com.minecraftworks.pvctrades.client.mapart;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -30,6 +30,9 @@ import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
+import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.PvcTradesClient;
+import com.minecraftworks.pvctrades.client.shops.DealsController;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.FrameMemory;
 import com.minecraftworks.pvctrades.mapart.Link;
