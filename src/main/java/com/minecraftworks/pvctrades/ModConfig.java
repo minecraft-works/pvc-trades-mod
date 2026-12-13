@@ -1,11 +1,17 @@
 package com.minecraftworks.pvctrades;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -16,7 +22,10 @@ import org.slf4j.LoggerFactory;
 
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 
-/** The mod's settings and sync credentials, in {@code config/pvctrades.json}. */
+/**
+ * The mod's settings and sync credentials, in {@code config/pvctrades.json}: readable by its owner only where the file
+ * system has POSIX permissions, since it holds the token.
+ */
 public final class ModConfig {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -31,6 +40,10 @@ public final class ModConfig {
     static final int MAX_SCALE = 200;
     private static final int DEFAULT_SCALE = 100;
     private static final List<String> DEFAULT_SERVERS = List.of("peacefulvanilla.club");
+    /** Hosts that may be reached over plain {@code http://}: a sync or history Worker run on this computer. */
+    private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
+    /** {@code rw-------}: the config holds the token. */
+    private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
     /** Right, a third down: across from the route panel. */
     private static final PanelPosition DEFAULT_DEALS_POSITION = new PanelPosition(PanelPosition.MAX, 33);
 
@@ -92,12 +105,8 @@ public final class ModConfig {
         if (config == null) {
             config = new ModConfig();
         }
-        if (config.syncUrl == null || config.syncUrl.isBlank()) {
-            config.syncUrl = DEFAULT_SYNC_URL;
-        }
-        if (config.historyUrl == null || config.historyUrl.isBlank()) {
-            config.historyUrl = DEFAULT_HISTORY_URL;
-        }
+        config.syncUrl = validUrl("syncUrl", config.syncUrl, DEFAULT_SYNC_URL);
+        config.historyUrl = validUrl("historyUrl", config.historyUrl, DEFAULT_HISTORY_URL);
         PanelPosition named = config.panelPosition == null ? null : PanelPosition.named(config.panelPosition);
         config.panelPosition = null;
         config.setPanel(named == null ? new PanelPosition(config.panelX, config.panelY) : named);
@@ -131,6 +140,43 @@ public final class ModConfig {
         return new PanelPosition(dealsX, dealsY);
     }
 
+    /** The URL when {@link #isAllowedUrl allowed}, else the default (blank or missing silently, else with a warning). */
+    private static String validUrl(String field, @Nullable String url, String fallback) {
+        if (url == null || url.isBlank()) {
+            return fallback;
+        }
+        if (!isAllowedUrl(url)) {
+            // Not the value: a mistyped URL could hold something private
+            LOG.warn("{} in the config must be an https:// URL (http:// only to localhost), using the default", field);
+            return fallback;
+        }
+        return url.trim();
+    }
+
+    /**
+     * Whether the mod may talk to a Worker at this URL: {@code https://}, or {@code http://} to this computer
+     * ({@code localhost}, {@code 127.0.0.1}, {@code [::1]}: a Worker run locally, the game test), as the requests carry
+     * the token.
+     */
+    static boolean isAllowedUrl(String url) {
+        URI uri;
+        try {
+            uri = new URI(url.trim());
+        } catch (URISyntaxException e) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null || host.isEmpty()) {
+            return false;
+        }
+        return switch (scheme.toLowerCase(Locale.ROOT)) {
+            case "https" -> true;
+            case "http" -> LOCAL_HOSTS.contains(host.toLowerCase(Locale.ROOT));
+            default -> false;
+        };
+    }
+
     private static int withinScale(int percent) {
         return percent < MIN_SCALE || percent > MAX_SCALE ? DEFAULT_SCALE : percent;
     }
@@ -148,7 +194,28 @@ public final class ModConfig {
             Files.writeString(target, GSON.toJson(this), StandardCharsets.UTF_8);
         } catch (IOException e) {
             LOG.error("Could not save {}", target, e);
+            return;
         }
+        try {
+            restrictToOwner(Files.getFileAttributeView(target, PosixFileAttributeView.class));
+        } catch (IOException | UnsupportedOperationException | SecurityException e) {
+            LOG.warn("Could not make {} readable by its owner only", target, e);
+        }
+    }
+
+    /**
+     * Makes a file readable and writable by its owner only ({@code rw-------}), where the file system has POSIX
+     * permissions.
+     *
+     * @param view the file's POSIX attributes, {@code null} where there are none (Windows): nothing to do
+     * @return whether the permissions were set
+     */
+    static boolean restrictToOwner(@Nullable PosixFileAttributeView view) throws IOException {
+        if (view == null) {
+            return false;
+        }
+        view.setPermissions(OWNER_ONLY);
+        return true;
     }
 
     /** The device token when it looks valid ({@code <account id>.<secret>}), else {@code null}: not paired. */
