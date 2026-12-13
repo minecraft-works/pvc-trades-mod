@@ -69,8 +69,11 @@ src/gametest/             Client game test (its own mod, pvctrades-gametest; nev
 - A trade reads as the web's trade line, give → get (get bold), with amounts as N×;
   chat sentences keep players' words ("✔ 2× Elytra from Ann").
 - World markers are drawn on the HUD at `GameRenderer.projectPointToScreen`,
-  not with world rendering, whose API changes every few versions. They keep
-  clear of each other and of the panel (`HudBox`).
+  not with world rendering, whose API changes every few versions. Whether a
+  place is in front of the camera comes from the camera's axes
+  (`ScreenPlacement.View`), never from the projected depth: 26.x projects with
+  reversed depth, where a place behind the camera gets a depth in range and a
+  mirrored x and y. They keep clear of each other and of the panel (`HudBox`).
 - `sync/`, `route/`, `deals/`, `report/`, `mapart/` and `marker/` never import Minecraft classes, so they are unit
   tested without the game. Minecraft code stays in the root package.
 - Every map art request (`/map-art`, `/map-art/piece`, `/map-art/seen`, `/map-art/bundles`) asks the
