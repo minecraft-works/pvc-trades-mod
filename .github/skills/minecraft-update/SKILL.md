@@ -49,7 +49,7 @@ only updates the build tooling.
    route; after the teleport one stop less.
 6. **Map colours**: if the version adds `MapColor`s, map art indices go
    above 247. The website checks pictures against its palette
-   (`MapColors.PALETTE_SIZE` here, `src/map-art/map-colors.ts` and the sync
+   (`MapColors.PALETTE_SIZE` here, `src/contracts/map-colors.ts` and the sync
    Worker's check there, docs/map-art.md): raise them together, or the mod
    keeps leaving such pictures out. The gallery draws with the game's own
    `MapColor.getColorFromPackedId`, so it needs nothing.
