@@ -35,6 +35,7 @@ class ArrivalTimerTest {
         assertEquals(5_000, timer.remaining("elytra", 1_000));
         assertEquals(List.of(), update(THERE, 5_900));
         assertEquals(100, timer.remaining("elytra", 5_900));
+        assertEquals(4_900, timer.dwell("elytra", 5_900));
         assertEquals(List.of("elytra"), update(THERE, 6_000));
         // Once a visit
         assertEquals(List.of(), update(THERE, 20_000));
@@ -47,6 +48,7 @@ class ArrivalTimerTest {
         update(THERE, 3_000);
         update(AWAY, 3_100);
         assertEquals(-1, timer.remaining("elytra", 3_100));
+        assertEquals(-1, timer.dwell("elytra", 3_100));
         update(THERE, 4_000);
 
         assertEquals(List.of(), update(THERE, 8_900));

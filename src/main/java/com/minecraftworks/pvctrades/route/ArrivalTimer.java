@@ -58,6 +58,12 @@ public final class ArrivalTimer {
         return from == null || done.contains(key) ? -1 : Math.max(0, DWELL_MS - (now - from));
     }
 
+    /** How long the player has been at a stop (ms), {@code -1} when not in range. */
+    public long dwell(String key, long now) {
+        Long from = since.get(key);
+        return from == null ? -1 : now - from;
+    }
+
     /** Forgets every visit, e.g. when the player leaves the server. */
     public void clear() {
         since.clear();
