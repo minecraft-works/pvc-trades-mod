@@ -13,13 +13,27 @@ import com.minecraftworks.pvctrades.Examples;
 
 class RoutePlanTest {
     @Test
+    void readsTheExample() {
+        JsonObject example = Examples.json("value-route").getAsJsonObject("v");
+        RoutePlan plan = RoutePlan.parse(example);
+
+        assertEquals(example.get("mode").getAsString(), plan.mode().wire());
+        assertEquals(example.get("fixed").getAsInt(), plan.fixed());
+        assertEquals(2, plan.order().size());
+        assertEquals(1796735000000L, plan.at());
+        assertEquals(example, plan.toJson(null));
+    }
+
+    @Test
     void anOlderValueIsDynamicWithNothingFixed() {
-        RoutePlan plan = RoutePlan.parse(Examples.json("value-route").get("v"));
+        JsonObject older = Examples.json("value-route").getAsJsonObject("v");
+        older.remove("mode");
+        older.remove("fixed");
+        RoutePlan plan = RoutePlan.parse(older);
 
         assertEquals(RoutePlan.Mode.DYNAMIC, plan.mode());
         assertEquals(0, plan.fixed());
         assertEquals(2, plan.order().size());
-        assertEquals(1796735000000L, plan.at());
         assertEquals(RoutePlan.NONE, RoutePlan.parse(null));
         assertEquals(RoutePlan.NONE, RoutePlan.parse(JsonParser.parseString("[1]")));
     }

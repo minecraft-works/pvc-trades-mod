@@ -107,13 +107,14 @@ class MapArtIndexTest {
                   {"x":1,"y":2,"z":3,"world":"overworld","items":[
                     {"type":"FILLED_MAP","pictures":["a"]},{"name":"broken"}]},
                   {"x":"nowhere"}],
-                 "gallery":[{"hash":"b","name":""},{"name":"no hash"},"c",{"hash":{}}]}
+                 "gallery":[{"hash":"b","name":""},{"name":"no hash"},"c",{"hash":{}},{"hash":"d","first":"x"}]}
                 """);
 
         assertEquals(1, index.shops().size());
         assertEquals("", index.shops().getFirst().items().getFirst().name());
         assertEquals(1, index.shops().getFirst().items().size());
-        assertEquals(Set.of("b"), index.gallery());
+        // "first" (when a picture was first found) is the website's to show: optional, never read
+        assertEquals(Set.of("b", "d"), index.gallery());
         assertTrue(MapArtIndex.parse("{\"v\":1}").gallery().isEmpty());
         assertThrows(IllegalArgumentException.class, () -> MapArtIndex.parse("{\"v\":2,\"shops\":[]}"));
         assertThrows(IllegalArgumentException.class, () -> MapArtIndex.parse("<html>"));
