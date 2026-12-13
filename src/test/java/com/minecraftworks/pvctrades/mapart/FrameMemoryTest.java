@@ -63,21 +63,21 @@ class FrameMemoryTest {
 
     @Test
     void theCacheKeepsItsFramesAndReadsAFileOfBeforeFrames() throws Exception {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         cache.rememberFrame(frame(685, "a", 0), 0);
         cache.rememberFrame(frame(686, "b", 0), 0);
         cache.forgetFrame(Position.NETHER, 686, 81, -182, "south", 0);
         cache.save();
 
-        assertEquals(1, new MapArtCache(folder, Runnable::run).frames().size());
+        assertEquals(1, Caches.open(folder).frames().size());
 
         Files.writeString(folder.resolve("index.json"), "{\"v\":1,\"pictures\":[]}");
-        assertEquals(0, new MapArtCache(folder, Runnable::run).frames().size());
+        assertEquals(0, Caches.open(folder).frames().size());
     }
 
     @Test
     void piecesThatFallApartGoUnlessSent() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         Piece.Layout sent = new Piece.Layout(2, 1, List.of(new Piece.Cell("a", 0), new Piece.Cell("b", 0)));
         Piece.Layout dropped = new Piece.Layout(2, 1, List.of(new Piece.Cell("e", 0), new Piece.Cell("f", 0)));
         for (Piece.Layout layout : List.of(sent, dropped)) {

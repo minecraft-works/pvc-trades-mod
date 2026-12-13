@@ -19,6 +19,7 @@ import net.minecraft.util.FormattedCharSequence;
 
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
+import com.minecraftworks.pvctrades.mapart.MapArtColors;
 import com.minecraftworks.pvctrades.mapart.MapArtIndex;
 import com.minecraftworks.pvctrades.mapart.MapArtListing;
 import com.minecraftworks.pvctrades.mapart.Picture;
@@ -82,11 +83,11 @@ final class MapArtScreen extends Screen {
     private String progressText = "";
     private int progressWidth;
 
-    MapArtScreen(MapArtController controller, MapArtCache cache) {
+    MapArtScreen(MapArtController controller, MapArtCache cache, MapArtColors colors) {
         super(Component.literal("Map art"));
         this.controller = controller;
         this.cache = cache;
-        this.preview = new MapArtPreview(Minecraft.getInstance(), cache);
+        this.preview = new MapArtPreview(Minecraft.getInstance(), colors);
     }
 
     @Override
