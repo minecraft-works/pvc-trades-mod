@@ -117,7 +117,7 @@ public final class SyncController implements SyncConnection.Events {
     /** Joins the sync account of a pairing code made in the web app. */
     public void pair(String code, String deviceName) {
         say.accept("Pairing…");
-        CompletableFuture<?> unused = api().claim(code.trim(), deviceName)
+        CompletableFuture<?> _ = api().claim(code.trim(), deviceName)
                 .whenCompleteAsync(
                         (credentials, error) -> {
                             if (error != null || credentials == null) {
@@ -150,7 +150,7 @@ public final class SyncController implements SyncConnection.Events {
         }
         String deviceId = config.deviceId;
         if (deviceId != null) {
-            CompletableFuture<?> unused = api().removeDevice(token, deviceId).whenComplete((ignored, error) -> {
+            CompletableFuture<?> _ = api().removeDevice(token, deviceId).whenComplete((ignored, error) -> {
                 if (error != null) {
                     LOG.warn("Could not remove the device from the sync account", error);
                 }

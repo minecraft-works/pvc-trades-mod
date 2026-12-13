@@ -96,7 +96,7 @@ public final class DealsController {
     private void fetch(long now) {
         lastFetch = now;
         fetching = true;
-        CompletableFuture<?> unused = fetcher()
+        CompletableFuture<?> _ = fetcher()
                 .fetch()
                 .whenCompleteAsync(
                         (document, error) -> {

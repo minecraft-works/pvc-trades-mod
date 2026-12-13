@@ -17,7 +17,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -61,7 +61,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             throw new AssertionError("The PVC Trades mod did not initialise");
         }
         try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
-            singleplayer.getClientWorld().waitForChunksRender();
+            singleplayer.getConnection().waitForChunksRender();
             Position start = context.computeOnClient(client -> PvcTradesClient.position(player(client)));
             Position near = new Position(
                     Math.floor(start.x()) + 20, Math.floor(start.y()), Math.floor(start.z()), Position.OVERWORLD);
@@ -146,7 +146,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
             context.waitForScreen(SettingsScreen.class);
             context.takeScreenshot("pvctrades-settings");
             context.runOnClient(client -> {
-                client.setScreen(null);
+                client.gui.setScreen(null);
                 mod.config().setPanel(new PanelPosition(PanelPosition.MAX, PanelPosition.MAX));
                 mod.config().dealsFixed = true;
                 mod.config().dealsX = 0;
@@ -233,12 +233,12 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         context.waitTicks(2);
         context.takeScreenshot("pvctrades-map-art-gallery-wall");
         // The two pictures of before and the wall, whose maps aren't listed again
-        int rows =
-                context.computeOnClient(client -> ((MapArtScreen) Objects.requireNonNull(client.screen)).shownRows());
+        int rows = context.computeOnClient(
+                client -> ((MapArtScreen) Objects.requireNonNull(client.gui.screen())).shownRows());
         if (rows != 3) {
             throw new AssertionError("The map art list shows " + rows + " lines, not 3");
         }
-        context.runOnClient(client -> client.setScreen(null));
+        context.runOnClient(client -> client.gui.setScreen(null));
         singleplayer
                 .getServer()
                 .runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f -90 0", here.x(), here.y(), here.z()));
@@ -271,7 +271,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                 ItemStack map = new ItemStack(Items.FILLED_MAP);
                 map.set(DataComponents.MAP_ID, new MapId(ids[i]));
                 map.set(DataComponents.CUSTOM_NAME, Component.literal("RickMap: " + places[i]));
-                Display.ItemDisplay display = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level);
+                Display.ItemDisplay display = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
                 display.setItemStack(map.copy());
                 display.setPos(x + 0.5, y + (i / 2) * 4 + 0.5, z + (i % 2) * 5 + 0.5);
                 level.addFreshEntity(display);
@@ -510,7 +510,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
                     + context.computeOnClient(client -> mod.mapArt().progress()));
         }
         context.runOnClient(client -> {
-            client.setScreen(null);
+            client.gui.setScreen(null);
             Objects.requireNonNull(mod.mapArt().cache()).save();
         });
         Path index = FabricLoader.getInstance().getConfigDir().resolve("pvctrades/map-art/singleplayer/index.json");

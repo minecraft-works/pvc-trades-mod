@@ -144,7 +144,7 @@ public final class ShopReporter {
                 .tooltip(Tooltip.create(Component.literal(
                         "This shop is not on the PVC Trades website. Add it with all its trades, for everyone.")))
                 .build();
-        Screens.getButtons(screen).add(button);
+        Screens.getWidgets(screen).add(button);
     }
 
     /** The shopkeeper just clicked, when its window can still be opening. */
@@ -175,7 +175,7 @@ public final class ShopReporter {
         }
         button.active = false;
         button.setMessage(Component.literal("Adding…"));
-        CompletableFuture<?> unused = new SyncApi(URI.create(config.syncUrl), userAgent)
+        CompletableFuture<?> _ = new SyncApi(URI.create(config.syncUrl), userAgent)
                 .reportShop(token, report.toJson())
                 .whenCompleteAsync(
                         (published, error) -> {
@@ -211,7 +211,7 @@ public final class ShopReporter {
             }
         }
         return new ShopReport.Item(
-                ShopReport.itemType(stack.getItemHolder().getRegisteredName()),
+                ShopReport.itemType(stack.typeHolder().getRegisteredName()),
                 custom == null ? "" : custom.getString(),
                 lore.lines().stream().map(Component::getString).toList(),
                 Collections.unmodifiableMap(enchant),

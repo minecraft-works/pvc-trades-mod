@@ -113,7 +113,7 @@ public final class SyncConnection {
             return;
         }
         int current = ++generation;
-        CompletableFuture<?> unused = http.newWebSocketBuilder()
+        CompletableFuture<?> _ = http.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .buildAsync(target, new Listener(current))
                 .whenComplete((ws, error) -> {
@@ -169,12 +169,11 @@ public final class SyncConnection {
 
     /** Closes a socket; one that cannot say goodbye is dropped. */
     private static void close(WebSocket ws, String reason) {
-        CompletableFuture<?> unused = ws.sendClose(WebSocket.NORMAL_CLOSURE, reason)
-                .whenComplete((closed, error) -> {
-                    if (error != null) {
-                        ws.abort();
-                    }
-                });
+        CompletableFuture<?> _ = ws.sendClose(WebSocket.NORMAL_CLOSURE, reason).whenComplete((closed, error) -> {
+            if (error != null) {
+                ws.abort();
+            }
+        });
     }
 
     private final class Listener implements WebSocket.Listener {

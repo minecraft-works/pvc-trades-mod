@@ -7,7 +7,7 @@ jspecify = "1.0.1"
 junit = "6.1.3"
 palantir-java-format = "2.103.0"
 # Optional at run time; the version of the Mod Menu for this Minecraft version
-modmenu = "17.0.0"
+modmenu = "20.0.5"
 
 [libraries]
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
@@ -18,7 +18,7 @@ modmenu = { module = "com.terraformersmc:modmenu", version.ref = "modmenu" }
 palantir-java-format = { module = "com.palantir.javaformat:palantir-java-format", version.ref = "palantir-java-format" }
 
 [plugins]
-loom = { id = "net.fabricmc.fabric-loom-remap", version = "1.19.7" }
+loom = { id = "net.fabricmc.fabric-loom", version = "1.19.7" }
 spotless = { id = "com.diffplug.spotless", version = "8.12.0" }
 errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
 mod-publish = { id = "me.modmuss50.mod-publish-plugin", version = "2.2.1" }
