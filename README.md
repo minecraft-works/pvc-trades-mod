@@ -54,12 +54,12 @@ of the sync account: don't share it.
 - **Route**: the open stops are the cart's trades bought at least once and not
   collected, in the order of the route's mode (`route.plan`'s `mode`, the same on the
   website and in the game; a switch on either side changes the other):
-  - **dynamic** (the default): planned again as you go, always the shortest from where
-    you are. A flip's or trade chain's steps (the first `fixed` keys of the plan) come
-    first in their order, and the rest is the shortest from the last of them. The
-    shortest order is the website's own (nearest neighbour, then 2-opt; Nether × 8 =
-    overworld, height ignored), so the game and the website's map show the same next
-    stop. It is planned again when you have moved more than 10 blocks on x or z since
+  - **dynamic** (the default): planned again as you go, short from where you are, the
+    next stop always the nearest. A flip's or trade chain's steps (the first `fixed` keys
+    of the plan) come first in their order, and the rest is planned from the last of them.
+    The order is the website's own (nearest neighbour, then 2-opt on the stops after the
+    first, which stays the nearest; Nether × 8 = overworld, height ignored), so the game
+    and the website's map show the same next stop. It is planned again when you have moved more than 10 blocks on x or z since
     the last plan, change world, or the cart, the collected stops or the plan change
     (here or on another device).
   - **static**: never changes, keeps its order (e.g. the one a trade chain gave);

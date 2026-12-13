@@ -50,16 +50,29 @@ class RouteOptimizerTest {
     }
 
     @Test
-    void twoOptUncrossesTheNearestNeighboursPath() {
-        // Nearest neighbour zigzags 10, -11, -50, 40: 2-opt goes out to 40 first and comes back along the line
-        List<Position> points = List.of(ow(10, 0), ow(-11, 0), ow(40, 0), ow(-50, 0));
+    void twoOptUncrossesThePathAfterTheNearestStop() {
+        // Nearest neighbour zigzags 1, 10, -11, -50, 40: 2-opt goes out to 40 after the first stop and comes back
+        List<Position> points = List.of(ow(1, 0), ow(10, 0), ow(-11, 0), ow(40, 0), ow(-50, 0));
 
-        assertEquals(List.of(2, 0, 1, 3), RouteOptimizer.optimalOrder(points, null));
+        assertEquals(List.of(0, 3, 1, 2, 4), RouteOptimizer.optimalOrder(points, null));
         // Already the shortest: unchanged
         assertEquals(
                 List.of(4, 0, 1, 2, 3),
                 RouteOptimizer.optimalOrder(
                         List.of(ow(100, 0), ow(0, 100), ow(-100, 0), ow(0, -100), ow(50, 50)), null));
+    }
+
+    @Test
+    void theNearestStopStaysFirstWhereAShorterRouteWouldStartElsewhere() {
+        // The website's test: visiting the stop 20 blocks away later makes the whole route shorter (the old planner
+        // gave 2, 1, 0, 3), but a player standing near it must not be sent 117 blocks away first (ADR-050)
+        List<Position> points = List.of(ow(-20, 0), ow(-10, 50), ow(-100, 60), ow(60, -100));
+
+        assertEquals(List.of(0, 1, 2, 3), RouteOptimizer.optimalOrder(points, ow(0, 0)));
+        // Nearest neighbour zigzags 10, -11, -50, 40; with the first stop kept, that is the shortest left
+        assertEquals(
+                List.of(0, 1, 3, 2),
+                RouteOptimizer.optimalOrder(List.of(ow(10, 0), ow(-11, 0), ow(40, 0), ow(-50, 0)), null));
     }
 
     @Test
