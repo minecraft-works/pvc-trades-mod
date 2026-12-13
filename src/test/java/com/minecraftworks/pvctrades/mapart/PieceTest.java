@@ -59,7 +59,7 @@ class PieceTest {
 
     @Test
     void theCacheKeepsAWallOnceAndDropsTheSmallerPartsFoundFirst() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         Piece.Layout part = new Piece.Layout(2, 1, List.of(new Piece.Cell(SUNSET, 0), new Piece.Cell(CHESS, 0)));
         Piece.Layout far = new Piece.Layout(2, 1, List.of(new Piece.Cell(SUNSET, 1), new Piece.Cell(CHESS, 0)));
 
@@ -80,7 +80,7 @@ class PieceTest {
         assertEquals(Picture.State.ON_SITE, cache.piece(EXAMPLE_KEY).state());
         cache.save();
 
-        MapArtCache again = new MapArtCache(folder, Runnable::run);
+        MapArtCache again = Caches.open(folder);
         Piece kept = again.piece(EXAMPLE_KEY);
         assertEquals(EXAMPLE, kept.layout());
         assertEquals(new Picture.Seen(Picture.Kind.FRAME, -55, 68, 52, Position.OVERWORLD), kept.seen());

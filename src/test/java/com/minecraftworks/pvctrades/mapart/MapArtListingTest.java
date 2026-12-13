@@ -29,7 +29,7 @@ class MapArtListingTest {
 
     /** Pictures with these names, seen one a millisecond in this order. */
     private List<String> pictures(String... names) {
-        cache = new MapArtCache(folder, Runnable::run);
+        cache = Caches.open(folder);
         List<String> hashes = new ArrayList<>();
         for (int seed = 0; seed < names.length; seed++) {
             byte[] colors = new byte[MapColors.SIZE];
@@ -157,7 +157,7 @@ class MapArtListingTest {
         assertEquals(MapArtListing.Status.REMOVED, notQueued(rows.get(2)));
         // Kept so across sessions, and on the website again once it shows its key again
         cache.save();
-        MapArtCache again = new MapArtCache(folder, Runnable::run);
+        MapArtCache again = Caches.open(folder);
         assertTrue(again.piece(removed.key()).isRemovedOnSite());
         again.markOnSite(site(Set.of(), sitePiece(removed, "")), 50);
         assertFalse(again.piece(removed.key()).isSettledOnSite());
@@ -237,7 +237,7 @@ class MapArtListingTest {
 
         // Saved with the state earlier versions read as sent
         cache.save();
-        MapArtCache again = new MapArtCache(folder, Runnable::run);
+        MapArtCache again = Caches.open(folder);
         assertTrue(again.piece(goose.key()).isRemovedOnSite());
         assertEquals(sent, again.piece(goose.key()).sentAt());
         assertEquals(Picture.State.SENT, again.piece(goose.key()).state());
