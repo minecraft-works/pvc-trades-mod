@@ -6,12 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Random;
 
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -52,6 +55,7 @@ class MapArtReportTest {
 
         JsonObject json = new MapArtReport(sunset, 4711, "Sunset", SEEN, examplePicture()).toJson();
 
+        Contracts.assertValid("map-art-report", json);
         assertEquals(withoutColors(example, examplePicture()), withoutColors(json, examplePicture()));
     }
 
@@ -62,6 +66,7 @@ class MapArtReportTest {
 
         JsonObject json = new MapArtReport(null, 902, " Chess ", seen, unlinkedPicture()).toJson();
 
+        Contracts.assertValid("map-art-report", json);
         assertEquals(withoutColors(example, unlinkedPicture()), withoutColors(json, unlinkedPicture()));
     }
 
@@ -86,6 +91,26 @@ class MapArtReportTest {
         assertEquals(2, json.get("part").getAsInt());
         assertEquals(4, json.get("parts").getAsInt());
         assertEquals(12, json.getAsJsonObject("map").get("id").getAsInt());
+        Contracts.assertValid("map-art-report", json);
+    }
+
+    @Test
+    void aPictureThatDoesntCompressStaysWithinTheWorkersLimit() {
+        byte[] noise = new byte[MapColors.SIZE];
+        Random random = new Random(1);
+        for (int i = 0; i < noise.length; i++) {
+            noise[i] = (byte) (4 + random.nextInt(MapColors.PALETTE_SIZE - 4));
+        }
+        Link link = Link.map(new Position(-56, 66, 55, Position.OVERWORLD), "n".repeat(200), Link.Source.TRADE);
+
+        JsonObject json = new MapArtReport(link, Integer.MAX_VALUE, "n".repeat(200), SEEN, noise).toJson();
+
+        int limit = Contracts.constants()
+                .getAsJsonObject("SYNC_LIMITS")
+                .get("MAX_MAP_ART_BYTES")
+                .getAsInt();
+        assertTrue(json.toString().getBytes(StandardCharsets.UTF_8).length <= limit);
+        Contracts.assertValid("map-art-report", json);
     }
 
     @Test

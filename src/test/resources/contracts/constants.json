@@ -1,0 +1,56 @@
+{
+  "$comment": "Generated from src/contracts by npm run contracts:generate (ADR-051); do not edit. Times in ms unless named otherwise.",
+  "ARRIVAL_DISTANCE": 4,
+  "ARRIVAL_DWELL_MS": 5000,
+  "SYNC_PROTOCOL_VERSION": 1,
+  "SYNC_LIMITS": {
+    "MAX_MESSAGE_BYTES": 16384,
+    "MAX_OPS_PER_MESSAGE": 100,
+    "MAX_KEY_CHARS": 200,
+    "MAX_VALUE_BYTES": 1024,
+    "MAX_ROUTE_VALUE_BYTES": 12288,
+    "MAX_DEVICES": 10,
+    "MAX_DEVICE_NAME_CHARS": 40,
+    "PRESENCE_MIN_INTERVAL_MS": 250,
+    "PAIRING_CODE_TTL_MS": 300000,
+    "PAIRING_CODE_LENGTH": 8,
+    "TOMBSTONE_TTL_MS": 2592000000,
+    "ACCOUNT_TTL_MS": 31536000000,
+    "MAX_PLAYER_CHARS": 16,
+    "MAX_SHOP_TRADES": 64,
+    "MAX_MAP_ART_BYTES": 32768,
+    "MAX_BUNDLE_MAPS": 64,
+    "MAX_PIECE_SIDE": 16,
+    "MAX_GROUP_MAPS": 1024,
+    "MAX_GROUP_BYTES": 81920,
+    "MAX_SEEN_PLACES": 32,
+    "MAX_PLACES_PER_PICTURE": 10,
+    "PLACE_NEAR_BLOCKS": 8
+  },
+  "COLLECTION_LIMITS": {
+    "cart": 60,
+    "route": 1,
+    "progress": 60,
+    "watchlist": 500,
+    "hidden": 500,
+    "prefs": 2
+  },
+  "PAIRING_ALPHABET": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+  "RATE_LIMITS": {
+    "ACCOUNTS": {
+      "binding": "RATE_LIMITER",
+      "limit": 10,
+      "periodSeconds": 60
+    },
+    "MAP_ART": {
+      "binding": "MAP_ART_LIMITER",
+      "limit": 30,
+      "periodSeconds": 60
+    }
+  },
+  "MAP_ART_PACING": {
+    "REQUEST_GAP_MS": 2500,
+    "RATE_LIMITED_WAIT_MS": 60000
+  },
+  "SHOP_DEALS_VERSION": 1
+}
