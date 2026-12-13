@@ -81,6 +81,19 @@ tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
 	jvmArgs.add('-Dfabric.client.gametest')
 	jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
 	outputs.upToDateWhen { false }
+	// Closing a world can deadlock Fabric's test threads (FabricMC/fabric-api#5655, more often on a busy
+	// machine): a hung game fails instead of waiting for ever (a run takes 1-3 minutes)
+	timeout = Duration.ofMinutes(15)
+	// The game can shut down in the middle of a test and still exit with 0: only a run whose last game test
+	// (GameTestResults) found every test passed writes this file
+	def passed = productionGameTestRun.map { it.file('pvctrades-gametest-passed.txt') }
+	doLast { task ->
+		def file = passed.get().asFile
+		if (!file.exists()) {
+			throw new GradleException("The client game test did not finish: no ${file.name} (see the game's log)")
+		}
+		task.logger.lifecycle("Client game tests passed: ${file.readLines().join(', ')}")
+	}
 }
 
 // A quick try in the real game: `gradlew installMod` builds the jar and puts it in a game's mods
