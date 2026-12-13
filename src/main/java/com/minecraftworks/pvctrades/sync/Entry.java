@@ -23,6 +23,17 @@ public record Entry(String c, String k, @Nullable JsonElement v) {
                 value == null || value instanceof JsonNull ? null : value);
     }
 
+    /** Reads an entry as {@link #fromJson}, {@code null} when its collection or key is not a string. */
+    public static @Nullable Entry read(JsonObject json) {
+        return isString(json.get("c")) && isString(json.get("k")) ? fromJson(json) : null;
+    }
+
+    private static boolean isString(@Nullable JsonElement value) {
+        return value != null
+                && value.isJsonPrimitive()
+                && value.getAsJsonPrimitive().isString();
+    }
+
     public boolean isDeletion() {
         return v == null;
     }
