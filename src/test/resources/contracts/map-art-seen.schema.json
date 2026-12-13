@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/map-art-seen.schema.json",
+  "title": "Body of POST /map-art/seen",
+  "$comment": "Generated from src/contracts/map-art-reports.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "pictures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "seen": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -30000000,
+                "maximum": 30000000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -64,
+                "maximum": 320
+              },
+              "z": {
+                "type": "integer",
+                "minimum": -30000000,
+                "maximum": 30000000
+              },
+              "world": {
+                "enum": [
+                  "overworld",
+                  "the_nether",
+                  "the_end"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z",
+              "world"
+            ]
+          }
+        },
+        "required": [
+          "hash",
+          "seen"
+        ]
+      },
+      "default": []
+    },
+    "pieces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "seen": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -30000000,
+                "maximum": 30000000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -64,
+                "maximum": 320
+              },
+              "z": {
+                "type": "integer",
+                "minimum": -30000000,
+                "maximum": 30000000
+              },
+              "world": {
+                "enum": [
+                  "overworld",
+                  "the_nether",
+                  "the_end"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z",
+              "world"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "seen"
+        ]
+      },
+      "default": []
+    }
+  },
+  "required": []
+}

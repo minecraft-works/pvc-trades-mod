@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-value-cart.schema.json",
+  "title": "Value of a cart entry",
+  "$comment": "Generated from src/contracts/sync-values.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "q": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999
+    },
+    "t": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "world": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "result": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "resultAmount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "costs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "name",
+              "amount"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "shop": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z",
+        "world",
+        "result",
+        "resultAmount",
+        "costs"
+      ]
+    }
+  },
+  "required": [
+    "q",
+    "t"
+  ]
+}

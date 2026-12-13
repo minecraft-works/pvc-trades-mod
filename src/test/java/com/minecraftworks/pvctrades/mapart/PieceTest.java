@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -33,6 +34,7 @@ class PieceTest {
         Picture.Seen seen = new Picture.Seen(Picture.Kind.FRAME, -55, 68, 52, Position.OVERWORLD);
 
         assertEquals(Examples.json("http-map-art-piece"), new MapArtPieceReport(EXAMPLE, " Sunset ", seen).toJson());
+        Contracts.assertValid("map-art-piece", new MapArtPieceReport(EXAMPLE, " Sunset ", seen).toJson());
         assertEquals(EXAMPLE_KEY, EXAMPLE.key());
         assertEquals(Set.of(SUNSET, CHESS), EXAMPLE.hashes());
         assertEquals(3, EXAMPLE.maps());

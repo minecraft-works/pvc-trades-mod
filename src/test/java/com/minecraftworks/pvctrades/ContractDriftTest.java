@@ -40,7 +40,7 @@ class ContractDriftTest {
     static final String WEB_DOCS = "pvctrades.webDocs";
 
     /** Folders of {@code docs} copied to the test resources with the same layout: every JSON file in them is compared. */
-    static final List<String> FOLDERS = List.of("sync-protocol/examples", "shop-deals", "map-art");
+    static final List<String> FOLDERS = List.of("sync-protocol/examples", "shop-deals", "map-art", "contracts");
 
     /** Web examples the mod deliberately has no copy of, as paths relative to {@code docs}. */
     static final Set<String> NOT_COPIED = Set.of();

@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -29,6 +30,16 @@ class PresenceThrottleTest {
         assertEquals(10.5, message.get("x").getAsDouble());
         assertEquals("overworld", message.get("world").getAsString());
         assertEquals(90, message.get("yaw").getAsDouble());
+        Contracts.assertValidClientMessage(sent);
+    }
+
+    @Test
+    void theLongestNameAndAnyPlaceFollowTheSchema() {
+        String name = "A".repeat(PresenceThrottle.MAX_PLAYER_CHARS);
+        Position nether = new Position(-29_999_999.987, -64, 1e-9, Position.NETHER);
+
+        Contracts.assertValidClientMessage(
+                new PresenceThrottle().next(name, nether, -721.5, 3, 0).orElseThrow());
     }
 
     @Test
@@ -74,6 +85,8 @@ class PresenceThrottleTest {
 
         assertTrue(throttle.next("Steve", HERE, 0, 1, 10).isPresent());
         assertFalse(new PresenceThrottle().next("", HERE, 0, 1, 0).isPresent());
-        assertFalse(new PresenceThrottle().next("A".repeat(17), HERE, 0, 1, 0).isPresent());
+        assertFalse(new PresenceThrottle()
+                .next("A".repeat(PresenceThrottle.MAX_PLAYER_CHARS + 1), HERE, 0, 1, 0)
+                .isPresent());
     }
 }
