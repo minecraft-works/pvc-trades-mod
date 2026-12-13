@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -23,6 +24,7 @@ class MapArtBundleReportTest {
                         new MapArtBundleReport.Bundle("RED_BUNDLE", "Long Cat", 3)));
 
         assertEquals(Examples.json("http-map-art-bundles"), report.toJson());
+        Contracts.assertValid("map-art-bundles", report.toJson());
     }
 
     @Test
@@ -43,6 +45,7 @@ class MapArtBundleReportTest {
         assertEquals(Link.MAX_PARTS, first.maps());
         assertEquals("Garden 0", report.bundles().get(1).name());
         assertEquals("-71/320/50/the_nether", report.shopKey());
+        Contracts.assertValid("map-art-bundles", report.toJson());
     }
 
     @Test

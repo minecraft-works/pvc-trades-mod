@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-value-watchlist.schema.json",
+  "title": "Value of a watchlist entry",
+  "$comment": "Generated from src/contracts/sync-values.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "addedAt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "alert": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "addedAt"
+  ]
+}

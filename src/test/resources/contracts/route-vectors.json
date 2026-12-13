@@ -238,5 +238,13 @@
 {"origin":{"x":2856.432,"z":565.579,"world":"overworld"},"points":[[509,218,"the_nether"],[1553,-971,"the_nether"],[-560,2779,"the_nether"],[509,218,"the_nether"],[2733,459,"overworld"]],"order":[4,1,3,0,2]},
 {"origin":null,"points":[[30,0,"overworld"],[10,30,"overworld"],[10,20,"overworld"],[30,30,"overworld"],[-10,20,"overworld"],[0,-20,"overworld"],[-30,-30,"overworld"],[20,-30,"the_nether"]],"order":[5,6,4,2,1,3,0,7]},
 {"origin":{"x":-1539.8,"z":-1477.657,"world":"overworld"},"points":[[1874,2170,"overworld"],[1874,2170,"overworld"],[-1365,-434,"overworld"],[2839,-2962,"the_nether"],[-2308,-1220,"the_nether"],[-1877,-88,"the_nether"],[-1839,533,"overworld"],[-1877,-88,"the_nether"],[2839,-2962,"the_nether"],[-2347,1382,"overworld"],[1874,2170,"overworld"],[259,-1635,"the_nether"]],"order":[2,10,1,0,6,9,7,5,4,11,3,8]},
-{"origin":{"x":-2129.127,"z":-29.503,"world":"overworld"},"points":[[2049,1737,"overworld"],[1897,1805,"overworld"],[-1622,-1592,"overworld"],[-659,170,"the_nether"],[-1308,637,"overworld"]],"order":[4,2,3,1,0]}
+{"origin":{"x":-2129.127,"z":-29.503,"world":"overworld"},"points":[[2049,1737,"overworld"],[1897,1805,"overworld"],[-1622,-1592,"overworld"],[-659,170,"the_nether"],[-1308,637,"overworld"]],"order":[4,2,3,1,0]},
+{"origin":null,"points":[],"order":[]},
+{"origin":{"x":5,"z":5,"world":"overworld"},"points":[[100,-40,"overworld"]],"order":[0]},
+{"origin":{"x":0,"z":0,"world":"overworld"},"points":[[10,0,"overworld"],[-10,0,"overworld"],[0,10,"overworld"]],"order":[0,2,1]},
+{"origin":null,"points":[[5,5,"overworld"],[5,5,"overworld"],[100,100,"overworld"],[5,5,"overworld"]],"order":[0,1,3,2]},
+{"origin":{"x":0,"z":0,"world":"overworld"},"points":[[-20,0,"overworld"],[-10,50,"overworld"],[-100,60,"overworld"],[60,-100,"overworld"]],"order":[0,1,2,3]},
+{"origin":{"x":10,"z":10,"world":"the_nether"},"points":[[80,80,"overworld"],[10,10,"the_nether"],[-80,-80,"overworld"],[-10,-10,"the_nether"]],"order":[0,1,2,3]},
+{"origin":{"x":0,"z":0,"world":"the_end"},"points":[[100,0,"the_end"],[50,0,"overworld"],[0,100,"the_end"],[12,0,"the_nether"]],"order":[1,3,0,2]},
+{"origin":{"x":0.5,"z":-0.5,"world":"overworld"},"points":[[1,1,"overworld"],[-1,-1,"overworld"],[1,-1,"overworld"],[-1,1,"overworld"],[2,2,"overworld"]],"order":[2,0,4,3,1]}
 ]
