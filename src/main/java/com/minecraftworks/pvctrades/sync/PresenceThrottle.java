@@ -23,8 +23,9 @@ public final class PresenceThrottle {
     static final double MOVE_BLOCKS = 0.5;
     /** Turning this far (degrees) is worth a new position: the web points the player's view beam. */
     static final double TURN_DEGREES = 10;
+    /** The longest player name the server accepts in {@code presence}; a longer one is never sent. */
+    public static final int MAX_PLAYER_CHARS = 16;
 
-    private static final int MAX_PLAYER_CHARS = 16;
     private static final double FULL_TURN = 360;
     private static final double HALF_TURN = 180;
     private static final double ROUND = 100;

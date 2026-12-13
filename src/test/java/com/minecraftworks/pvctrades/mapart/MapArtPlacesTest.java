@@ -13,6 +13,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -53,6 +54,7 @@ class MapArtPlacesTest {
                 new PlaceQueue.Entry(true, PIECE_KEY, new MapPlace(-616, 38, -3712, Position.OVERWORLD)));
 
         assertEquals(Examples.json("http-map-art-seen"), PlaceQueue.toJson(places));
+        Contracts.assertValid("map-art-seen", PlaceQueue.toJson(places));
     }
 
     @Test
@@ -70,6 +72,7 @@ class MapArtPlacesTest {
         assertEquals(PlaceQueue.MAX, queue.size());
         List<PlaceQueue.Entry> next = queue.next();
         assertEquals(PlaceQueue.MAX_PER_REQUEST, next.size());
+        Contracts.assertValid("map-art-seen", PlaceQueue.toJson(next));
         // The oldest went first
         assertEquals(picture(CHESS, 100, 64, 0), next.getFirst());
         queue.remove(next);

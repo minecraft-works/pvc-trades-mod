@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/map-art-bundles.schema.json",
+  "title": "Body of POST /map-art/bundles",
+  "$comment": "Generated from src/contracts/map-art-reports.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "x": {
+      "type": "integer",
+      "minimum": -30000000,
+      "maximum": 30000000
+    },
+    "y": {
+      "type": "integer",
+      "minimum": -64,
+      "maximum": 320
+    },
+    "z": {
+      "type": "integer",
+      "minimum": -30000000,
+      "maximum": 30000000
+    },
+    "world": {
+      "enum": [
+        "overworld",
+        "the_nether",
+        "the_end"
+      ],
+      "type": "string"
+    },
+    "bundles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "pattern": "^(?:FILLED_MAP|(?:[A-Z]+_)*BUNDLE)$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "default": ""
+          },
+          "maps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64
+          }
+        },
+        "required": [
+          "type",
+          "maps"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 64
+    }
+  },
+  "required": [
+    "x",
+    "y",
+    "z",
+    "world",
+    "bundles"
+  ]
+}

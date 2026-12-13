@@ -27,7 +27,8 @@ public final class SyncConnection {
 
     private static final long PING_SECONDS = 50;
     private static final long MAX_BACKOFF_MS = 60_000;
-    private static final String PING = "{\"type\":\"ping\"}";
+    /** Keeps the connection open between messages; the server answers {@code pong}. */
+    static final String PING = "{\"type\":\"ping\"}";
 
     /** Connection events, called on the executor given to the constructor. */
     public interface Events {

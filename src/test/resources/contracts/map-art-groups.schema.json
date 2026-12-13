@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/map-art-groups.schema.json",
+  "title": "Body of POST /map-art/groups",
+  "$comment": "Generated from src/contracts/map-art-reports.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "maps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "minItems": 1,
+      "maxItems": 1024
+    },
+    "to": {
+      "type": "string",
+      "pattern": "^[\\w-]{8,32}$"
+    }
+  },
+  "required": [
+    "maps"
+  ]
+}
