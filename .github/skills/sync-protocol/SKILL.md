@@ -6,9 +6,10 @@ description: Use when changing anything in the mod that talks to the PVC Trades 
 # Sync protocol
 
 The contract is `docs/sync-protocol.md` in the web repository
-(minecraft-works/pvc-trades), with its schemas in `src/sync/sync-protocol.ts`
-and an example of every message in `docs/sync-protocol/examples/`. The mod
-must never break a version 1 server or client.
+(minecraft-works/pvc-trades), with its schemas in `src/contracts/` (generated
+as JSON Schemas into `docs/contracts/`) and an example of every message in
+`docs/sync-protocol/examples/`. The mod must never break a version 1 server
+or client.
 
 ## Checklist
 
@@ -19,12 +20,16 @@ must never break a version 1 server or client.
    skipped, never an error (`SyncSession.receive`).
 3. **Values are absolute**: send the whole new value; a deletion is an entry
    without `v`. Never reuse an `ops` id for different operations.
-4. **Keep the examples in step**: when the web repository changes them, copy
-   `docs/sync-protocol/examples/*.json` into
-   `src/test/resources/sync-protocol/examples/` and run `gradlew test`.
-   Tests read the examples (`Examples.json(...)`) instead of inventing JSON.
+4. **Keep the examples in step**: when the web repository changes them, set
+   `contract.ref` to that web commit, copy `docs/sync-protocol/examples/*.json`
+   into `src/test/resources/sync-protocol/examples/` and `docs/contracts/*`
+   into `src/test/resources/contracts/`, add any new example to the mapping in
+   `ContractSchemaTest`, and run `gradlew build -PwebDocs=<web repo>/docs`
+   (`ContractDriftTest` fails on any difference). Tests read the examples
+   (`Examples.json(...)`) instead of inventing JSON.
 5. **Pure first**: protocol logic goes in `sync/` (no Minecraft imports) with
-   a unit test; `SyncController` only wires it to the game.
+   a unit test; `client/sync/SyncController` and `RouteController` only wire
+   it to the game.
 6. **Rate and budget** (ADR-045 in the web repo): presence at most four times a
    second and only while `watchers > 0`; ping every 50 s; reconnect with
    backoff. Every message costs the account-wide Workers budget.
@@ -60,7 +65,8 @@ must never break a version 1 server or client.
     published picture, linked or not, and `pieces` the larger pictures as the
     website shows them (`key`, `name`, `width`, `height`, `cells` as
     `[hash, rotation]` or `null`; laid out by hand there or not): the mod's
-    list follows them (`MapArtIndex.SitePiece`, `MapArtListing`).
+    list follows them (`MapArtIndex.SitePiece`, `MapArtListing`,
+    `docs/map-art-detection.md`).
 12. **Larger pictures** (`POST /map-art/piece`): send the maps first, then
     `width`, `height`, `cells` row by row from the top left as seen facing the
     wall (`{ hash, rotation }` or `null`), `seen` (top-left frame) and `name`.
