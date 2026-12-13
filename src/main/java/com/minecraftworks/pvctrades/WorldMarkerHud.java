@@ -3,6 +3,9 @@ package com.minecraftworks.pvctrades;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.joml.Vector3fc;
+
+import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -258,11 +261,18 @@ final class WorldMarkerHud implements HudElement {
 
     /** Where a place in the world is on a GUI of the given size (package-private for the game test). */
     static ScreenPlacement place(Minecraft minecraft, int width, int height, Vec3 point) {
-        Vec3 camera = minecraft.gameRenderer.mainCamera().position();
-        Vec3 offset = point.subtract(camera);
+        Camera camera = minecraft.gameRenderer.mainCamera();
+        Vec3 offset = point.subtract(camera.position());
+        Vector3fc left = camera.leftVector();
+        Vector3fc up = camera.upVector();
+        Vector3fc forward = camera.forwardVector();
+        ScreenPlacement.View view = new ScreenPlacement.View(
+                -(offset.x * left.x() + offset.y * left.y() + offset.z * left.z()),
+                offset.x * up.x() + offset.y * up.y() + offset.z * up.z(),
+                offset.x * forward.x() + offset.y * forward.y() + offset.z * forward.z());
         double[] near = ScreenPlacement.withinReach(offset.x, offset.y, offset.z, PROJECTION_REACH);
-        Vec3 ndc = minecraft.gameRenderer.projectPointToScreen(camera.add(near[0], near[1], near[2]));
-        return ScreenPlacement.place(ndc.x, ndc.y, ndc.z, width, height, EDGE_MARGIN);
+        Vec3 ndc = minecraft.gameRenderer.projectPointToScreen(camera.position().add(near[0], near[1], near[2]));
+        return ScreenPlacement.place(view, ndc.x, ndc.y, width, height, EDGE_MARGIN);
     }
 
     /** A label's box on the screen at a size: centred on x, its bottom at y. */
