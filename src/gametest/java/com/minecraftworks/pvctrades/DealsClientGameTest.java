@@ -29,6 +29,13 @@ public final class DealsClientGameTest implements FabricClientGameTest {
         world.acceptDeals(shop);
         context.waitFor(client -> !mod.deals().visible().isEmpty());
         context.takeScreenshot("pvctrades-deals");
+        // Looking at it: the shop's place as the shop deals give it, which the presence tells the web pages
+        context.waitFor(client -> shop.equals(mod.deals().looked()));
+        context.runOnClient(client -> mod.controller().message(GameTestDocuments.watchers(1)));
+        context.waitFor(client -> {
+            String sent = mod.controller().lastPresence();
+            return sent != null && sent.contains("\"look\":{\"x\":" + (int) shop.x() + ",");
+        });
 
         // The settings screen opens by command, and its settings apply at once
         world.command("pvctrades settings");

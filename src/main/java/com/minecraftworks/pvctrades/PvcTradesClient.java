@@ -37,6 +37,7 @@ import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
 import com.minecraftworks.pvctrades.client.shops.ShopReporter;
+import com.minecraftworks.pvctrades.client.sync.PlayerTravel;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlan;
@@ -126,11 +127,15 @@ public final class PvcTradesClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mapArt.stop());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             visit.ticked(client.getConnection());
-            controller.tick(
-                    client.player == null ? null : position(client.player),
-                    client.getUser().getName(),
-                    client.player == null ? 0 : client.player.getYRot());
+            // First the shop looked at, which the presence tells
             deals.tick(controller.isInTradeWorld(), client.player);
+            LocalPlayer player = client.player;
+            controller.tick(
+                    player == null ? null : position(player),
+                    client.getUser().getName(),
+                    player == null ? 0 : player.getYRot(),
+                    player == null ? null : PlayerTravel.of(player),
+                    deals.looked());
             mapArt.tick(client);
         });
         ClientCommandRegistrationCallback.EVENT.register(
