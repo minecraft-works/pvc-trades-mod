@@ -80,10 +80,24 @@ class SpeedMeterTest {
     }
 
     @Test
+    void aJumpOfAHundredAndFiftyBlocksInOneTickIsATeleportNotRocketFlight() {
+        // A rocket-boosted elytra: 3 blocks a tick, 60 blocks a second
+        walk(3, 0, 20);
+        assertEquals(60, speed(), DELTA);
+        // /home 150 blocks on
+        meter.add(at(60 + 150, 0), 21 * 50L);
+        assertNull(meter.speed());
+        meter.add(at(60 + 150 + 15, 0), 26 * 50L);
+        assertEquals(60, speed(), DELTA);
+    }
+
+    @Test
     void neverFasterThanTheProtocolTakesAndTheSameTimeTwiceIsSkipped() {
-        meter.add(at(0, 0), 0);
-        meter.add(at(150, 0), 500);
-        meter.add(at(999, 0), 500);
+        // 20 blocks every 50 ms: ticks catching up after lag, each step within 20 blocks in 100 ms
+        for (int tick = 0; tick <= 5; tick++) {
+            meter.add(at(tick * 20, 0), tick * 50L);
+        }
+        meter.add(at(999, 0), 250);
 
         assertEquals(SpeedMeter.MAX_SPEED, speed(), DELTA);
         meter.clear();
