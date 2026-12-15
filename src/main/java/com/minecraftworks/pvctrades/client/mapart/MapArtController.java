@@ -134,7 +134,7 @@ public final class MapArtController {
         }
         List<String> added = look.added();
         Position at = new Position(player.getX(), player.getY(), player.getZ(), PvcTradesClient.world(level));
-        List<String> pieces = finder.find(at, look.waiting(), look.framesSeen(), !added.isEmpty(), now);
+        List<String> pieces = finder.find(at, look.waiting(), look.framesSeen(), added, now);
         notice.found(added, pieces, now);
         showFound(current, added, pieces, now);
         ShopDeals document = deals.deals();

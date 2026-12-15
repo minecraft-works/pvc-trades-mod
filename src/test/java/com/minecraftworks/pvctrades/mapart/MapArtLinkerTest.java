@@ -89,4 +89,21 @@ class MapArtLinkerTest {
         }
         assertFalse(Link.isBundleType(null));
     }
+
+    @Test
+    void theShopsByMapNameLinkAsEachPictureAlone() {
+        MapArtLinker.Names names = new MapArtLinker.Names(SHOPS);
+        for (int x = 80; x <= 160; x += 5) {
+            for (String name : List.of("Shelf", " Shelf ", "Garden", "Fish", "", "Nothing")) {
+                for (String world : List.of(Position.OVERWORLD, Position.NETHER)) {
+                    Position seen = new Position(x, 66, 201, world);
+                    assertEquals(MapArtLinker.byName(SHOPS, seen, name), names.byName(seen, name), seen + " " + name);
+                }
+            }
+        }
+        // As near to Ann as to Bob: the first listed
+        assertEquals(
+                Link.map(ANN, "Shelf", Link.Source.NAME),
+                names.byName(new Position(105, 64, 200, Position.OVERWORLD), "Shelf"));
+    }
 }
