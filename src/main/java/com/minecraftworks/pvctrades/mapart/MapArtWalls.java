@@ -54,7 +54,8 @@ public final class MapArtWalls {
      * @param waiting the frames whose map's picture hasn't come yet: their walls wait for them
      * @param framesSeen whether every frame around was looked at since the last call: only then are walls looked for
      * @param added the hashes of the pictures new to the cache: the names are read again when one's name says where it
-     *     goes ({@link NameHints}; reading every picture's name at each look with new pictures was most of its work)
+     *     goes ({@link NameHints}; reading every picture's name at each look with new pictures was most of its work),
+     *     or one's named since the last look ({@link MapArtCache#takeRenamed})
      * @return the keys of the larger pictures new to the cache
      */
     public List<String> find(
@@ -68,7 +69,9 @@ public final class MapArtWalls {
         if (framesSeen) {
             found.addAll(walls(player, waiting, now));
         }
-        if (namesDue || anyHint(added)) {
+        // A picture named since says where it goes as a new one does (first seen unnamed, then with its name)
+        boolean renamed = anyHint(cache.takeRenamed());
+        if (namesDue || renamed || anyHint(added)) {
             List<String> made = names(now);
             namesDue = made == null;
             if (made != null) {
