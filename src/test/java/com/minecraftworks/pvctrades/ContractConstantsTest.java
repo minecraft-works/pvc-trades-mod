@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.Link;
+import com.minecraftworks.pvctrades.mapart.MapArtBundleReport;
 import com.minecraftworks.pvctrades.mapart.MapPlace;
 import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.mapart.PlaceQueue;
@@ -49,6 +51,16 @@ class ContractConstantsTest {
         assertEquals(limits.get("MAX_PIECE_SIDE").getAsInt(), Piece.MAX_SIDE);
         assertEquals(limits.get("MAX_SEEN_PLACES").getAsInt(), PlaceQueue.MAX_PER_REQUEST);
         assertEquals(limits.get("PLACE_NEAR_BLOCKS").getAsInt(), MapPlace.NEAR_BLOCKS);
+        JsonObject bundles = JsonParser.parseString(Contracts.text("map-art-bundles.schema.json"))
+                .getAsJsonObject()
+                .getAsJsonObject("properties")
+                .getAsJsonObject("bundles");
+        assertEquals(bundles.get("maxItems").getAsInt(), MapArtBundleReport.MAX_BUNDLES);
+    }
+
+    @Test
+    void deviceNamesAreCutToTheWorkersLimit() {
+        assertEquals(limits.get("MAX_DEVICE_NAME_CHARS").getAsInt(), PvcTradesClient.DEVICE_NAME_MAX);
     }
 
     @Test
