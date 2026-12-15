@@ -20,6 +20,11 @@ public final class SpeedMeter {
     static final long MIN_SPAN_MS = 250;
     /** The highest speed the protocol takes; faster is a teleport. */
     public static final double MAX_SPEED = 200;
+    /**
+     * The shortest time a step is judged over, so that ticks that come close together (catching up after lag) don't
+     * make a step look like a teleport: 20 blocks in it, while a rocket-boosted elytra flies about 3 a tick.
+     */
+    static final long MIN_STEP_MS = 100;
 
     private static final double MS_PER_SECOND = 1_000;
 
@@ -46,7 +51,8 @@ public final class SpeedMeter {
                 return;
             }
             double step = Math.hypot(place.x() - last.x(), place.z() - last.z());
-            if (step > MAX_SPEED * Math.max(elapsed, WINDOW_MS) / MS_PER_SECOND) {
+            // Over the real time between the places: a /home or /warp of a few dozen blocks is no travel
+            if (step > MAX_SPEED * Math.max(elapsed, MIN_STEP_MS) / MS_PER_SECOND) {
                 samples.clear();
             }
         }
