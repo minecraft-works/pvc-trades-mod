@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
@@ -49,10 +50,10 @@ public final class MapArtCache {
     /** Where the cache's files go ({@link MapArtFiles}): written in order, off the caller's thread. */
     public interface Disk {
         /**
-         * Writes the pictures not on disk yet (by hash), then the index's JSON text; {@code written} is told of each
-         * picture once its file is written (on the thread that wrote it).
+         * Writes the pictures not on disk yet (by hash), then the index's JSON text, made on the writing thread (megabytes
+         * for a large cache); {@code written} is told of each picture once its file is written (on that thread).
          */
-        void save(String index, Map<String, byte[]> pictures, BiConsumer<String, byte[]> written);
+        void save(Supplier<String> index, Map<String, byte[]> pictures, BiConsumer<String, byte[]> written);
 
         /** Deletes pictures' files. */
         void delete(List<String> hashes);
@@ -61,16 +62,13 @@ public final class MapArtCache {
     /** Frame places of sent pictures and pieces to report; not kept on disk: the frames are seen again. */
     private final PlaceQueue places = new PlaceQueue();
 
-    private final MapArtPieces pieces = new MapArtPieces(places, this::changed);
+    private final CacheChanges changes = new CacheChanges();
+    private final MapArtPieces pieces = new MapArtPieces(places, changes::changed);
     private final MapArtPictures pictures;
     /** The item frames with locked maps passed, for the walls. */
     private final FrameMemory frames = new FrameMemory();
 
     private final MapArtLinks links;
-
-    private long revision;
-    private boolean dirty;
-    private long changedAt;
 
     /** An empty cache. */
     public MapArtCache(Disk disk) {
@@ -78,8 +76,8 @@ public final class MapArtCache {
     }
 
     MapArtCache(Disk disk, int maxPictures) {
-        pictures = new MapArtPictures(maxPictures, places, pieces, disk, this::changed);
-        links = new MapArtLinks(pictures, this::changed);
+        pictures = new MapArtPictures(maxPictures, places, pieces, disk, changes::changed, changes::sighted);
+        links = new MapArtLinks(pictures, changes::changed);
     }
 
     /**
@@ -260,14 +258,14 @@ public final class MapArtCache {
     /** Remembers a frame seen holding a locked map. */
     public void rememberFrame(FrameMemory.Frame frame, long now) {
         if (frames.see(frame)) {
-            changed(now);
+            changes.unsaved(now);
         }
     }
 
     /** Forgets a frame seen empty, holding something else, or gone. */
     public void forgetFrame(String world, int x, int y, int z, String facing, long now) {
         if (frames.forget(world, x, y, z, facing)) {
-            changed(now);
+            changes.unsaved(now);
         }
     }
 
@@ -296,7 +294,7 @@ public final class MapArtCache {
                 pictures.reported(entry.id(), entry.place());
             }
         }
-        changed(now);
+        changes.changed(now);
     }
 
     /** The website refused these places for good: they go without being reported. */
@@ -339,18 +337,18 @@ public final class MapArtCache {
 
     /** Saves when a change is {@link #SAVE_DELAY_MS} old. */
     public void saveIfDue(long now) {
-        if (dirty && now - changedAt >= SAVE_DELAY_MS) {
+        if (changes.isSaveDue(now, SAVE_DELAY_MS)) {
             save();
         }
     }
 
     /** Writes the index and the new pictures' files (through the disk, off this thread). */
     public void save() {
-        if (!dirty) {
+        if (!changes.takeUnsaved()) {
             return;
         }
-        dirty = false;
-        pictures.save(toJson().toString());
+        // The tree here (never changed after: new, or pictures' and frames' kept JSON), its text on the disk's thread
+        pictures.save(toJson()::toString);
     }
 
     private JsonObject toJson() {
@@ -382,16 +380,16 @@ public final class MapArtCache {
         }
     }
 
-    private void changed(long now) {
-        revision++;
-        if (!dirty) {
-            changedAt = now;
-        }
-        dirty = true;
+    /** Counts the changes of pictures, links and larger pictures (not frames'): a different number means a change. */
+    public long revision() {
+        return changes.revision();
     }
 
-    /** Counts the changes: a different number means something changed since. */
-    public long revision() {
-        return revision;
+    /**
+     * {@link #revision} but a sighting's changes (copies of a map in two shops move it at every look): what may change
+     * what is sent or what the website's index settles.
+     */
+    public long sendRevision() {
+        return changes.sendRevision();
     }
 }

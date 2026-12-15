@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntFunction;
 import java.util.function.LongConsumer;
+import java.util.function.Supplier;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -25,25 +26,39 @@ final class MapArtPictures {
     private final Map<Integer, String> byMapId = new HashMap<>();
     /** Pictures not on disk yet; the disk's thread removes them once written. */
     private final Map<String, byte[]> unsaved = new ConcurrentHashMap<>();
+    /**
+     * {@link #list} as last made, {@code null} once a picture came or went: every look reads it, and sorting thousands
+     * each time was most of a look's work. Only loading makes a forgotten picture, so the states don't change it.
+     */
+    private @Nullable List<Picture> listed;
 
     private final int max;
     private final PlaceQueue places;
     private final MapArtPieces pieces;
     private final MapArtCache.Disk disk;
     private final LongConsumer changed;
+    private final LongConsumer sighted;
 
     /**
      * @param max most pictures kept
      * @param places gets the frame places of sent pictures seen far from where they were reported
      * @param pieces the larger pictures: a picture of one isn't pruned, and one not sent goes with a picture
-     * @param changed told of every change, with the clock
+     * @param changed told of every change but those of a sighting, with the clock
+     * @param sighted told of a sighting's changes: a picture's name, place, last sighting or map ids
      */
-    MapArtPictures(int max, PlaceQueue places, MapArtPieces pieces, MapArtCache.Disk disk, LongConsumer changed) {
+    MapArtPictures(
+            int max,
+            PlaceQueue places,
+            MapArtPieces pieces,
+            MapArtCache.Disk disk,
+            LongConsumer changed,
+            LongConsumer sighted) {
         this.max = max;
         this.places = places;
         this.pieces = pieces;
         this.disk = disk;
         this.changed = changed;
+        this.sighted = sighted;
     }
 
     /**
@@ -58,6 +73,7 @@ final class MapArtPictures {
         if (picture == null) {
             picture = new Picture(hash, sighting.seen(), now);
             pictures.put(hash, picture);
+            listed = null;
             unsaved.put(hash, colors.clone());
             changed.accept(now);
         }
@@ -66,23 +82,23 @@ final class MapArtPictures {
         }
         if (!picture.mapIds().contains(sighting.mapId())) {
             picture.addMapId(sighting.mapId());
-            changed.accept(now);
+            sighted.accept(now);
         }
         byMapId.put(sighting.mapId(), hash);
         if (!sighting.name().isEmpty() && !sighting.name().equals(picture.name())) {
             picture.setName(sighting.name());
-            changed.accept(now);
+            sighted.accept(now);
         }
         Picture.Kind kind = picture.seen().kind();
         boolean moves = sighting.seen().kind() == Picture.Kind.FRAME
                 || (sighting.seen().kind() == Picture.Kind.TRADE && kind != Picture.Kind.FRAME);
         if (!added && moves && !sighting.seen().equals(picture.seen())) {
             picture.setSeen(sighting.seen());
-            changed.accept(now);
+            sighted.accept(now);
         }
         if (now - picture.lastSeen() >= MapArtCache.LAST_SEEN_STEP_MS) {
             picture.setLastSeen(now);
-            changed.accept(now);
+            sighted.accept(now);
         }
         Link exact = offered.apply(sighting.mapId());
         if (exact != null && !exact.equals(picture.link())) {
@@ -121,6 +137,7 @@ final class MapArtPictures {
         if (previous.mapIds().isEmpty()) {
             // Every frame that showed it holds one of its map ids: none is left
             pictures.remove(hash);
+            listed = null;
             unsaved.remove(hash);
             pieces.dropNewWith(hash);
             disk.delete(List.of(hash));
@@ -143,6 +160,7 @@ final class MapArtPictures {
         List<String> gone = new ArrayList<>();
         for (Picture picture : oldest) {
             pictures.remove(picture.hash());
+            listed = null;
             unsaved.remove(picture.hash());
             picture.mapIds().forEach(id -> byMapId.remove(id, picture.hash()));
             gone.add(picture.hash());
@@ -207,10 +225,15 @@ final class MapArtPictures {
 
     /** The pictures, newest first; forgotten ones left out. */
     List<Picture> list() {
-        return pictures.values().stream()
-                .filter(picture -> picture.state() != Picture.State.FORGOTTEN)
-                .sorted(Comparator.comparingLong(Picture::firstSeen).reversed())
-                .toList();
+        List<Picture> made = listed;
+        if (made == null) {
+            made = pictures.values().stream()
+                    .filter(picture -> picture.state() != Picture.State.FORGOTTEN)
+                    .sorted(Comparator.comparingLong(Picture::firstSeen).reversed())
+                    .toList();
+            listed = made;
+        }
+        return made;
     }
 
     byte @Nullable [] unsaved(String hash) {
@@ -218,7 +241,7 @@ final class MapArtPictures {
     }
 
     /** Hands the pictures not on disk yet to the disk with the index; each leaves memory once written. */
-    void save(String index) {
+    void save(Supplier<String> index) {
         disk.save(index, new HashMap<>(unsaved), unsaved::remove);
     }
 
@@ -241,6 +264,7 @@ final class MapArtPictures {
             Picture picture = Picture.fromJson(element);
             if (picture != null) {
                 pictures.put(picture.hash(), picture);
+                listed = null;
                 picture.mapIds().forEach(id -> byMapId.put(id, picture.hash()));
             }
         }

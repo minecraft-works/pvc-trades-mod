@@ -15,6 +15,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,7 +39,7 @@ class MapArtFilesTest {
     }
 
     @Test
-    void opensAndWritesOnlyOnItsExecutor() {
+    void opensAndWritesOnlyOnItsExecutor() throws Exception {
         MapArtFiles files = new MapArtFiles(folder, io::add);
 
         CompletableFuture<MapArtCache> opening = files.open();
@@ -47,11 +48,19 @@ class MapArtFilesTest {
         assertTrue(opening.join().pictures().isEmpty());
 
         List<String> written = new ArrayList<>();
-        files.save("{\"v\":1}", Map.of("a", picture(5)), (hash, colors) -> written.add(hash));
+        AtomicBoolean made = new AtomicBoolean();
+        files.save(
+                () -> {
+                    made.set(true);
+                    return "{\"v\":1}";
+                },
+                Map.of("a", picture(5)),
+                (hash, colors) -> written.add(hash));
         assertFalse(Files.exists(folder.resolve("index.json")));
+        assertFalse(made.get(), "the index's text is made on the io thread");
         runIo();
         assertEquals(List.of("a"), written);
-        assertTrue(Files.exists(folder.resolve("index.json")));
+        assertEquals("{\"v\":1}", Files.readString(folder.resolve("index.json")));
 
         CompletableFuture<byte[]> read = files.read("a");
         assertFalse(read.isDone());
@@ -72,7 +81,7 @@ class MapArtFilesTest {
         MapArtFiles files = new MapArtFiles(blocked, Runnable::run);
         List<String> written = new ArrayList<>();
 
-        files.save("{}", Map.of("a", picture(5)), (hash, colors) -> written.add(hash));
+        files.save(() -> "{}", Map.of("a", picture(5)), (hash, colors) -> written.add(hash));
         files.delete(List.of("a"));
 
         assertTrue(written.isEmpty());

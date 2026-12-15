@@ -33,6 +33,11 @@ a picture in `PieceBuilder`).
 - Walls are found among the remembered frames (`FrameMemory`) within 96 blocks
   (`MapArtWalls.WALL_RADIUS`), only when they changed (and at least every
   `MapArtWalls.WALLS_EVERY_MS`).
+- A look works out at most `SeamJoiner.SEAMS_PER_RUN` new seams (a new street's
+  seams took up to 10 ms in one tick); a look that had to leave seams out is thrown
+  away and made again at the next, which finds those seams remembered, and after
+  `SeamJoiner.LIMITED_RUNS` such looks one works them all out. Larger pictures
+  may be found a few seconds later, never otherwise.
 
 ## Floors and ceilings
 
@@ -56,8 +61,9 @@ the list's preview alike.
 
 ## Names
 
-`NamePieces` builds pieces from position names (`NameHints`) over the whole
-cache, on load and when pictures arrive; maps named only by a place (empty
+`NamePieces` builds pieces from position names (`NameHints`, each name read
+once) over the whole cache, on load and when a picture arrives whose name says
+where it goes (an unnamed one can't change them); maps named only by a place (empty
 base) are grouped by the frames they hang in (touching blocks). A frame piece
 with the same maps wins, unless the names fill their grid untransposed
 (`Piece.namesDecide`) and the wall places the maps otherwise.
@@ -96,3 +102,22 @@ the site replaced (a site piece shares a map), and every map of a listed piece.
   ("linked" as new).
 - Sending is unchanged: the Worker ignores a mod piece overlapping one laid
   out by hand.
+
+## Work on the client thread
+
+Everything above runs on the client thread, so it must not make a tick long
+while the player flies past hundreds of frames (`FlightClientGameTest` times it
+with `WorkTimings` and fails over its budget):
+
+- A look takes at most `MapArtScanner.FRAMES_PER_TICK` (32) frames and displays
+  a tick: a new map's picture is hashed (SHA-256 of 16 KB).
+- `FrameMemory.near` looks only at the 16 × 16 block columns around a place.
+- `MapArtCache.pictures()` is sorted once until a picture comes or goes.
+- Saving makes the index's JSON tree on the client thread from each picture's
+  and frame's JSON, kept until it changes; the text (megabytes for thousands of
+  pictures) is made on the io thread (`MapArtCache.Disk.save`).
+- Sending (`MapArtSendQueue.fill`) and settling (`MapArtCache.markOnSite`)
+  follow `MapArtCache.sendRevision`, which sightings (a map's place, last
+  sighting, name, ids) and frames don't change.
+- Linking every picture by name (a new shop deals document) looks only at the
+  shops selling a map of that name (`MapArtLinker.Names`).

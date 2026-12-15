@@ -76,6 +76,22 @@ public final class PieceDetector {
         this.seams = new SeamJoiner(rgb, colors);
     }
 
+    /**
+     * Starts a run of work: until {@link #endRun}, at most {@link SeamJoiner#SEAMS_PER_RUN} seams new to it are worked
+     * out, so a crowded new street doesn't make one tick long. Without a run, every seam is.
+     */
+    public void startRun() {
+        seams.startRun();
+    }
+
+    /**
+     * Ends a run: whether its work had every seam it needed. When not, its result is to be thrown away and the work
+     * done again later; the seams worked out are remembered, and after a few such runs one works them all out.
+     */
+    public boolean endRun() {
+        return seams.endRun();
+    }
+
     /** The larger pictures among the frames, each wall's in the order of its frames, then the floors and ceilings. */
     public List<Found> find(List<Frame> frames) {
         Map<FrameGrid.Wall, Map<FrameGrid.Spot, Frame>> walls = new LinkedHashMap<>();
