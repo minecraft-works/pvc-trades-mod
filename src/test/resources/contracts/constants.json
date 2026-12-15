@@ -52,5 +52,14 @@
     "REQUEST_GAP_MS": 2500,
     "RATE_LIMITED_WAIT_MS": 60000
   },
-  "SHOP_DEALS_VERSION": 1
+  "SHOP_DEALS_VERSION": 1,
+  "PRESENCE_TRAVEL_MODES": [
+    "walk",
+    "swim",
+    "elytra",
+    "boat",
+    "minecart",
+    "horse",
+    "ride"
+  ]
 }
