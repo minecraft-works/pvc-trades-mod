@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.phys.Vec3;
 
@@ -54,6 +55,10 @@ public final class WorldMarkerHud implements HudElement {
     private final RouteHud panel;
     private final DealsController deals;
     private final ModConfig config;
+    /** The route marker's texts: the way to the stop, and the edge arrow. */
+    private final CachedText wayText = new CachedText();
+
+    private final CachedText arrowText = new CachedText();
 
     public WorldMarkerHud(SyncController route, RouteHud panel, DealsController deals, ModConfig config) {
         this.route = route;
@@ -98,12 +103,12 @@ public final class WorldMarkerHud implements HudElement {
         // Only the way: what the stop is, is in the panel. The square (or the edge arrow) has the
         // colour of the stop's world, as on the website: in another world, this place is the portal side
         int worldColour = Palette.world(stop.place().world());
-        String way = RouteText.distance(distance) + height(here.y() - player.y()) + waiting(stop);
-        String arrow = placement.onScreen() ? "" : placement.arrow() + " ";
         Font font = minecraft.font;
+        Component way = wayText.of(RouteText.distance(distance) + height(here.y() - player.y()) + waiting(stop), font);
+        Component arrow = arrowText.of(placement.onScreen() ? "" : placement.arrow() + " ", font);
         float scale = scale();
-        int lead = placement.onScreen() ? Swatch.SIZE + Swatch.GAP : font.width(arrow);
-        double width = (lead + font.width(way)) * scale;
+        int lead = placement.onScreen() ? Swatch.SIZE + Swatch.GAP : arrowText.width();
+        double width = (lead + wayText.width()) * scale;
         double height = font.lineHeight * scale;
         // In view, the square is on the spot and the distance beside it, clear of the crosshair
         double left = placement.onScreen() ? placement.x() - Swatch.SIZE * scale / 2.0 : placement.x() - width / 2.0;
