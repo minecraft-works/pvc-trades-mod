@@ -3,14 +3,15 @@ pluginManagement {
 		maven {
 			name = 'Fabric'
 			url = 'https://maven.fabricmc.net/'
-			// Only Fabric's own plugins: an error from this repository (it answers CI runners now and then with
-			// one) would otherwise fail the lookup of every other plugin, such as Spotless
+			// Only Fabric's own plugins: an error from any repository fails the whole lookup of a plugin
 			content {
 				includeGroupAndSubgroups 'net.fabricmc'
 			}
 		}
-		mavenCentral()
+		// The plugin portal before Maven Central, which answers GitHub's shared runners with 429 (too many
+		// requests) now and then: the portal serves plugins from its own CDN
 		gradlePluginPortal()
+		mavenCentral()
 	}
 }
 

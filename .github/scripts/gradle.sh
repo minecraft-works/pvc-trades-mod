@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Runs ./gradlew with the given arguments. When Gradle fails to resolve a plugin or a dependency (CI runners now and
-# then get an error from a repository: "Plugin ... was not found", "Could not resolve"), it tries once more after
-# 20 seconds with --info and prints the lines that say why. Any other failure (a test, a lint) fails at once.
+# Runs ./gradlew with the given arguments. When Gradle fails to resolve a plugin or a dependency (Maven Central answers
+# GitHub's shared runners with 429, too many requests, now and then: "Plugin ... was not found", "Could not resolve"),
+# it tries once more after 60 seconds with --info and prints the lines that say why. Any other failure (a test, a lint)
+# fails at once.
 set -uo pipefail
 
 log=$(mktemp)
@@ -14,8 +15,8 @@ if ! grep -qE 'was not found in any of the following sources|Could not resolve|C
   exit "$status"
 fi
 
-echo "::warning title=Gradle::Resolving a plugin or dependency failed; trying once more in 20 s with --info"
-sleep 20
+echo "::warning title=Gradle::Resolving a plugin or dependency failed; trying once more in 60 s with --info"
+sleep 60
 retry_log=$(mktemp)
 ./gradlew "$@" --info > "$retry_log" 2>&1
 status=$?
