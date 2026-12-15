@@ -13,7 +13,6 @@
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapEdges.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapPlace.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/NameHints.java",
-    "src/main/java/com/minecraftworks/pvctrades/mapart/Picture.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/PieceBuilder.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/PlaceQueue.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/RequestPacer.java",
