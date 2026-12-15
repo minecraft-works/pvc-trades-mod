@@ -11,6 +11,7 @@ class WorkTimingsTest {
     private static final class FakeProbe implements WorkTimings.Probe {
         long nanos;
         long bytes;
+        long pausedMs;
 
         @Override
         public long nanos() {
@@ -20,6 +21,11 @@ class WorkTimingsTest {
         @Override
         public long allocatedBytes() {
             return bytes;
+        }
+
+        @Override
+        public long pauseMillis() {
+            return pausedMs;
         }
     }
 
@@ -50,6 +56,27 @@ class WorkTimingsTest {
         assertEquals(new WorkTimings.Summary(2, 50, 100, 100, 150), timings.summary(WorkTimings.Section.SYNC));
         assertEquals(new WorkTimings.Summary(2, 1024, 4096, 4096, 5120), timings.allocated(WorkTimings.Group.TICK));
         assertEquals(0, timings.count(WorkTimings.Group.FRAME));
+    }
+
+    @Test
+    void aCollectorsPauseInASectionIsLeftOut() {
+        timings.enable();
+        probe.pausedMs = 40;
+        long started = timings.start(WorkTimings.Group.TICK);
+        probe.nanos += 7_000_000;
+        probe.pausedMs += 5;
+        timings.stop(WorkTimings.Section.MAP_ART, started);
+        started = timings.start(WorkTimings.Group.TICK);
+        // Counted in whole milliseconds: never more than the section took
+        probe.nanos += 300_000;
+        probe.pausedMs += 1;
+        timings.stop(WorkTimings.Section.SYNC, started);
+        timings.close(WorkTimings.Group.TICK);
+
+        assertEquals(2_000_000, timings.summary(WorkTimings.Section.MAP_ART).max());
+        assertEquals(0, timings.summary(WorkTimings.Section.SYNC).max());
+        assertEquals(2_000_000, timings.summary(WorkTimings.Group.TICK).max());
+        assertTrue(timings.report().contains("garbage collection pauses left out: 5.3 ms"), timings.report());
     }
 
     @Test

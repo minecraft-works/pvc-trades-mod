@@ -82,6 +82,11 @@ tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
 	runDir = productionGameTestRun
 	jvmArgs.add('-Dfabric.client.gametest')
 	jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+	// `-PgameTestTimingScale=2`: FlightClientGameTest's time budgets times 2, for a slow machine (CI)
+	def timingScale = providers.gradleProperty('gameTestTimingScale')
+	if (timingScale.present) {
+		jvmArgs.add(timingScale.map { "-Dpvctrades.timingScale=$it".toString() })
+	}
 	// `-PgameTestJfr`: a Java Flight Recording of the run in build/gametest.jfr, for `jfr view hot-methods` (AGENTS.md)
 	if (providers.gradleProperty('gameTestJfr').present) {
 		jvmArgs.add(layout.buildDirectory.file('gametest.jfr').map {
