@@ -20,9 +20,11 @@ import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 import com.minecraftworks.pvctrades.sync.Entry;
 import com.minecraftworks.pvctrades.sync.PresenceThrottle;
+import com.minecraftworks.pvctrades.sync.SpeedMeter;
 import com.minecraftworks.pvctrades.sync.SyncApi;
 import com.minecraftworks.pvctrades.sync.SyncConnection;
 import com.minecraftworks.pvctrades.sync.SyncSession;
+import com.minecraftworks.pvctrades.sync.Travel;
 
 /**
  * Keeps the sync connection while the player is on the trade server, paired, and hands the session to the route
@@ -42,11 +44,16 @@ public final class SyncController implements SyncConnection.Events {
             new SyncSession(() -> ThreadLocalRandom.current().nextLong(1, MAX_MESSAGE_ID));
     private final SyncConnection connection;
     private final PresenceThrottle presence = new PresenceThrottle();
+    private final SpeedMeter speed = new SpeedMeter();
     private final RouteController routes;
 
     private boolean onTradeServer;
     private boolean inSingleplayer;
     private boolean playerNameChecked;
+    /** The name the last tick in the trade world gave, for the {@code gone} presence. */
+    private @Nullable String lastPlayerName;
+
+    private @Nullable String lastPresence;
 
     /**
      * @param clientThread runs tasks on the client thread
@@ -95,6 +102,7 @@ public final class SyncController implements SyncConnection.Events {
                 connect();
             }
         } else if (!enabled && onTradeServer) {
+            sayGone();
             connection.stop();
             session.disconnected();
             onTradeServer = false;
@@ -104,6 +112,7 @@ public final class SyncController implements SyncConnection.Events {
 
     /** The player left the server. */
     public void left() {
+        sayGone();
         onTradeServer = false;
         inSingleplayer = false;
         connection.stop();
@@ -163,15 +172,26 @@ public final class SyncController implements SyncConnection.Events {
      * @param player     where the player is, or {@code null} when not in a world
      * @param playerName the player's name
      * @param yaw        where the player looks (Minecraft's yaw, degrees)
+     * @param travel     how the player moves ({@link PlayerTravel}), {@code null} when not in a world
+     * @param look       the place of the shop the player looks at, as the shop deals give it; {@code null} for none
      */
-    public void tick(@Nullable Position player, String playerName, double yaw) {
+    public void tick(
+            @Nullable Position player,
+            String playerName,
+            double yaw,
+            @Nullable Travel travel,
+            @Nullable Position look) {
         if (!onTradeServer || player == null || !config.isPaired()) {
             routes.clear(!onTradeServer ? "not on the trade server" : player == null ? NO_PLAYER : "not paired");
             return;
         }
+        long now = System.currentTimeMillis();
+        speed.add(player, now);
+        lastPlayerName = playerName;
         if (session.isReady()) {
-            presence.next(playerName, player, yaw, session.watchers(), System.currentTimeMillis())
-                    .ifPresent(connection::send);
+            PresenceThrottle.Presence here =
+                    new PresenceThrottle.Presence(playerName, player, yaw, travel, speed.speed(), look);
+            presence.next(here, session.watchers(), now).ifPresent(this::sendPresence);
         }
         routes.tick(player);
         if (!session.isReady()) {
@@ -231,6 +251,11 @@ public final class SyncController implements SyncConnection.Events {
 
     public boolean isConnected() {
         return session.isReady();
+    }
+
+    /** The last {@code presence} message sent to the web pages, {@code null} before any (the game test reads it). */
+    public @Nullable String lastPresence() {
+        return lastPresence;
     }
 
     /** A line about the sync state, for {@code /pvctrades status}. */
@@ -294,6 +319,21 @@ public final class SyncController implements SyncConnection.Events {
         session.change(ops).ifPresent(connection::send);
     }
 
+    private void sendPresence(String message) {
+        lastPresence = message;
+        connection.send(message);
+    }
+
+    /** Tells the web pages that watch that the player left the trade world, before the connection closes. */
+    private void sayGone() {
+        String player = lastPlayerName;
+        if (onTradeServer && session.isReady() && player != null) {
+            presence.gone(player, session.watchers()).ifPresent(this::sendPresence);
+        }
+        lastPlayerName = null;
+        speed.clear();
+    }
+
     private void connect() {
         String token = config.pairedToken();
         if (token != null) {
@@ -304,6 +344,7 @@ public final class SyncController implements SyncConnection.Events {
     private void forget(String message) {
         connection.stop();
         session.reset();
+        lastPresence = null;
         config.unpair();
         config.save();
         routes.clear("unpaired");

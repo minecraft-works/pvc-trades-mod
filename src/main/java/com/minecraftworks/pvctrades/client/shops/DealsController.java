@@ -48,6 +48,7 @@ public final class DealsController {
 
     private ShopDeals deals = ShopDeals.EMPTY;
     private List<DealText.Nearby> visible = List.of();
+    private @Nullable Position looked;
     private @Nullable ShopDealsFetcher fetcher;
     private @Nullable String fetcherUrl;
     private boolean fetching;
@@ -70,6 +71,7 @@ public final class DealsController {
     public void tick(boolean active, @Nullable LocalPlayer player) {
         if (!active || !config.deals || player == null) {
             visible = List.of();
+            looked = null;
             return;
         }
         long now = clock.getAsLong();
@@ -79,6 +81,7 @@ public final class DealsController {
         if (++ticks % VISIBILITY_TICKS == 0) {
             visible = see(player);
         }
+        looked = lookedAt(player);
     }
 
     /** Uses a document (from the Worker, or the game test). */
@@ -89,6 +92,14 @@ public final class DealsController {
     /** The labelled shops, nearest first. */
     public List<DealText.Nearby> visible() {
         return visible;
+    }
+
+    /**
+     * The place of the visible shop under the crosshair, as the shop deals give it ({@link DealText#lookedAt}), as of
+     * the last tick; {@code null} for none.
+     */
+    public @Nullable Position looked() {
+        return looked;
     }
 
     public ShopDeals deals() {
@@ -137,5 +148,18 @@ public final class DealsController {
             }
         }
         return List.copyOf(seen);
+    }
+
+    private @Nullable Position lookedAt(LocalPlayer player) {
+        if (visible.isEmpty()) {
+            return null;
+        }
+        Vec3 eyes = player.getEyePosition();
+        Vec3 view = player.getViewVector(1);
+        DealText.Nearby shop = DealText.lookedAt(
+                visible,
+                new Position(eyes.x, eyes.y, eyes.z, Position.OVERWORLD),
+                new Position(view.x, view.y, view.z, Position.OVERWORLD));
+        return shop == null ? null : shop.shop().place();
     }
 }
