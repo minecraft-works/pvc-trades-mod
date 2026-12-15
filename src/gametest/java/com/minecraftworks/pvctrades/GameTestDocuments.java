@@ -37,6 +37,31 @@ final class GameTestDocuments {
         return welcome.toString();
     }
 
+    /** A server's {@code changes} message that ticks a stop off, or unticks it ({@code progress}). */
+    static String progress(long rev, String key, boolean collected) {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("c", "progress");
+        entry.addProperty("k", key);
+        if (collected) {
+            entry.addProperty("v", true);
+        }
+        JsonArray entries = new JsonArray();
+        entries.add(entry);
+        JsonObject changes = new JsonObject();
+        changes.addProperty("type", "changes");
+        changes.addProperty("rev", rev);
+        changes.add("entries", entries);
+        return changes.toString();
+    }
+
+    /** The server's count of the other devices connected: web pages that watch the player. */
+    static String watchers(int count) {
+        JsonObject watchers = new JsonObject();
+        watchers.addProperty("type", "watchers");
+        watchers.addProperty("count", count);
+        return watchers.toString();
+    }
+
     /** A shop deals document (docs/shop-deals.md in the web app) with one shop of three offers. */
     static String shopDeals(Position place) {
         JsonArray offers = new JsonArray();
