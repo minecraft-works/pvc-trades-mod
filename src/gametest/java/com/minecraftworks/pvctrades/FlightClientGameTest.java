@@ -30,15 +30,19 @@ public final class FlightClientGameTest implements FabricClientGameTest {
     private static final double SPEED = 1.5;
 
     private static final double NANOS_PER_MS = 1e6;
+    /** Before {@link #SCALE}, which may warn. */
+    private static final Logger LOG = LoggerFactory.getLogger("pvctrades-gametest");
 
     /**
      * The most the mod's work may take on the client thread, milliseconds: a frame at 60 fps has 16.7 ms for everything.
      * Measured on a busy 16-thread desktop (the numbers are wall time: a busy machine adds to them), after the fixes of
      * this test's first version: known map art ticks p50 0.35, p99 3.9, max 10 (before: 0.67, 5.5, 31: saving a large
      * cache on the client thread); new map art p99 12, max 21 (before: 22, 29); frames p99 1.0-1.6, max 1.5-3.8. Twice
-     * that and more, for slower machines; a single slow tick or frame (a garbage collection inside it) is in the max.
-     * What a usual tick and frame allocate (kB) doesn't depend on the machine: ticks p50 9 (before: 30), frames 17-21
-     * (before: 75-88: the route panel laid out again every frame).
+     * that and more, for slower machines. The times are wall time without the collectors' pauses ({@link WorkTimings});
+     * a single slow sample (the machine busy elsewhere) only meets the max, a safety net for hitches of a tenth of a
+     * second. {@link #SCALE} multiplies every time (CI's runners, 4 vCPUs drawing in software, run with 2). What a usual
+     * tick and frame allocate (kB) doesn't depend on the machine: ticks p50 9 (before: 30), frames 17-21 (before: 75-88:
+     * the route panel laid out again every frame).
      */
     record Budget(
             double tickP50,
@@ -50,13 +54,16 @@ public final class FlightClientGameTest implements FabricClientGameTest {
             double frameKbP50) {}
 
     /** The first flight: the market's pictures are new (hashed, saved, their walls and names looked for). */
-    static final Budget NEW_MAP_ART = new Budget(1.5, 25, 60, 4, 40, 16, 40);
+    static final Budget NEW_MAP_ART = new Budget(1.5, 25, 200, 4, 100, 16, 40);
     /** The second flight: nothing new, what flying around a known part of the server costs. */
-    static final Budget KNOWN_MAP_ART = new Budget(1, 8, 25, 3, 20, 16, 40);
+    static final Budget KNOWN_MAP_ART = new Budget(1, 8, 100, 3, 100, 16, 40);
+
+    /** The system property that multiplies the time budgets, e.g. 2 for a slow machine; 1 when unset or not a number. */
+    static final String SCALE_PROPERTY = "pvctrades.timingScale";
+
+    static final double SCALE = scale(System.getProperty(SCALE_PROPERTY));
 
     private static final double BYTES_PER_KB = 1024;
-
-    private static final Logger LOG = LoggerFactory.getLogger("pvctrades-gametest");
 
     @Override
     public void runTest(ClientGameTestContext context) {
@@ -96,12 +103,13 @@ public final class FlightClientGameTest implements FabricClientGameTest {
         String again = fly(world, start, "second flight, map art known", KNOWN_MAP_ART, over);
         context.runOnClient(client -> mod.timings().reset());
         LOG.info(
-                "Flight timings ({} framed maps, {} collected, {} displays, {} shops, {} stops):\n{}\n{}",
+                "Flight timings ({} framed maps, {} collected, {} displays, {} shops, {} stops; budgets × {}):\n{}\n{}",
                 frames,
                 collected,
                 FlightMarket.DISPLAYS,
                 FlightMarket.SHOPS,
                 FlightMarket.STOPS,
+                SCALE,
                 first,
                 again);
         if (collected < frames) {
@@ -169,8 +177,25 @@ public final class FlightClientGameTest implements FabricClientGameTest {
     }
 
     private static void check(List<String> over, String what, long nanos, double budgetMs) {
-        if (nanos / NANOS_PER_MS > budgetMs) {
-            over.add(String.format(Locale.ROOT, "%s %.2f ms > %.2f ms", what, nanos / NANOS_PER_MS, budgetMs));
+        double allowed = budgetMs * SCALE;
+        if (nanos / NANOS_PER_MS > allowed) {
+            over.add(String.format(Locale.ROOT, "%s %.2f ms > %.2f ms", what, nanos / NANOS_PER_MS, allowed));
         }
+    }
+
+    private static double scale(@Nullable String property) {
+        if (property == null) {
+            return 1;
+        }
+        try {
+            double scale = Double.parseDouble(property);
+            if (scale > 0 && Double.isFinite(scale)) {
+                return scale;
+            }
+        } catch (NumberFormatException e) {
+            // Falls through to the warning
+        }
+        LOG.warn("-D{}={} is not a positive number: the time budgets are not scaled", SCALE_PROPERTY, property);
+        return 1;
     }
 }
