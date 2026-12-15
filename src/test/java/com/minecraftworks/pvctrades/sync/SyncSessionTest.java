@@ -2,19 +2,24 @@ package com.minecraftworks.pvctrades.sync;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
+import com.minecraftworks.pvctrades.route.RoutePlan;
 
 class SyncSessionTest {
     private static final String ELYTRA = "100,64,200,overworld,Elytra,Diamond|1:32";
@@ -45,7 +50,34 @@ class SyncSessionTest {
 
         session.receive(Examples.text("server-welcome"));
         session.receive(Examples.text("server-changes"));
-        assertEquals(43, parse(session.hello("t.s")).get("since").getAsLong());
+        String again = session.hello("t.s");
+        assertEquals(43, parse(again).get("since").getAsLong());
+        Contracts.assertValidClientMessage(again);
+        Contracts.assertValidClientMessage(
+                session.hello(Examples.json("client-hello").get("token").getAsString()));
+    }
+
+    @Test
+    void speaksTheProtocolVersionOfTheContract() {
+        assertEquals(Contracts.constants().get("SYNC_PROTOCOL_VERSION").getAsInt(), SyncSession.PROTOCOL_VERSION);
+        // A hello of another version is what the server refuses: the mod never sends one
+        JsonObject newer = Examples.json("client-hello-unsupported-version");
+        assertNotEquals(
+                newer.get("v").getAsInt(), parse(session.hello("t.s")).get("v").getAsInt());
+    }
+
+    @Test
+    void skipsTheEntriesOfACollectionItDoesNotKnow() {
+        SyncSession.Reaction reaction = session.receive(Examples.text("server-welcome-unknown-collection"));
+        assertTrue(reaction.welcomed());
+        assertTrue(session.collection("watchlist").containsKey("beacon"));
+        assertTrue(session.collection("notes").isEmpty());
+
+        session.receive(Examples.text("server-changes-unknown-collection"));
+        assertTrue(session.collection("progress").containsKey(ELYTRA));
+        assertTrue(session.collection("notes").isEmpty());
+        // The message still counts: the next hello asks for what came after it
+        assertEquals(45, parse(session.hello("t.s")).get("since").getAsLong());
     }
 
     @Test
@@ -91,9 +123,13 @@ class SyncSessionTest {
                 .map(op -> Entry.fromJson(op.getAsJsonObject()))
                 .toList();
 
-        JsonObject sent = parse(session.change(entries).orElseThrow());
+        String text = session.change(entries).orElseThrow();
+        JsonObject sent = parse(text);
 
         assertEquals(example.get("ops"), sent.get("ops"));
+        Contracts.assertValidClientMessage(text);
+        Contracts.assertValidClientMessage(
+                session.change(List.of(new Entry("cart", ELYTRA, null))).orElseThrow());
     }
 
     @Test
@@ -108,6 +144,32 @@ class SyncSessionTest {
 
         assertEquals("limit", refused.error());
         assertFalse(session.collection("progress").containsKey("other"));
+    }
+
+    @Test
+    void theRoutePlanKeepsItsModeAndFixedStepsBothWays() {
+        session.receive(Examples.text("server-welcome"));
+        JsonObject changes = Examples.json("server-changes");
+        JsonObject example = Examples.json("value-route");
+        changes.add("entries", JsonParser.parseString("[" + example + "]"));
+        session.receive(changes.toString());
+
+        RoutePlan plan = RoutePlan.parse(session.collection("route").get("plan"));
+        assertEquals(
+                example.getAsJsonObject("v").get("mode").getAsString(),
+                plan.mode().wire());
+        assertEquals(example.getAsJsonObject("v").get("fixed").getAsInt(), plan.fixed());
+
+        RoutePlan chain = new RoutePlan(plan.order(), 9, RoutePlan.Mode.STATIC, 1);
+        JsonObject sent = parse(session.change(List.of(new Entry(
+                        "route",
+                        "plan",
+                        chain.toJson(session.collection("route").get("plan")))))
+                .orElseThrow());
+        JsonObject value = sent.getAsJsonArray("ops").get(0).getAsJsonObject().getAsJsonObject("v");
+        assertEquals("static", value.get("mode").getAsString());
+        assertEquals(1, value.get("fixed").getAsInt());
+        assertEquals(chain, RoutePlan.parse(session.collection("route").get("plan")));
     }
 
     @Test
@@ -134,6 +196,76 @@ class SyncSessionTest {
         SyncSession.Reaction unknown = session.receive("{\"type\":\"something-new\",\"x\":1}");
         assertFalse(unknown.changed() || unknown.revoked() || unknown.welcomed());
         assertFalse(session.receive("not json").changed());
+    }
+
+    @Test
+    void aNewerServersMessageTypeIsIgnored() {
+        session.receive(Examples.text("server-welcome"));
+        session.change(List.of(COLLECT));
+
+        SyncSession.Reaction reaction = session.receive(Examples.text("server-unknown-type"));
+
+        assertEquals(new SyncSession.Reaction(List.of(), false, false, false, null), reaction);
+        assertTrue(session.isReady());
+        assertTrue(session.collection("progress").containsKey(ELYTRA));
+    }
+
+    @Test
+    void aNewerServersFieldIsIgnoredAndTheMessageRead() {
+        session.receive(Examples.text("server-welcome"));
+        session.change(List.of(COLLECT)); // message 7, the example's
+
+        assertTrue(session.receive(Examples.text("server-unknown-field")).changed());
+
+        // Acknowledged: its revision seen, nothing to send again on the next connection
+        assertEquals(44, parse(session.hello("t.s")).get("since").getAsLong());
+        assertEquals(List.of(), session.receive(welcome(45, false)).replies());
+        assertTrue(session.collection("progress").containsKey(ELYTRA));
+    }
+
+    @Test
+    void entriesOfACollectionThisVersionDoesntKnowAreIgnored() {
+        session.receive(Examples.text("server-welcome"));
+        JsonObject changes = Examples.json("server-changes");
+        JsonArray entries = changes.getAsJsonArray("entries");
+        entries.add(JsonParser.parseString("{\"c\":\"notes\",\"k\":\"n1\",\"v\":{\"text\":\"hi\"}}"));
+        entries.add(JsonParser.parseString("{\"c\":7,\"k\":\"bad\",\"v\":1}"));
+        entries.add(JsonParser.parseString("\"not an entry\""));
+
+        assertTrue(session.receive(changes.toString()).changed());
+
+        assertEquals(Map.of(), session.collection("notes"));
+        assertTrue(session.collection("route").containsKey("plan"), "the known entries apply");
+        JsonObject welcome = parse(welcome(60, true));
+        welcome.add("entries", JsonParser.parseString("[{\"c\":\"notes\",\"k\":\"n2\",\"v\":1}]"));
+        session.receive(welcome.toString());
+        assertEquals(Map.of(), session.collection("notes"));
+    }
+
+    @Test
+    void aKnownMessageWithFieldsItCantReadIsIgnored() {
+        session.receive(Examples.text("server-welcome"));
+        session.change(List.of(new Entry("progress", "pending", new JsonPrimitive(true))));
+
+        for (String message : List.of(
+                "{\"type\":\"ack\"}",
+                "{\"type\":\"ack\",\"id\":\"7\"}",
+                "{\"type\":\"welcome\",\"rev\":\"x\",\"full\":true}",
+                "{\"type\":\"watchers\",\"count\":[]}",
+                "{\"type\":{\"name\":\"ack\"}}",
+                "[1,2]")) {
+            assertEquals(new SyncSession.Reaction(List.of(), false, false, false, null), session.receive(message));
+        }
+        assertEquals(1, session.watchers());
+        assertTrue(session.collection("progress").containsKey("pending"), "nothing applied or dropped");
+        SyncSession.Reaction error = session.receive("{\"type\":\"error\",\"code\":3,\"id\":7}");
+        assertEquals("unknown", error.error());
+        assertFalse(session.collection("progress").containsKey("pending"), "refused");
+    }
+
+    @Test
+    void knowsTheCollectionsOfTheContract() {
+        assertEquals(Contracts.constants().getAsJsonObject("COLLECTION_LIMITS").keySet(), SyncSession.COLLECTIONS);
     }
 
     @Test

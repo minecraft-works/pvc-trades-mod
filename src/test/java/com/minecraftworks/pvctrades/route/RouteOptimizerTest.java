@@ -2,18 +2,8 @@ package com.minecraftworks.pvctrades.route;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class RouteOptimizerTest {
@@ -25,7 +15,7 @@ class RouteOptimizerTest {
         return new Position(x, 64, z, Position.NETHER);
     }
 
-    // The website's route-optimizer.test.ts, computeOptimalOrder
+    // The website's route-optimizer.test.ts, computeOptimalOrder; its orders for many more: RouteVectorsTest
 
     @Test
     void anEmptyListAndOnePlace() {
@@ -84,61 +74,5 @@ class RouteOptimizerTest {
         assertEquals(0x4056d13492263987L, Double.doubleToLongBits(RouteOptimizer.hypot(-7, 91)));
         assertEquals(0x405a0f0f54ad170eL, Double.doubleToLongBits(RouteOptimizer.hypot(7, -104)));
         assertEquals(0, RouteOptimizer.hypot(0, -0.0));
-    }
-
-    /**
-     * Orders the website's {@code computeOptimalOrder} gave for seeded random places (ties: grids and shops listed
-     * twice; both worlds; with and without an origin), worked out with its source by a throwaway script.
-     */
-    @Test
-    void ordersAsTheWebsiteForItsOwnResults() throws IOException {
-        List<String> failures = new ArrayList<>();
-        int index = 0;
-        for (JsonElement element : vectors()) {
-            JsonObject vector = element.getAsJsonObject();
-            List<Position> points = new ArrayList<>();
-            for (JsonElement point : vector.getAsJsonArray("points")) {
-                points.add(position(point));
-            }
-            JsonElement origin = vector.get("origin");
-            List<Integer> expected = new ArrayList<>();
-            vector.getAsJsonArray("order").forEach(i -> expected.add(i.getAsInt()));
-            List<Integer> order = RouteOptimizer.optimalOrder(points, origin.isJsonNull() ? null : place(origin));
-            if (!expected.equals(order)) {
-                failures.add(index + ": " + expected + " ≠ " + order);
-            }
-            index++;
-        }
-        assertEquals(List.of(), failures);
-        assertEquals(240, index);
-    }
-
-    private static JsonElement[] vectors() throws IOException {
-        try (InputStream in =
-                Objects.requireNonNull(RouteOptimizerTest.class.getResourceAsStream("/route/optimizer-vectors.json"))) {
-            List<JsonElement> list = new ArrayList<>();
-            JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8))
-                    .getAsJsonArray()
-                    .forEach(list::add);
-            return list.toArray(JsonElement[]::new);
-        }
-    }
-
-    private static Position position(JsonElement point) {
-        var array = point.getAsJsonArray();
-        return new Position(
-                array.get(0).getAsDouble(),
-                64,
-                array.get(1).getAsDouble(),
-                array.get(2).getAsString());
-    }
-
-    private static @Nullable Position place(JsonElement origin) {
-        JsonObject json = origin.getAsJsonObject();
-        return new Position(
-                json.get("x").getAsDouble(),
-                0,
-                json.get("z").getAsDouble(),
-                json.get("world").getAsString());
     }
 }

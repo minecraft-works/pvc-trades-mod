@@ -42,9 +42,24 @@ jobs:
         with:
           cache-provider: basic
 
-      # spotlessCheck, Error Prone + NullAway, -Xlint -Werror, unit tests, coverage floor
+      # The web repository's contract examples at the commit in contract.ref, for ContractDriftTest
+      - name: Read contract.ref
+        id: contract
+        run: echo "ref=$(tr -d '[:space:]' < contract.ref)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the web contract
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: minecraft-works/pvc-trades
+          ref: ${{ steps.contract.outputs.ref }}
+          path: web-contract
+          sparse-checkout: docs
+          persist-credentials: false
+
+      # spotlessCheck, Error Prone + NullAway, -Xlint -Werror, unit tests (the copied examples
+      # equal the web's), coverage floor
       - name: Build
-        run: ./gradlew build
+        run: ./gradlew build -PwebDocs=web-contract/docs
 
       - name: Upload the mod
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -88,8 +103,34 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
 
-      # The release jar in a real client: a world, a synced route, a stop ticked off
+      # The release jar in a real client: a world, a synced route, a stop ticked off. The task fails
+      # unless the game test's last entrypoint wrote its "passed" file: the game may exit with 0 after
+      # shutting down in the middle of a test
       - name: Run the client game test
+        id: game-test
+        continue-on-error: true
+        # The task's own timeout (15 min) ends a game hung in Fabric's threads; this one is a backstop
+        timeout-minutes: 20
+        run: ./gradlew runProductionClientGameTest
+
+      # Client game tests can fail on GitHub Actions for reasons outside the mod (Fabric's docs warn of
+      # it; closing a world can deadlock, FabricMC/fabric-api#5655): one more try, with the first
+      # attempt's screenshots and logs kept (the task empties its run folder). Only a real failure of
+      # the first run retries (outcome failure: not cancelled)
+      - name: Keep the first attempt
+        if: steps.game-test.outcome == 'failure'
+        run: |
+          echo "::warning title=Client game test::The first attempt failed; trying once more. Its screenshots and logs are in the game-test artifact under game-test-attempt-1."
+          mkdir -p build/run/game-test-attempt-1
+          for dir in screenshots logs crash-reports; do
+            if [ -d "build/run/productionClientGameTest/$dir" ]; then
+              cp -r "build/run/productionClientGameTest/$dir" build/run/game-test-attempt-1/
+            fi
+          done
+
+      - name: Run the client game test again
+        if: steps.game-test.outcome == 'failure'
+        timeout-minutes: 20
         run: ./gradlew runProductionClientGameTest
 
       - name: Upload screenshots and logs
@@ -101,6 +142,7 @@ jobs:
             build/run/productionClientGameTest/screenshots/
             build/run/productionClientGameTest/logs/
             build/run/productionClientGameTest/crash-reports/
+            build/run/game-test-attempt-1/
           if-no-files-found: warn
 
   release:

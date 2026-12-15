@@ -40,7 +40,7 @@ class MapArtCacheTest {
     }
 
     private MapArtCache cache() {
-        return new MapArtCache(folder, Runnable::run);
+        return Caches.open(folder);
     }
 
     @Test
@@ -65,8 +65,8 @@ class MapArtCacheTest {
         assertEquals(FRAME, kept.seen());
         assertEquals(Picture.State.NEW, kept.state());
         assertEquals(hash, again.byMapId(4712).hash());
-        assertArrayEquals(sunset, again.colors(hash));
-        assertNull(again.colors("0".repeat(64)));
+        assertArrayEquals(sunset, Caches.read(again, folder, hash));
+        assertNull(Caches.read(again, folder, "0".repeat(64)));
     }
 
     @Test
@@ -192,7 +192,7 @@ class MapArtCacheTest {
 
     @Test
     void pastItsLimitTheOldestUnlinkedPicturesGo() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run, 3);
+        MapArtCache cache = Caches.open(folder, 3);
         byte[] linked = picture(10);
         cache.see(sighting(linked, 10, "", FRAME), linked, 0);
         cache.offer(10, Link.map(SHOP, "Kept", Link.Source.TRADE), 0);
@@ -203,7 +203,7 @@ class MapArtCacheTest {
 
         List<Picture> kept = cache.pictures();
 
-        assertEquals(3, cache.size());
+        assertEquals(3, kept.size());
         assertEquals(
                 List.of(MapColors.hash(picture(14)), MapColors.hash(picture(13)), MapColors.hash(linked)),
                 kept.stream().map(Picture::hash).toList());
@@ -239,9 +239,9 @@ class MapArtCacheTest {
 
     @Test
     void namesAServersFolderSafely() {
-        assertEquals("play.peacefulvanilla.club_25565", MapArtCache.folderName(" Play.PeacefulVanilla.club:25565"));
-        assertEquals("server", MapArtCache.folderName(".."));
-        assertEquals("_etc_passwd", MapArtCache.folderName("/etc/passwd"));
+        assertEquals("play.peacefulvanilla.club_25565", MapArtFiles.folderName(" Play.PeacefulVanilla.club:25565"));
+        assertEquals("server", MapArtFiles.folderName(".."));
+        assertEquals("_etc_passwd", MapArtFiles.folderName("/etc/passwd"));
     }
 
     @Test

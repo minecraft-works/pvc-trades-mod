@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -33,6 +34,7 @@ class PieceTest {
         Picture.Seen seen = new Picture.Seen(Picture.Kind.FRAME, -55, 68, 52, Position.OVERWORLD);
 
         assertEquals(Examples.json("http-map-art-piece"), new MapArtPieceReport(EXAMPLE, " Sunset ", seen).toJson());
+        Contracts.assertValid("map-art-piece", new MapArtPieceReport(EXAMPLE, " Sunset ", seen).toJson());
         assertEquals(EXAMPLE_KEY, EXAMPLE.key());
         assertEquals(Set.of(SUNSET, CHESS), EXAMPLE.hashes());
         assertEquals(3, EXAMPLE.maps());
@@ -59,7 +61,7 @@ class PieceTest {
 
     @Test
     void theCacheKeepsAWallOnceAndDropsTheSmallerPartsFoundFirst() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run);
+        MapArtCache cache = Caches.open(folder);
         Piece.Layout part = new Piece.Layout(2, 1, List.of(new Piece.Cell(SUNSET, 0), new Piece.Cell(CHESS, 0)));
         Piece.Layout far = new Piece.Layout(2, 1, List.of(new Piece.Cell(SUNSET, 1), new Piece.Cell(CHESS, 0)));
 
@@ -80,7 +82,7 @@ class PieceTest {
         assertEquals(Picture.State.ON_SITE, cache.piece(EXAMPLE_KEY).state());
         cache.save();
 
-        MapArtCache again = new MapArtCache(folder, Runnable::run);
+        MapArtCache again = Caches.open(folder);
         Piece kept = again.piece(EXAMPLE_KEY);
         assertEquals(EXAMPLE, kept.layout());
         assertEquals(new Picture.Seen(Picture.Kind.FRAME, -55, 68, 52, Position.OVERWORLD), kept.seen());

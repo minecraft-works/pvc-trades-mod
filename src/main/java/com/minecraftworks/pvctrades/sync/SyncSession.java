@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongSupplier;
 
 import com.google.gson.JsonArray;
@@ -19,6 +20,15 @@ import org.jspecify.annotations.Nullable;
  */
 public final class SyncSession {
     public static final int PROTOCOL_VERSION = 1;
+
+    /**
+     * The collections of protocol version 1; a newer server's entries of another are ignored, as the web app does
+     * (docs/sync-protocol.md).
+     */
+    public static final Set<String> COLLECTIONS = Set.of("cart", "route", "progress", "watchlist", "hidden", "prefs");
+
+    /** JSON numbers are exact up to 2^53 - 1 (ids, revisions). */
+    private static final double MAX_SAFE_INTEGER = 9_007_199_254_740_991d;
 
     /** What a received message asks of the caller. */
     public record Reaction(
@@ -67,7 +77,10 @@ public final class SyncSession {
         return ready ? Optional.of(opsMessage(id, ops)) : Optional.empty();
     }
 
-    /** Applies a message from the server. Unknown types and fields are ignored. */
+    /**
+     * Applies a message from the server. Unknown types and fields are ignored, and so are entries of collections this
+     * version doesn't know and a known message whose fields it can't read (a newer server's, docs/sync-protocol.md).
+     */
     public Reaction receive(String text) {
         JsonObject message;
         try {
@@ -75,8 +88,8 @@ public final class SyncSession {
         } catch (RuntimeException e) {
             return Reaction.NONE;
         }
-        String type = message.has("type") ? message.get("type").getAsString() : "";
-        return switch (type) {
+        String type = text(message, "type");
+        return switch (type == null ? "" : type) {
             case "welcome" -> welcome(message);
             case "changes" -> {
                 store.applyKnown(entries(message));
@@ -84,20 +97,27 @@ public final class SyncSession {
                 yield new Reaction(List.of(), true, false, false, null);
             }
             case "ack" -> {
-                store.resolvePending(message.get("id").getAsLong(), true);
+                Long id = number(message, "id");
+                if (id == null) {
+                    yield Reaction.NONE;
+                }
+                store.resolvePending(id, true);
                 seen(message);
                 yield new Reaction(List.of(), true, false, false, null);
             }
             case "error" -> {
-                String code = message.has("code") ? message.get("code").getAsString() : "unknown";
-                boolean refused = message.has("id");
-                if (refused) {
-                    store.resolvePending(message.get("id").getAsLong(), false);
+                String code = text(message, "code");
+                Long id = number(message, "id");
+                if (id != null) {
+                    store.resolvePending(id, false);
                 }
-                yield new Reaction(List.of(), refused, false, false, code);
+                yield new Reaction(List.of(), id != null, false, false, code == null ? "unknown" : code);
             }
             case "watchers" -> {
-                watchers = message.get("count").getAsInt();
+                Long count = number(message, "count");
+                if (count != null) {
+                    watchers = Math.clamp(count, 0, Integer.MAX_VALUE);
+                }
                 yield Reaction.NONE;
             }
             case "revoked" -> new Reaction(List.of(), false, false, true, null);
@@ -135,19 +155,25 @@ public final class SyncSession {
     }
 
     private Reaction welcome(JsonObject message) {
-        boolean full = message.has("full") && message.get("full").getAsBoolean();
+        Long rev = number(message, "rev");
+        if (rev == null) {
+            return Reaction.NONE;
+        }
+        boolean full = flag(message, "full");
         if (full) {
             store.clearKnown();
         }
-        if (message.has("applied")) {
-            for (JsonElement id : message.getAsJsonArray("applied")) {
+        for (JsonElement id : array(message, "applied")) {
+            Long applied = number(id);
+            if (applied != null) {
                 // Applied but the acknowledgement was lost: the entries below include it
-                store.resolvePending(id.getAsLong(), !full);
+                store.resolvePending(applied, !full);
             }
         }
         store.applyKnown(entries(message));
-        revision = message.get("rev").getAsLong();
-        watchers = message.has("watchers") ? message.get("watchers").getAsInt() : 0;
+        revision = rev;
+        Long count = number(message, "watchers");
+        watchers = count == null ? 0 : Math.clamp(count, 0, Integer.MAX_VALUE);
         ready = true;
         List<String> replies = new ArrayList<>();
         for (Map.Entry<Long, List<Entry>> pending : store.pending().entrySet()) {
@@ -157,20 +183,59 @@ public final class SyncSession {
     }
 
     private void seen(JsonObject message) {
-        if (message.has("rev")) {
-            long rev = message.get("rev").getAsLong();
+        Long rev = number(message, "rev");
+        if (rev != null) {
             revision = revision == null ? rev : Math.max(revision, rev);
         }
     }
 
+    /** The message's entries this version can read: of a known collection, with a key. */
     private static List<Entry> entries(JsonObject message) {
         List<Entry> entries = new ArrayList<>();
-        if (message.has("entries")) {
-            for (JsonElement entry : message.getAsJsonArray("entries")) {
-                entries.add(Entry.fromJson(entry.getAsJsonObject()));
+        for (JsonElement element : array(message, "entries")) {
+            Entry entry = element.isJsonObject() ? Entry.read(element.getAsJsonObject()) : null;
+            if (entry != null && COLLECTIONS.contains(entry.c())) {
+                entries.add(entry);
             }
         }
         return entries;
+    }
+
+    private static Iterable<JsonElement> array(JsonObject message, String field) {
+        JsonElement value = message.get(field);
+        return value != null && value.isJsonArray() ? value.getAsJsonArray() : List.of();
+    }
+
+    private static @Nullable String text(JsonObject message, String field) {
+        JsonElement value = message.get(field);
+        return value != null
+                        && value.isJsonPrimitive()
+                        && value.getAsJsonPrimitive().isString()
+                ? value.getAsString()
+                : null;
+    }
+
+    /** Whether the field is {@code true}. */
+    private static boolean flag(JsonObject message, String field) {
+        JsonElement value = message.get(field);
+        return value != null
+                && value.isJsonPrimitive()
+                && value.getAsJsonPrimitive().isBoolean()
+                && value.getAsBoolean();
+    }
+
+    private static @Nullable Long number(JsonObject message, String field) {
+        JsonElement value = message.get(field);
+        return value == null ? null : number(value);
+    }
+
+    /** A whole number, {@code null} for anything else. */
+    private static @Nullable Long number(JsonElement value) {
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            return null;
+        }
+        double number = value.getAsDouble();
+        return number == Math.rint(number) && Math.abs(number) <= MAX_SAFE_INTEGER ? (long) number : null;
     }
 
     private static String opsMessage(long id, List<Entry> ops) {

@@ -63,7 +63,7 @@ of the sync account: don't share it.
     the last plan, change world, or the cart, the collected stops or the plan change
     (here or on another device).
   - **static**: never changes, keeps its order (e.g. the one a trade chain gave);
-    trades it lacks come after it, shortest from its last open stop.
+    a trade it lacks goes where it adds the least walking, after a flip's or chain's steps.
   - `/pvctrades route` says the mode, `/pvctrades route dynamic` or `static` switches
     it for every device. Static keeps the route you see at that moment. The panel's
     title says "static" while it is.
@@ -236,6 +236,7 @@ Needs a JDK 25 or newer.
 
 ```
 gradlew build                          # lint, static analysis, unit tests, coverage; jar in build/libs
+gradlew build -PwebDocs=<web repo>/docs  # also check the contract copies against the web app's (as CI does)
 gradlew runProductionClientGameTest    # the release jar in a real client; screenshots in build/run/
 gradlew installMod                     # build and put the jar in your game's mods folder (close the game first)
 gradlew runClient                      # a development client
@@ -248,10 +249,13 @@ stop the game from starting.
 
 `gradlew build` fails on unformatted code (`gradlew spotlessApply` fixes
 it), on Error Prone and NullAway findings, on compiler warnings and when
-coverage of the pure code drops. The unit tests read the protocol examples in
-`src/test/resources/sync-protocol/examples/`, copies of
-`docs/sync-protocol/examples/` in the web app's repository, and its shop deals
-and map art index examples (`src/test/resources/shop-deals/`, `src/test/resources/map-art/`).
+coverage of the pure code drops. The unit tests read copies of the web app's
+contract files: the protocol examples in `src/test/resources/sync-protocol/examples/`
+(from `docs/sync-protocol/examples/` in its repository), its shop deals and map
+art index examples (`src/test/resources/shop-deals/`, `src/test/resources/map-art/`)
+and its JSON Schemas, constants and route vectors (`src/test/resources/contracts/`).
+With `-PwebDocs` the build also checks that they equal the web app's at the commit
+in `contract.ref`.
 
 ## Releases
 

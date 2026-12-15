@@ -5,7 +5,13 @@
 	"name": "PVC Trades game tests",
 	"environment": "client",
 	"entrypoints": {
-		"fabric-client-gametest": ["com.minecraftworks.pvctrades.RouteClientGameTest"]
+		"fabric-client-gametest": [
+			"com.minecraftworks.pvctrades.RouteClientGameTest",
+			"com.minecraftworks.pvctrades.DealsClientGameTest",
+			"com.minecraftworks.pvctrades.MapArtListClientGameTest",
+			"com.minecraftworks.pvctrades.MapArtCollectionClientGameTest",
+			"com.minecraftworks.pvctrades.GameTestResults"
+		]
 	},
 	"depends": {
 		"pvctrades": "*",

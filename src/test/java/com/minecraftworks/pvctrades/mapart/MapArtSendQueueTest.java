@@ -72,8 +72,8 @@ class MapArtSendQueueTest {
 
     /** Pictures seen one a millisecond, the last the newest. */
     private List<String> pictures(int count) {
-        cache = new MapArtCache(folder, Runnable::run);
-        queue = new MapArtSendQueue(cache, pacer, Runnable::run, outcomes::add);
+        cache = Caches.open(folder);
+        queue = new MapArtSendQueue(cache, Caches.colors(cache, folder), pacer, Runnable::run, outcomes::add);
         List<String> hashes = new ArrayList<>();
         for (int seed = 1; seed <= count; seed++) {
             byte[] colors = new byte[MapColors.SIZE];
