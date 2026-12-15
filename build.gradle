@@ -82,6 +82,12 @@ tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
 	runDir = productionGameTestRun
 	jvmArgs.add('-Dfabric.client.gametest')
 	jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+	// `-PgameTestJfr`: a Java Flight Recording of the run in build/gametest.jfr, for `jfr view hot-methods` (AGENTS.md)
+	if (providers.gradleProperty('gameTestJfr').present) {
+		jvmArgs.add(layout.buildDirectory.file('gametest.jfr').map {
+			"-XX:StartFlightRecording=filename=${it.asFile},settings=profile,jdk.ExecutionSample#period=1ms".toString()
+		})
+	}
 	outputs.upToDateWhen { false }
 	// Closing a world can deadlock Fabric's test threads (FabricMC/fabric-api#5655, more often on a busy
 	// machine): a hung game fails instead of waiting for ever (a run takes 1-3 minutes)
@@ -185,6 +191,7 @@ def covered = { tree -> tree.matching {
 	include 'com/minecraftworks/pvctrades/report/**'
 	include 'com/minecraftworks/pvctrades/mapart/**'
 	include 'com/minecraftworks/pvctrades/visit/**'
+	include 'com/minecraftworks/pvctrades/perf/**'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncConnection*'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncApi*'
 	exclude 'com/minecraftworks/pvctrades/deals/ShopDealsFetcher*'
