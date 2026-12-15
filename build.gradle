@@ -164,9 +164,32 @@ tasks.named('compileTestJava') {
 	options.errorprone.check('NullAway', CheckSeverity.OFF)
 }
 
+// The ratchets (docs/adr/0002-ratchets.md): file and method sizes of src/main/java and the pure packages' unit tests,
+// against their shrink-only baselines in ratchets/; `-PshrinkBaselines` first drops what was fixed
+def ratchetTests = 'com.minecraftworks.pvctrades.ratchet.*'
+def ratchets = tasks.register('ratchets', Test) {
+	group = 'verification'
+	description = 'Checks file and method sizes and the pure packages\' unit tests against their baselines'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform()
+	filter { includeTestsMatching ratchetTests }
+	jacoco { enabled = false }
+	systemProperty 'pvctrades.projectDir', projectDir.absolutePath
+	inputs.dir('src/main/java').withPropertyName('mainSources').withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.dir('src/test/java').withPropertyName('testSources').withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.dir('ratchets').withPropertyName('baselines').withPathSensitivity(PathSensitivity.RELATIVE)
+	if (providers.gradleProperty('shrinkBaselines').present) {
+		systemProperty 'pvctrades.shrinkBaselines', 'true'
+		outputs.upToDateWhen { false }
+	}
+}
+check.dependsOn ratchets
+
 test {
 	useJUnitPlatform()
 	finalizedBy jacocoTestReport
+	filter { excludeTestsMatching ratchetTests }
 	// The web repository's docs for ContractDriftTest: `-PwebDocs=<dir>` (CI checks it out at contract.ref)
 	def webDocs = providers.gradleProperty('webDocs')
 	if (webDocs.present) {
@@ -233,7 +256,7 @@ spotless {
 		endWithNewline()
 	}
 	format 'misc', {
-		target '*.md', '.github/**/*.md', '.github/**/*.yml', 'gradle/*.toml', 'src/**/*.json', '.editorconfig', '.gitignore'
+		target '*.md', '.github/**/*.md', '.github/**/*.yml', 'gradle/*.toml', 'src/**/*.json', 'ratchets/*.json', '.editorconfig', '.gitignore'
 		trimTrailingWhitespace()
 		endWithNewline()
 	}
