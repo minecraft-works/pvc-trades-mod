@@ -90,7 +90,13 @@ public final class DealText {
             if (!place.world().equals(player.world()) || Math.abs(place.y() - player.y()) > MAX_HEIGHT_DIFFERENCE) {
                 continue;
             }
-            double distance = Math.hypot(place.x() + 0.5 - player.x(), place.z() + 0.5 - player.z());
+            double dx = place.x() + 0.5 - player.x();
+            double dz = place.z() + 0.5 - player.z();
+            // Far on one axis is far: the distance (slow to work out) only for the shops around, of thousands
+            if (Math.abs(dx) > radius + 1 || Math.abs(dz) > radius + 1) {
+                continue;
+            }
+            double distance = Math.hypot(dx, dz);
             if (distance <= radius) {
                 near.add(new Nearby(shop, distance));
             }
