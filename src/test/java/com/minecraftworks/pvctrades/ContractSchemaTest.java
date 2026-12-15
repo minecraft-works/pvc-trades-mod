@@ -2,6 +2,7 @@ package com.minecraftworks.pvctrades;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -65,6 +66,19 @@ class ContractSchemaTest {
             Map.entry("http-map-art-bundles", "map-art-bundles"),
             Map.entry("http-shop", "reported-shop"));
 
+    /**
+     * Examples of the presence extras (travel, speed, look, gone) whose schemas are not copied yet: the copies in
+     * {@code contracts/} predate them. Each is checked once its schema knows the field named here; when the web's
+     * regenerated schemas are copied, move these to {@link #EXAMPLES}.
+     */
+    private static final Map<String, Pending> PENDING = Map.of(
+            "client-presence-travel", new Pending(CLIENT, "travel"),
+            "client-presence-gone", new Pending(CLIENT, "gone"),
+            "server-presence-travel", new Pending(SERVER, "travel"),
+            "server-presence-gone", new Pending(SERVER, "gone"));
+
+    private record Pending(String schema, String field) {}
+
     /** Examples of a newer device or server, which this version's schema refuses. */
     private static final Map<String, String> NEWER = Map.of(
             "client-unknown-type", CLIENT,
@@ -108,6 +122,18 @@ class ContractSchemaTest {
     }
 
     @TestFactory
+    Stream<DynamicTest> pendingExamplesFollowTheirSchemaOnceItKnowsThem() {
+        return PENDING.entrySet().stream()
+                .map(example -> DynamicTest.dynamicTest(example.getKey(), () -> {
+                    Pending pending = example.getValue();
+                    assumeTrue(
+                            Contracts.text(pending.schema() + ".schema.json").contains('"' + pending.field() + '"'),
+                            pending.schema() + " is not copied with " + pending.field() + " yet");
+                    Contracts.assertValid(pending.schema(), Examples.json(example.getKey()));
+                }));
+    }
+
+    @TestFactory
     Stream<DynamicTest> examplesOfANewerVersionFailTheSchema() {
         return NEWER.entrySet().stream()
                 .map(example -> DynamicTest.dynamicTest(
@@ -124,6 +150,7 @@ class ContractSchemaTest {
         examples.addAll(EXAMPLES.keySet());
         examples.addAll(NEWER.keySet());
         examples.addAll(VALUES.keySet());
+        examples.addAll(PENDING.keySet());
         assertEquals(examples, names(folder("sync-protocol/examples"), ".json"), "examples without a schema here");
 
         Set<String> schemas = new TreeSet<>(UNUSED);
