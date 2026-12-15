@@ -3,7 +3,10 @@ package com.minecraftworks.pvctrades.sync;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -12,6 +15,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -277,5 +281,18 @@ class SyncSessionTest {
         session.disconnected();
         assertEquals(0, session.watchers());
         assertFalse(session.isReady());
+    }
+
+    @Test
+    void aCollectionIsTheSameMapUntilAChange() {
+        session.receive(welcome(1, true));
+        Map<String, JsonElement> cart = session.collection("cart");
+        assertSame(cart, session.collection("cart"), "read every tick: made once");
+
+        session.change(List.of(COLLECT));
+        Map<String, JsonElement> progress = session.collection("progress");
+        assertTrue(progress.containsKey(ELYTRA));
+        assertNotSame(cart, session.collection("cart"));
+        assertThrows(UnsupportedOperationException.class, () -> progress.remove(ELYTRA));
     }
 }
