@@ -1,9 +1,11 @@
 package com.minecraftworks.pvctrades.perf;
 
+import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -23,6 +25,7 @@ public final class WorkTimings {
     static final int MAX_SAMPLES = 1 << 17;
 
     private static final double NANOS_PER_MS = 1_000_000.0;
+    private static final long NANOS_PER_MILLI = 1_000_000;
     private static final double BYTES_PER_KB = 1024.0;
     private static final double MEDIAN = 0.5;
     private static final double P99 = 0.99;
@@ -69,12 +72,15 @@ public final class WorkTimings {
         }
     }
 
-    /** The clock and the thread's allocation counter. */
+    /** The clock, the thread's allocation counter and the collectors' pauses. */
     public interface Probe {
         long nanos();
 
         /** Bytes the current thread allocated so far, 0 when the JVM doesn't count them. */
         long allocatedBytes();
+
+        /** Milliseconds the garbage collectors paused the JVM so far (not their concurrent work), 0 when unknown. */
+        long pauseMillis();
     }
 
     /**
@@ -94,6 +100,10 @@ public final class WorkTimings {
     private final Map<Section, Samples> sections = new EnumMap<>(Section.class);
     private final Map<Group, GroupSamples> groups = new EnumMap<>(Group.class);
     private boolean enabled;
+    /** The collectors' pauses when the section on its way started, ms. */
+    private long pausedAt;
+    /** The collectors' pauses left out of the sections since the last reset, ns. */
+    private long leftOut;
 
     public WorkTimings(Probe probe) {
         this.probe = probe;
@@ -115,6 +125,7 @@ public final class WorkTimings {
 
     /** Forgets every sample and any group on its way. */
     public void reset() {
+        leftOut = 0;
         for (Section section : Section.values()) {
             sections.put(section, new Samples());
         }
@@ -138,15 +149,22 @@ public final class WorkTimings {
             samples.nanos = 0;
             samples.bytesAt = probe.allocatedBytes();
         }
+        pausedAt = probe.pauseMillis();
         return probe.nanos();
     }
 
-    /** Ends a section started at {@code started}. */
+    /**
+     * Ends a section started at {@code started}. A collector's pause in it is left out: it is the JVM's, not the mod's,
+     * and one in a sample would make a single slow tick of any work.
+     */
     public void stop(Section section, long started) {
         if (!enabled) {
             return;
         }
-        long took = probe.nanos() - started;
+        long elapsed = probe.nanos() - started;
+        long paused = Math.min(elapsed, Math.max(0, probe.pauseMillis() - pausedAt) * NANOS_PER_MILLI);
+        leftOut += paused;
+        long took = elapsed - paused;
         section(section).add(took);
         group(section.group()).nanos += took;
     }
@@ -191,7 +209,10 @@ public final class WorkTimings {
     }
     /** Every group and section on a line each: count, p50, p99 and max in ms, and allocations per group. */
     public String report() {
-        StringBuilder text = new StringBuilder("PVC Trades work on the client thread:");
+        StringBuilder text = new StringBuilder(String.format(
+                Locale.ROOT,
+                "PVC Trades work on the client thread (garbage collection pauses left out: %.1f ms):",
+                leftOut / NANOS_PER_MS));
         for (Group group : Group.values()) {
             Summary bytes = allocated(group);
             text.append(String.format(
@@ -268,6 +289,10 @@ public final class WorkTimings {
     /** {@link System#nanoTime} and the JVM's count of the thread's allocations (HotSpot's ThreadMXBean). */
     private static final class SystemProbe implements Probe {
         private final com.sun.management.@Nullable ThreadMXBean threads;
+        /** The collectors that pause the JVM: ZGC's and Shenandoah's "Cycles" run beside it. */
+        private final List<GarbageCollectorMXBean> collectors = ManagementFactory.getGarbageCollectorMXBeans().stream()
+                .filter(collector -> !collector.getName().contains("Cycles"))
+                .toList();
 
         SystemProbe() {
             ThreadMXBean bean = ManagementFactory.getThreadMXBean();
@@ -286,6 +311,15 @@ public final class WorkTimings {
         public long allocatedBytes() {
             com.sun.management.ThreadMXBean counting = threads;
             return counting == null ? 0 : Math.max(0, counting.getCurrentThreadAllocatedBytes());
+        }
+
+        @Override
+        public long pauseMillis() {
+            long paused = 0;
+            for (GarbageCollectorMXBean collector : collectors) {
+                paused += Math.max(0, collector.getCollectionTime());
+            }
+            return paused;
         }
     }
 }
