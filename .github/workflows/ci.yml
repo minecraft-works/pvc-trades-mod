@@ -79,6 +79,9 @@ jobs:
 
   game-test:
     name: Client game test
+    # After the build job, so it starts from the Gradle cache that job saved instead of downloading every plugin
+    # and library again (the plugin portal now and then failed that, twice in a row)
+    needs: build
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
