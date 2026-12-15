@@ -1,6 +1,11 @@
 package com.minecraftworks.pvctrades.mapart;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -53,9 +58,38 @@ public final class MapArtLinker {
      */
     public static @Nullable Link byName(List<ShopDeals.Shop> shops, Position seen, String name) {
         String wanted = name.strip();
-        if (wanted.isEmpty()) {
-            return null;
+        return wanted.isEmpty() ? null : nearest(shops, seen, wanted);
+    }
+
+    /**
+     * The shops by the names of the filled maps they sell, for linking many pictures at once: {@link #byName} of each
+     * looked at every shop of the server (thousands), this only at the shops selling a map of the name.
+     */
+    public static final class Names {
+        private final Map<String, List<ShopDeals.Shop>> shops = new HashMap<>();
+
+        public Names(List<ShopDeals.Shop> all) {
+            for (ShopDeals.Shop shop : all) {
+                Set<String> sold = new HashSet<>();
+                for (ShopDeals.Offer offer : shop.offers()) {
+                    if (Link.FILLED_MAP.equals(offer.type())
+                            && sold.add(name(offer).strip())) {
+                        shops.computeIfAbsent(name(offer).strip(), key -> new ArrayList<>())
+                                .add(shop);
+                    }
+                }
+            }
         }
+
+        /** {@link #byName} of the shops this was made of. */
+        public @Nullable Link byName(Position seen, String name) {
+            String wanted = name.strip();
+            return wanted.isEmpty() ? null : nearest(shops.getOrDefault(wanted, List.of()), seen, wanted);
+        }
+    }
+
+    /** The nearest of the shops within {@link #NAME_DISTANCE} selling a map named so; on a tie the first. */
+    private static @Nullable Link nearest(List<ShopDeals.Shop> shops, Position seen, String wanted) {
         ShopDeals.@Nullable Shop nearest = null;
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (ShopDeals.Shop shop : shops) {

@@ -73,7 +73,7 @@ public final class RouteTicker {
                     + RouteText.firstStop(route.getFirst()));
         }
         List<String> reached = new ArrayList<>();
-        for (Stop stop : arrivals.update(bought(cart), collected, player, now)) {
+        for (Stop stop : arrivals.update(live.bought(cart), collected, player, now)) {
             add(log, RouteLog.tickedOff(stop, player, arrivals.dwell(stop.key(), now)), now);
             reached.add(stop.key());
             chat.add("✔ " + RouteText.describe(stop));
@@ -182,17 +182,5 @@ public final class RouteTicker {
         if (line != null) {
             log.add(line);
         }
-    }
-
-    /** The cart's stops bought at least once. */
-    private static List<Stop> bought(Map<String, JsonElement> cart) {
-        List<Stop> stops = new ArrayList<>();
-        for (Map.Entry<String, JsonElement> entry : cart.entrySet()) {
-            Stop stop = Stop.fromCart(entry.getKey(), entry.getValue());
-            if (stop != null && stop.quantity() > 0) {
-                stops.add(stop);
-            }
-        }
-        return stops;
     }
 }

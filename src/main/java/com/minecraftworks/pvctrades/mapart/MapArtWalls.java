@@ -1,10 +1,12 @@
 package com.minecraftworks.pvctrades.mapart;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -51,17 +53,22 @@ public final class MapArtWalls {
      * @param player where the player is
      * @param waiting the frames whose map's picture hasn't come yet: their walls wait for them
      * @param framesSeen whether every frame around was looked at since the last call: only then are walls looked for
-     * @param added whether pictures new to the cache came
+     * @param added the hashes of the pictures new to the cache: the names are read again when one's name says where it
+     *     goes ({@link NameHints}; reading every picture's name at each look with new pictures was most of its work)
      * @return the keys of the larger pictures new to the cache
      */
     public List<String> find(
-            Position player, List<PieceDetector.Frame> waiting, boolean framesSeen, boolean added, long now) {
+            Position player,
+            List<PieceDetector.Frame> waiting,
+            boolean framesSeen,
+            Collection<String> added,
+            long now) {
         checkPieces(now);
         List<String> found = new ArrayList<>();
         if (framesSeen) {
             found.addAll(walls(player, waiting, now));
         }
-        if (added || namesDue) {
+        if (namesDue || anyHint(added)) {
             List<String> made = names(now);
             namesDue = made == null;
             if (made != null) {
@@ -80,7 +87,7 @@ public final class MapArtWalls {
         if (piecesChecked) {
             return;
         }
-        Set<String> apart = colors.run(this::fallenApart);
+        Set<String> apart = detect(this::fallenApart);
         if (apart == null) {
             return;
         }
@@ -125,7 +132,7 @@ public final class MapArtWalls {
             String hash = known.hash();
             frames.add(hash != null && cache.isForgotten(hash) ? withoutMap(known) : known);
         }
-        List<PieceDetector.Found> walls = colors.run(() -> detector.find(frames));
+        List<PieceDetector.Found> walls = detect(() -> detector.find(frames));
         if (walls == null) {
             // Looked for again at the next look, with the pictures read by then
             return List.of();
@@ -147,7 +154,7 @@ public final class MapArtWalls {
      * @return the keys of those new to the cache, {@code null} when pictures had to be read first
      */
     private @Nullable List<String> names(long now) {
-        List<NamePieces.Found> named = colors.run(() -> NamePieces.find(cache.pictures(), detector));
+        List<NamePieces.Found> named = detect(() -> NamePieces.find(cache.pictures(), detector));
         if (named == null) {
             return null;
         }
@@ -158,6 +165,33 @@ public final class MapArtWalls {
             }
         }
         return made;
+    }
+
+    /** Whether one of these pictures' names says where it goes in a larger picture. */
+    private boolean anyHint(Collection<String> hashes) {
+        for (String hash : hashes) {
+            Picture picture = cache.picture(hash);
+            if (picture != null && NameHints.of(picture.name()) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Runs work on the pictures' colours and seams: its result, or {@code null} when it missed pictures (read for the
+     * next try) or had to leave seams out (worked out at the next try: a tick does only so many).
+     */
+    private <T> @Nullable T detect(Supplier<T> work) {
+        detector.startRun();
+        T result;
+        try {
+            result = colors.run(work);
+        } catch (RuntimeException e) {
+            detector.endRun();
+            throw e;
+        }
+        return detector.endRun() ? result : null;
     }
 
     /** A frame whose picture was forgotten: no map, for the walls. */

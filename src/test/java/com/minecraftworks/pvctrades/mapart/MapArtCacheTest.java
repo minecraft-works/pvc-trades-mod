@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -252,5 +253,32 @@ class MapArtCacheTest {
 
         Files.writeString(folder.resolve("index.json"), "{\"v\":2}");
         assertTrue(cache().pictures().isEmpty());
+    }
+
+    @Test
+    void sightingsAndFramesChangeNothingToSend() {
+        MapArtCache cache = cache();
+        byte[] sunset = picture(1);
+        cache.see(sighting(sunset, 4711, "Sunset", FRAME), sunset, 1_000);
+        long sending = cache.sendRevision();
+        long shown = cache.revision();
+        List<Picture> pictures = cache.pictures();
+
+        // Seen elsewhere, a minute later, by another map id; its frame remembered
+        Picture.Seen other = new Picture.Seen(Picture.Kind.FRAME, 9, 70, 9, Position.OVERWORLD);
+        cache.see(sighting(sunset, 4712, "Sunset", other), sunset, 1_000 + MapArtCache.LAST_SEEN_STEP_MS);
+        cache.rememberFrame(
+                new FrameMemory.Frame(Position.OVERWORLD, 9, 70, 9, "north", 0, MapColors.hash(sunset), 4712, "", 0),
+                1_000);
+        assertEquals(sending, cache.sendRevision());
+        assertTrue(cache.revision() > shown, "the list shows where it was seen");
+        assertSame(pictures, cache.pictures(), "the same pictures: not listed again");
+
+        byte[] moon = picture(2);
+        cache.see(sighting(moon, 4713, "", BAG), moon, 2_000);
+        assertTrue(cache.sendRevision() > sending);
+        assertEquals(
+                List.of(MapColors.hash(moon), MapColors.hash(sunset)),
+                cache.pictures().stream().map(Picture::hash).toList());
     }
 }
