@@ -53,7 +53,7 @@ class NamePiecesTest {
     /** Collects a picture carried in the inventory, with a name; its hash. */
     private String collect(String name, byte[] picture) {
         if (cache == null) {
-            cache = new MapArtCache(folder, Runnable::run);
+            cache = Caches.open(folder);
         }
         String hash = MapColors.hash(picture);
         colors.put(hash, picture);
@@ -174,9 +174,7 @@ class NamePiecesTest {
         assertEquals(Piece.Source.NAME, kept.source());
         assertEquals(Picture.Kind.INVENTORY, kept.seen().kind());
         cache.save();
-        assertEquals(
-                Piece.Source.NAME,
-                new MapArtCache(folder, Runnable::run).piece(kept.key()).source());
+        assertEquals(Piece.Source.NAME, Caches.open(folder).piece(kept.key()).source());
 
         // The same maps found on a wall, turned another way: the wall wins
         Piece.Layout wall = new Piece.Layout(

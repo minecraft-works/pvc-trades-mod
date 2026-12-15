@@ -57,6 +57,8 @@ dependencies {
 
 	testImplementation platform(libs.junit.bom)
 	testImplementation 'org.junit.jupiter:junit-jupiter'
+	// The web's JSON Schemas (docs/contracts) check the examples and what the mod sends
+	testImplementation libs.json.schema.validator
 	testCompileOnly libs.jspecify
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -81,6 +83,19 @@ tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
 	jvmArgs.add('-Dfabric.client.gametest')
 	jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
 	outputs.upToDateWhen { false }
+	// Closing a world can deadlock Fabric's test threads (FabricMC/fabric-api#5655, more often on a busy
+	// machine): a hung game fails instead of waiting for ever (a run takes 1-3 minutes)
+	timeout = Duration.ofMinutes(15)
+	// The game can shut down in the middle of a test and still exit with 0: only a run whose last game test
+	// (GameTestResults) found every test passed writes this file
+	def passed = productionGameTestRun.map { it.file('pvctrades-gametest-passed.txt') }
+	doLast { task ->
+		def file = passed.get().asFile
+		if (!file.exists()) {
+			throw new GradleException("The client game test did not finish: no ${file.name} (see the game's log)")
+		}
+		task.logger.lifecycle("Client game tests passed: ${file.readLines().join(', ')}")
+	}
 }
 
 // A quick try in the real game: `gradlew installMod` builds the jar and puts it in a game's mods
@@ -152,6 +167,13 @@ tasks.named('compileTestJava') {
 test {
 	useJUnitPlatform()
 	finalizedBy jacocoTestReport
+	// The web repository's docs for ContractDriftTest: `-PwebDocs=<dir>` (CI checks it out at contract.ref)
+	def webDocs = providers.gradleProperty('webDocs')
+	if (webDocs.present) {
+		def webDocsDir = file(webDocs.get())
+		inputs.dir(webDocsDir).withPropertyName('webDocs').withPathSensitivity(PathSensitivity.RELATIVE)
+		systemProperty 'pvctrades.webDocs', webDocsDir.absolutePath
+	}
 }
 
 // The pure packages are covered by unit tests; network and Minecraft code by the game test
@@ -162,6 +184,7 @@ def covered = { tree -> tree.matching {
 	include 'com/minecraftworks/pvctrades/marker/**'
 	include 'com/minecraftworks/pvctrades/report/**'
 	include 'com/minecraftworks/pvctrades/mapart/**'
+	include 'com/minecraftworks/pvctrades/visit/**'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncConnection*'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncApi*'
 	exclude 'com/minecraftworks/pvctrades/deals/ShopDealsFetcher*'

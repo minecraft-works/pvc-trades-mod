@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-device-list.schema.json",
+  "title": "Answer of GET /devices",
+  "$comment": "Generated from src/contracts/sync-devices.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[\\w-]{1,32}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "web",
+              "mod"
+            ],
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "seen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "created",
+          "seen"
+        ]
+      }
+    },
+    "self": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,32}$"
+    }
+  },
+  "required": [
+    "devices",
+    "self"
+  ]
+}

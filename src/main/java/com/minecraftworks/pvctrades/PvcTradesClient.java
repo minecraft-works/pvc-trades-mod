@@ -30,18 +30,37 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 
+import com.minecraftworks.pvctrades.client.hud.MapArtHud;
+import com.minecraftworks.pvctrades.client.hud.RouteHud;
+import com.minecraftworks.pvctrades.client.hud.WorldMarkerHud;
+import com.minecraftworks.pvctrades.client.mapart.MapArtController;
+import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
+import com.minecraftworks.pvctrades.client.shops.DealsController;
+import com.minecraftworks.pvctrades.client.shops.ShopReporter;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlan;
+import com.minecraftworks.pvctrades.visit.ServerVisit;
 
 /** The client entrypoint: wires sync, the route display and {@code /pvctrades}. */
 public final class PvcTradesClient implements ClientModInitializer {
     public static final String MOD_ID = "pvctrades";
     private static final int DEVICE_NAME_MAX = 40;
 
-    /** The mod as it runs, for the client game test (src/gametest). */
-    record Running(SyncController controller, DealsController deals, MapArtController mapArt, ModConfig config) {}
+    /** The mod as it runs, for Mod Menu's settings button and the client game test (src/gametest). */
+    public record Running(
+            SyncController controller,
+            DealsController deals,
+            MapArtController mapArt,
+            ModConfig config,
+            ServerVisit visit) {}
 
-    static @Nullable Running running;
+    private static @Nullable Running running;
+
+    /** The mod as it runs; {@code null} before it initialised. */
+    public static @Nullable Running running() {
+        return running;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -85,16 +104,27 @@ public final class PvcTradesClient implements ClientModInitializer {
         });
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> shops.opened(screen));
 
+        ServerVisit visit = new ServerVisit(() -> {
+            controller.left();
+            mapArt.left();
+        });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
+            visit.joined(handler);
             ServerData server = client.getCurrentServer();
             controller.joined(server == null ? null : server.ip, client.isLocalServer());
         }));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-            controller.left();
-            mapArt.left();
-        }));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            // Minecraft.disconnect empties the client thread's queue, so a queued leave may never run: the next tick
+            // then sees the connection gone (ServerVisit.ticked)
+            if (client.isSameThread()) {
+                visit.disconnected(handler);
+            } else {
+                client.execute(() -> visit.disconnected(handler));
+            }
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mapArt.stop());
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            visit.ticked(client.getConnection());
             controller.tick(
                     client.player == null ? null : position(client.player),
                     client.getUser().getName(),
@@ -112,16 +142,16 @@ public final class PvcTradesClient implements ClientModInitializer {
                 new WorldMarkerHud(controller, panel, deals, config));
         HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(MOD_ID, "map_art_progress"), new MapArtHud(mapArt, config, panel));
-        running = new Running(controller, deals, mapArt, config);
+        running = new Running(controller, deals, mapArt, config, visit);
     }
 
     /** The player's place, in the protocol's world names. */
-    static Position position(LocalPlayer player) {
+    public static Position position(LocalPlayer player) {
         return new Position(player.getX(), player.getY(), player.getZ(), world(player.level()));
     }
 
     /** A level's world in the protocol's names. */
-    static String world(Level level) {
+    public static String world(Level level) {
         if (level.dimension().equals(Level.NETHER)) {
             return Position.NETHER;
         }

@@ -1,0 +1,114 @@
+name: Backport check
+
+# Tries main's commits that the version branch (mc/1.21.11) lacks on top of it, one by one in the
+# runner's checkout, and lists those that don't apply cleanly, so a backport is planned while the
+# change is fresh (docs/adr/0001-multi-version.md). Read-only: nothing is pushed, and it never fails
+# for a conflict (the job summary and a warning tell). It does not build the result.
+#
+# A commit counts as on the branch already when the branch has one with the same patch, the same
+# subject, or a "(cherry picked from commit <sha>)" line for it (git cherry-pick -x). A commit that
+# must never go there says so with a "Backport: no" trailer; NOT_FOR_BACKPORT lists earlier ones.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Version branch to try main's commits on
+        required: false
+        default: mc/1.21.11
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backport-check
+  cancel-in-progress: true
+
+jobs:
+  backport-check:
+    name: Cherry-pick main onto the version branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ inputs.target || 'mc/1.21.11' }}
+      # The port to Minecraft 26.2 (ff3a108): main's line only
+      NOT_FOR_BACKPORT: ff3a1082ba0a9f98e02b95e531eb97770276bb86
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Try main's new commits on the version branch
+        run: |
+          set -euo pipefail
+          target="refs/remotes/origin/$TARGET"
+          if ! git rev-parse -q --verify "$target^{commit}" >/dev/null; then
+            echo "::error title=Backport check::No branch $TARGET"
+            exit 1
+          fi
+          head=$(git rev-parse HEAD)
+          base=$(git merge-base "$target" "$head")
+          work="$RUNNER_TEMP/backport-check"
+          mkdir -p "$work"
+          # What the version branch has since the two lines parted
+          git log --format=%s "$base..$target" > "$work/subjects"
+          git log --format=%B "$base..$target" \
+            | sed -n 's/^(cherry picked from commit \([0-9a-f]\{40\}\))$/\1/p' > "$work/picked"
+          git cherry "$target" "$head" "$base" | sed -n 's/^- //p' > "$work/same-patch"
+          tr ' ' '\n' <<< "$NOT_FOR_BACKPORT" > "$work/skip"
+
+          git config user.name 'backport-check'
+          git config user.email 'backport-check@users.noreply.github.com'
+          git switch --quiet --detach "$target"
+
+          applies=0 already=0 skipped=0 conflicts=0
+          rows=''
+          for commit in $(git rev-list --reverse --no-merges "$base..$head"); do
+            subject=$(git log -1 --format=%s "$commit")
+            if grep -qxF "$commit" "$work/skip" \
+              || git log -1 --format=%B "$commit" | grep -qiE '^Backport:[[:space:]]*no[[:space:]]*$'; then
+              skipped=$((skipped + 1))
+              continue
+            fi
+            if grep -qxF "$commit" "$work/same-patch" "$work/picked" || grep -qxF -- "$subject" "$work/subjects"; then
+              already=$((already + 1))
+              continue
+            fi
+            if git cherry-pick --no-commit "$commit" >/dev/null 2>&1; then
+              if git diff --cached --quiet; then
+                already=$((already + 1))
+              else
+                git commit --quiet --reuse-message="$commit"
+                applies=$((applies + 1))
+              fi
+            else
+              files=$(git diff --name-only --diff-filter=U | sed 's/.*/`&`/' | paste -sd ' ' -)
+              git cherry-pick --abort >/dev/null 2>&1 || true
+              git reset --quiet --hard HEAD
+              conflicts=$((conflicts + 1))
+              safe_subject=${subject//|/\\|}
+              rows+="| \`${commit:0:7}\` | ${safe_subject} | ${files:-(no file named)} |"$'\n'
+              echo "::warning title=Backport conflict::${commit:0:7} ${subject} does not apply cleanly on $TARGET"
+            fi
+          done
+
+          {
+            echo "## Backport check: main → \`$TARGET\`"
+            echo
+            echo "Since \`${base:0:7}\`: **$applies** apply cleanly, **$conflicts** conflict; already on the branch:" \
+              "$already; for main only: $skipped."
+            echo
+            if [ "$conflicts" -gt 0 ]; then
+              echo 'These commits do not apply cleanly (each tried on top of the ones before it that did):'
+              echo
+              echo '| Commit | Subject | Conflicting files |'
+              echo '|--------|---------|-------------------|'
+              printf '%s' "$rows"
+            else
+              echo 'Every commit applies cleanly.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

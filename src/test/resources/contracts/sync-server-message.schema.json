@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-server-message.schema.json",
+  "title": "A message the sync server sends over the WebSocket",
+  "$comment": "Generated from src/contracts/sync-messages.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "welcome"
+        },
+        "deviceId": {
+          "type": "string",
+          "pattern": "^[\\w-]{1,32}$"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "full": {
+          "type": "boolean"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "c": {
+                "type": "string"
+              },
+              "k": {
+                "type": "string"
+              },
+              "v": {}
+            },
+            "required": [
+              "c",
+              "k"
+            ]
+          }
+        },
+        "applied": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxItems": 100
+        },
+        "watchers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "deviceId",
+        "rev",
+        "full",
+        "entries",
+        "applied",
+        "watchers"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "changes"
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "by": {
+          "type": "string",
+          "pattern": "^[\\w-]{1,32}$"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "c": {
+                "type": "string"
+              },
+              "k": {
+                "type": "string"
+              },
+              "v": {}
+            },
+            "required": [
+              "c",
+              "k"
+            ]
+          }
+        }
+      },
+      "required": [
+        "type",
+        "rev",
+        "by",
+        "entries"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "ack"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "rev": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "rev"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "presence"
+        },
+        "deviceId": {
+          "type": "string",
+          "pattern": "^[\\w-]{1,32}$"
+        },
+        "player": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "world": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "deviceId",
+        "player",
+        "x",
+        "y",
+        "z",
+        "world",
+        "at"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "watchers"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "count"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "error"
+        },
+        "code": {
+          "enum": [
+            "unauthorized",
+            "invalid",
+            "limit",
+            "too-large",
+            "hello-first"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "code"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "revoked"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "pong"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  ]
+}

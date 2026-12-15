@@ -1,4 +1,4 @@
-/** The mod's Minecraft side: entrypoint, sync controller, route display and config. */
+/** The mod's entrypoint (events, commands, HUD registration) and its config; the Minecraft glue is in client. */
 @NullMarked
 package com.minecraftworks.pvctrades;
 

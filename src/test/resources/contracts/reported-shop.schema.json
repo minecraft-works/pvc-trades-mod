@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/reported-shop.schema.json",
+  "title": "Body of POST /shops",
+  "$comment": "Generated from src/contracts/reported-shops.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "x": {
+      "type": "integer",
+      "minimum": -30000000,
+      "maximum": 30000000
+    },
+    "y": {
+      "type": "integer",
+      "minimum": -64,
+      "maximum": 320
+    },
+    "z": {
+      "type": "integer",
+      "minimum": -30000000,
+      "maximum": 30000000
+    },
+    "world": {
+      "enum": [
+        "overworld",
+        "the_nether",
+        "the_end"
+      ],
+      "type": "string"
+    },
+    "trades": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "costs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "pattern": "^[A-Z0-9_]{1,64}$"
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "default": ""
+                },
+                "lore": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "maxItems": 16
+                },
+                "enchant": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+                  },
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 255
+                  }
+                },
+                "amount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999
+                }
+              },
+              "required": [
+                "type",
+                "amount"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "pattern": "^[A-Z0-9_]{1,64}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 128,
+                "default": ""
+              },
+              "lore": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "maxItems": 16
+              },
+              "enchant": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 255
+                }
+              },
+              "amount": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999
+              }
+            },
+            "required": [
+              "type",
+              "amount"
+            ]
+          }
+        },
+        "required": [
+          "costs",
+          "result"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 64
+    }
+  },
+  "required": [
+    "name",
+    "x",
+    "y",
+    "z",
+    "world",
+    "trades"
+  ]
+}
