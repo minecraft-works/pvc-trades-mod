@@ -89,6 +89,27 @@
           "minLength": 1,
           "maxLength": 16
         },
+        "gone": {
+          "const": true
+        }
+      },
+      "required": [
+        "type",
+        "player",
+        "gone"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "presence"
+        },
+        "player": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
         "x": {
           "type": "number"
         },
@@ -104,6 +125,45 @@
         },
         "yaw": {
           "type": "number"
+        },
+        "travel": {
+          "type": "string",
+          "pattern": "^[a-z_]{1,32}$"
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "look": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "integer",
+              "minimum": -30000000,
+              "maximum": 30000000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": -64,
+              "maximum": 320
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -30000000,
+              "maximum": 30000000
+            },
+            "world": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z",
+            "world"
+          ]
         }
       },
       "required": [
