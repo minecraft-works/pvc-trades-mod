@@ -45,7 +45,8 @@ import com.minecraftworks.pvctrades.visit.ServerVisit;
 /** The client entrypoint: wires sync, the route display and {@code /pvctrades}. */
 public final class PvcTradesClient implements ClientModInitializer {
     public static final String MOD_ID = "pvctrades";
-    private static final int DEVICE_NAME_MAX = 40;
+    /** The longest device name the sync Worker accepts (MAX_DEVICE_NAME_CHARS, ContractConstantsTest). */
+    static final int DEVICE_NAME_MAX = 40;
 
     /** The mod as it runs, for Mod Menu's settings button and the client game test (src/gametest). */
     public record Running(
