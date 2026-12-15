@@ -317,6 +317,11 @@ public final class MapArtCache {
         return pictures.isForgotten(hash);
     }
 
+    /** The pictures named anew (seen with another name) since the last call: their names may make pieces. */
+    public List<String> takeRenamed() {
+        return pictures.takeRenamed();
+    }
+
     /** The pictures, newest first; forgotten ones left out. */
     public List<Picture> pictures() {
         return pictures.list();
@@ -385,10 +390,7 @@ public final class MapArtCache {
         return changes.revision();
     }
 
-    /**
-     * {@link #revision} but a sighting's changes (copies of a map in two shops move it at every look): what may change
-     * what is sent or what the website's index settles.
-     */
+    /** {@link #revision} but sightings' changes (they come every look): for what is sent and settled. */
     public long sendRevision() {
         return changes.sendRevision();
     }

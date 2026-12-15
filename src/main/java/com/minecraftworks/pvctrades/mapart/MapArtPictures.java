@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +32,8 @@ final class MapArtPictures {
      * each time was most of a look's work. Only loading makes a forgotten picture, so the states don't change it.
      */
     private @Nullable List<Picture> listed;
+    /** The pictures named anew since {@link #takeRenamed}: their names may make larger pictures now. */
+    private final Set<String> renamed = new LinkedHashSet<>();
 
     private final int max;
     private final PlaceQueue places;
@@ -87,6 +90,10 @@ final class MapArtPictures {
         byMapId.put(sighting.mapId(), hash);
         if (!sighting.name().isEmpty() && !sighting.name().equals(picture.name())) {
             picture.setName(sighting.name());
+            if (!added) {
+                // A new one's name comes with it (the caller has it as new)
+                renamed.add(hash);
+            }
             sighted.accept(now);
         }
         Picture.Kind kind = picture.seen().kind();
@@ -112,6 +119,13 @@ final class MapArtPictures {
             prune();
         }
         return added;
+    }
+
+    /** See {@link MapArtCache#takeRenamed}. */
+    List<String> takeRenamed() {
+        List<String> taken = List.copyOf(renamed);
+        renamed.clear();
+        return taken;
     }
 
     /** See {@link MapArtCache#seeUnlocked}. */

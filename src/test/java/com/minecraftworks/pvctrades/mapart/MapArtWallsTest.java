@@ -206,4 +206,22 @@ class MapArtWallsTest {
 
         assertEquals(1, made.size());
     }
+
+    @Test
+    void aPictureNamedAfterItCameReadsTheNames() {
+        MapArtCache cache = Caches.open(folder);
+        MapArtWalls walls = walls(cache);
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 0));
+        String first = carry(cache, cut(0, 0), 1, "Napoleon 0_0");
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(first), 1_000));
+        // First seen unnamed (a copy without its name), then with it: not a new picture
+        String second = carry(cache, cut(1, 0), 2, "");
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(second), 2_000));
+        carry(cache, cut(1, 0), 2, "Napoleon 1_0");
+
+        List<String> made = walls.find(PLAYER, List.of(), false, List.of(), 3_000);
+
+        assertEquals(1, made.size());
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 4_000), "read once");
+    }
 }
