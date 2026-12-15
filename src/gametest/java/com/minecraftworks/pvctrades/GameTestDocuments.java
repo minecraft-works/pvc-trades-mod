@@ -1,5 +1,7 @@
 package com.minecraftworks.pvctrades;
 
+import java.util.List;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
@@ -77,6 +79,50 @@ final class GameTestDocuments {
         JsonObject document = new JsonObject();
         document.addProperty("v", 1);
         document.addProperty("at", 1);
+        document.add("shops", shops);
+        return document.toString();
+    }
+
+    /**
+     * A welcome whose cart has a trade at each of these places ({@code stop-0}, {@code stop-1}…, the plan in that
+     * order) and a web page watching (presence is sent), replacing what was synced before.
+     */
+    static String routeWelcome(List<Position> stops) {
+        JsonArray entries = new JsonArray();
+        JsonArray order = new JsonArray();
+        for (int i = 0; i < stops.size(); i++) {
+            entries.add(entry("cart", "stop-" + i, cart(stops.get(i), "Elytra", "Shop " + i, "Diamond", 3 + i)));
+            order.add("stop-" + i);
+        }
+        JsonObject plan = new JsonObject();
+        plan.add("order", order);
+        plan.addProperty("at", 2);
+        entries.add(entry("route", "plan", plan));
+
+        JsonObject welcome = new JsonObject();
+        welcome.addProperty("type", "welcome");
+        welcome.addProperty("deviceId", "gametest");
+        welcome.addProperty("rev", 2);
+        welcome.addProperty("full", true);
+        welcome.add("applied", new JsonArray());
+        welcome.addProperty("watchers", 1);
+        welcome.add("entries", entries);
+        return welcome.toString();
+    }
+
+    /** A shop deals document with a shop of three offers at each of these places. */
+    static String manyShopDeals(List<Position> places) {
+        JsonArray shops = new JsonArray();
+        for (int i = 0; i < places.size(); i++) {
+            JsonArray offers = new JsonArray();
+            offers.add(offer("Elytra", 1, "Diamond block", 10 + i % 7, -(i % 40), true));
+            offers.add(offer("Mending book", 1, "Emerald", 20 + i % 30, i % 50, false));
+            offers.add(offer("Phantom membrane", 16, "Diamond", 1, null, null));
+            shops.add(shop(places.get(i), "Owner " + i, offers));
+        }
+        JsonObject document = new JsonObject();
+        document.addProperty("v", 1);
+        document.addProperty("at", 2);
         document.add("shops", shops);
         return document.toString();
     }

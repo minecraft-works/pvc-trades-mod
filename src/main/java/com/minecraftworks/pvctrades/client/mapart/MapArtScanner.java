@@ -56,8 +56,8 @@ import com.minecraftworks.pvctrades.route.Position;
 final class MapArtScanner {
     /** Ticks from one look's start to the next: once a second. */
     static final int SCAN_TICKS = 20;
-    /** Most item frames and displays looked at in one tick. */
-    static final int FRAMES_PER_TICK = 64;
+    /** Most item frames and displays looked at in one tick (a new map's picture is hashed: 64 took up to 3 ms). */
+    static final int FRAMES_PER_TICK = 32;
     /** A remembered frame this close to the player that the client doesn't show is gone. */
     static final double GONE_RADIUS = 24;
 

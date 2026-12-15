@@ -146,17 +146,17 @@ final class MapArtSync {
         fetchIndex(now);
         // Only with a fetched index: the empty one before it would show nothing on the website
         MapArtIndex known = index;
-        if (known != null && cache.revision() != markedRevision) {
+        if (known != null && cache.sendRevision() != markedRevision) {
             cache.markOnSite(known, indexReadAt, now);
-            markedRevision = cache.revision();
+            markedRevision = cache.sendRevision();
         }
         MapArtSendQueue sending = queue;
         if (sending != null
                 && indexTried
                 && canSend()
-                && (cache.revision() != filledRevision || now - filledAt >= FILL_EVERY_MS)) {
+                && (cache.sendRevision() != filledRevision || now - filledAt >= FILL_EVERY_MS)) {
             sending.fill(now);
-            filledRevision = cache.revision();
+            filledRevision = cache.sendRevision();
             filledAt = now;
         }
         if (sending != null) {

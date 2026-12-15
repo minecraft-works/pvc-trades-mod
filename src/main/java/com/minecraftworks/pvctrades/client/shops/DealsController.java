@@ -21,6 +21,7 @@ import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.deals.DealText;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.deals.ShopDealsFetcher;
+import com.minecraftworks.pvctrades.deals.ShopIndex;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
@@ -47,6 +48,7 @@ public final class DealsController {
     private final LongSupplier clock;
 
     private ShopDeals deals = ShopDeals.EMPTY;
+    private ShopIndex index = new ShopIndex(List.of());
     private List<DealText.Nearby> visible = List.of();
     private @Nullable Position looked;
     private @Nullable ShopDealsFetcher fetcher;
@@ -87,6 +89,7 @@ public final class DealsController {
     /** Uses a document (from the Worker, or the game test). */
     public void accept(ShopDeals document) {
         deals = document;
+        index = new ShopIndex(document.shops());
     }
 
     /** The labelled shops, nearest first. */
@@ -138,7 +141,7 @@ public final class DealsController {
         Position at = PvcTradesClient.position(player);
         List<DealText.Nearby> seen = new ArrayList<>();
         Vec3 eyes = player.getEyePosition();
-        for (DealText.Nearby near : DealText.nearby(deals.shops(), at, config.dealsDistance, MAX_SHOPS)) {
+        for (DealText.Nearby near : index.nearby(at, config.dealsDistance, MAX_SHOPS)) {
             Position place = near.shop().place();
             Vec3 target = new Vec3(place.x() + 0.5, place.y() + 1.0, place.z() + 0.5);
             HitResult hit = player.level()

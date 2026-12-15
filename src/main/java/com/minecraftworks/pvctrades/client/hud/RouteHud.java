@@ -48,6 +48,12 @@ public final class RouteHud implements HudElement {
 
     private final SyncController controller;
     private final ModConfig config;
+    /** The panel's lines as last laid out, and what they show: drawn again each frame, worked out once a change. */
+    private @Nullable TextTable table;
+
+    private @Nullable List<Stop> tableRoute;
+    private RoutePlan.Mode tableMode = RoutePlan.Mode.DYNAMIC;
+    private boolean tableConnected;
 
     public RouteHud(SyncController controller, ModConfig config) {
         this.controller = controller;
@@ -87,7 +93,7 @@ public final class RouteHud implements HudElement {
                 || minecraft.getDebugOverlay().showDebugScreen()) {
             return null;
         }
-        TextTable table = new TextTable(rows(route, minecraft.font), minecraft.font);
+        TextTable table = table(route, minecraft.font);
         int width = table.width();
         int height = table.height();
         float scale = table.fitScale(config.panelScale / 100f, graphics.guiWidth(), MARGIN);
@@ -99,13 +105,32 @@ public final class RouteHud implements HudElement {
                 table, scale, new HudBox(corner[0], corner[1], corner[0] + screenWidth, corner[1] + screenHeight));
     }
 
-    private List<TextTable.Row> rows(List<Stop> route, Font font) {
+    /**
+     * The panel's lines: the same as last frame while the route (planned again only on a change or after moving), its
+     * mode and the connection are.
+     */
+    @SuppressWarnings("ReferenceEquality") // on purpose: the route is a new list each time it is planned
+    private TextTable table(List<Stop> route, Font font) {
+        RoutePlan.Mode mode = controller.routeMode();
+        boolean connected = controller.isConnected();
+        TextTable kept = table;
+        if (kept == null || route != tableRoute || mode != tableMode || connected != tableConnected) {
+            kept = new TextTable(rows(route, font, mode, connected), font);
+            table = kept;
+            tableRoute = route;
+            tableMode = mode;
+            tableConnected = connected;
+        }
+        return kept;
+    }
+
+    private static List<TextTable.Row> rows(List<Stop> route, Font font, RoutePlan.Mode mode, boolean connected) {
         List<TextTable.Row> lines = new ArrayList<>();
         String header = "Route · " + route.size() + (route.size() == 1 ? " stop" : " stops");
-        if (controller.routeMode() == RoutePlan.Mode.STATIC) {
+        if (mode == RoutePlan.Mode.STATIC) {
             header += " · static";
         }
-        lines.add(TextTable.Row.text(controller.isConnected() ? header : header + " · offline", Palette.ACCENT));
+        lines.add(TextTable.Row.text(connected ? header : header + " · offline", Palette.ACCENT));
         for (int i = 0; i < Math.min(route.size(), MAX_STOPS); i++) {
             lines.add(stop(route.get(i), i == 0 ? Palette.TEXT : Palette.SECONDARY, font));
         }

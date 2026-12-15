@@ -81,4 +81,22 @@ class ColorBatchTest {
         assertEquals(List.of(6), batch.run(() -> firstBytes("b")));
         assertEquals(List.of("b"), reads);
     }
+
+    @Test
+    void aRunCopiesEachPictureOnce() {
+        List<String> copied = new ArrayList<>();
+        unsaved.put("a", picture(5));
+        ColorBatch counting = new ColorBatch(new MapArtColors(
+                hash -> {
+                    copied.add(hash);
+                    return unsaved.get(hash);
+                },
+                this::read,
+                clientThread::add));
+
+        counting.run(() -> List.of(counting.apply("a"), counting.apply("a"), counting.apply("a")));
+        assertEquals(List.of("a"), copied);
+        counting.run(() -> counting.apply("a"));
+        assertEquals(List.of("a", "a"), copied, "a run's copies go with it");
+    }
 }

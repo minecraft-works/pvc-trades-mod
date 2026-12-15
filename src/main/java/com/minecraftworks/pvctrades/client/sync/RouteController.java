@@ -29,6 +29,10 @@ final class RouteController {
     private final SyncSession session;
     private final Consumer<String> say;
     private final Consumer<List<Entry>> change;
+    /** The {@code route.plan} value last read, and what it says. */
+    private @Nullable JsonElement planRead;
+
+    private RoutePlan plan = RoutePlan.NONE;
 
     /**
      * @param say    shows a line in the chat
@@ -99,9 +103,15 @@ final class RouteController {
         return ticker.arrivalLeft(stop, System.currentTimeMillis());
     }
 
-    /** The {@code route.plan} value. */
+    /** The {@code route.plan} value: read again only when it changed (another value: the route reads it every tick). */
+    @SuppressWarnings("ReferenceEquality") // on purpose: the sync store replaces a value that changes
     RoutePlan plan() {
-        return RoutePlan.parse(planValue());
+        JsonElement value = planValue();
+        if (value != planRead) {
+            plan = RoutePlan.parse(value);
+            planRead = value;
+        }
+        return plan;
     }
 
     /** Switches how the route is ordered and tells every device. */

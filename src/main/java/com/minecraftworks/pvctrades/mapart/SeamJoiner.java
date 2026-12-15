@@ -20,6 +20,13 @@ import com.minecraftworks.pvctrades.mapart.PieceDetector.Frame;
 final class SeamJoiner {
     /** Seams remembered. */
     private static final int MAX_SEAMS = 4_096;
+    /**
+     * Seams worked out in one run at most (a new wall's took up to 10 ms in a tick): the rest wait for the next run,
+     * which finds these remembered. A run that had to leave seams out is not complete ({@link #endRun}).
+     */
+    static final int SEAMS_PER_RUN = 32;
+    /** After this many runs in a row that left seams out, one works them all out: a wall of more than are kept. */
+    static final int LIMITED_RUNS = 8;
 
     private final IntUnaryOperator rgb;
     private final Function<String, byte @Nullable []> colors;
@@ -37,6 +44,28 @@ final class SeamJoiner {
     SeamJoiner(IntUnaryOperator rgb, Function<String, byte @Nullable []> colors) {
         this.rgb = rgb;
         this.colors = colors;
+    }
+
+    /** Whether a run is on its way: only then are the seams worked out limited. */
+    private boolean running;
+
+    private int workedOut;
+    private boolean leftOut;
+    /** The runs in a row that left seams out. */
+    private int limitedRuns;
+
+    /** Starts a run: at most {@link #SEAMS_PER_RUN} seams are worked out until {@link #endRun}. */
+    void startRun() {
+        running = true;
+        workedOut = 0;
+        leftOut = false;
+    }
+
+    /** Ends a run: whether it worked out every seam it needed (its result holds). */
+    boolean endRun() {
+        running = false;
+        limitedRuns = leftOut ? limitedRuns + 1 : 0;
+        return !leftOut;
     }
 
     /**
@@ -144,6 +173,11 @@ final class SeamJoiner {
         if (a == null || b == null || a.length != MapColors.SIZE || b.length != MapColors.SIZE) {
             return null;
         }
+        if (running && workedOut >= SEAMS_PER_RUN && limitedRuns < LIMITED_RUNS) {
+            leftOut = true;
+            return null;
+        }
+        workedOut++;
         MapEdges.Seam seam = MapEdges.seam(a, firstRotation, b, secondRotation, across, rgb);
         seams.put(key, seam);
         return seam;
