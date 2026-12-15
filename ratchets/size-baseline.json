@@ -1,0 +1,11 @@
+{
+  "files": {},
+  "methods": {
+    "src/main/java/com/minecraftworks/pvctrades/PvcTradesClient.java": {
+      "PvcTradesClient.onInitializeClient": 78
+    },
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtListing.java": {
+      "MapArtListing.rows": 81
+    }
+  }
+}

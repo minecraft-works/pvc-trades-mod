@@ -19,9 +19,10 @@ and so must entries of unknown collections (`SyncSession.COLLECTIONS`).
 
 | Command | What it does |
 |---------|--------------|
-| `gradlew build` | Everything CI's build job checks: Spotless, Error Prone + NullAway, `-Xlint -Werror`, unit tests, coverage floor; the mod jar in `build/libs`. `-PwebDocs=<web repo>/docs` adds the contract drift check (CI always passes it) |
+| `gradlew build` | Everything CI's build job checks: Spotless, Error Prone + NullAway, `-Xlint -Werror`, unit tests, coverage floor, ratchets; the mod jar in `build/libs`. `-PwebDocs=<web repo>/docs` adds the contract drift check (CI always passes it) |
 | `gradlew spotlessApply` | Format the code (Palantir Java Format, import order, LF) |
 | `gradlew test` | Unit tests (JUnit), with the JaCoCo report |
+| `gradlew ratchets` | File and method sizes and the pure packages' unit tests against their shrink-only baselines in `ratchets/` (ADR 0002; in `check`); `-PshrinkBaselines` first lowers and drops what was fixed |
 | `gradlew runProductionClientGameTest` | The client game tests against the mod jar, as CI runs it (CI retries once on failure); fails unless every test passed (`pvctrades-gametest-passed.txt`) and after 15 min; screenshots in `build/run/productionClientGameTest/screenshots/` |
 | `gradlew runClientGameTest` | The same tests in the development environment (faster to debug) |
 | `gradlew installMod` | Build and put the jar in your own game's mods folder, replacing the previous version (close the game first); the folder is `pvcTradesModsDir` in `~/.gradle/gradle.properties` |
@@ -57,9 +58,10 @@ src/main/java/com/minecraftworks/pvctrades/
 │                         Detection: MapArtWalls (walls, name pieces, the check after opening), Piece and PieceDetector (larger pictures on walls, floors and ceilings: seams joined by their pixels, MapEdges, or by map ids and names; stages: FrameGrid, SeamJoiner, FloorLayout, PieceBuilder), NameHints and NamePieces (larger pictures by their maps' names), TradeWindowMaps (a trade window's maps and bundles: exact links, its chat line)
 │                         Website: MapArtReport (POST /map-art), MapArtPieceReport (POST /map-art/piece), MapArtBundleReport and MapArtBundleQueue (POST /map-art/bundles: a listed shop's bundles of maps, once a session and when they change), MapPlace and PlaceQueue (frame places for POST /map-art/seen), MapArtSendQueue (sends everything not on the website by itself, one request at a time: pieces after their maps and once settled, 409/429/retries, 401/403 stop) and RequestPacer (one map art request per 2.5 s), MapArtIndex (with the website's pieces' layouts, SitePiece), MapArtListing (the list's rows, following the website's pieces; search, counts), MapArtNotice, FoundIndicator (the HUD's found count and its window), SendProgress (the list header's sending batch, ETA, rate limit wait); network: MapArtIndexFetcher
 └── marker/               Pure: ScreenPlacement (on screen, or at the edge with an arrow), PanelPosition, TextFit (…)
-src/test/                 JUnit tests of the pure packages and the contract tests; copies of the web's contract files in resources
+src/test/                 JUnit tests of the pure packages and the contract tests; copies of the web's contract files in resources; ratchet/ (the ratchets, ADR 0002)
 src/gametest/             Client game tests (their own mod, pvctrades-gametest; never published)
 docs/                     map-art-detection.md (how map art is found, sent and listed), ADRs (docs/adr/)
+ratchets/                 The ratchets' shrink-only baselines: size-baseline.json, test-presence-baseline.json
 ```
 
 - A trade reads as the web's trade line, give → get (get bold), with amounts as N×;
@@ -148,7 +150,8 @@ docs/                     map-art-detection.md (how map art is found, sent and l
 
 | Code | Test |
 |------|------|
-| Pure logic (`sync/`, `route/`, `deals/`, `report/`, `mapart/`, `marker/`, `visit/`) | JUnit test next to it in `src/test/java`; coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
+| Pure logic (`sync/`, `route/`, `deals/`, `report/`, `mapart/`, `marker/`, `visit/`) | `<Name>Test` in the same package of `src/test/java` (`gradlew ratchets` checks it; `package-info` and types-only files need none); coverage floor 90 % lines, 75 % branches (`jacocoTestCoverageVerification`, network classes excluded) |
+| Sizes and test presence | `gradlew ratchets` (in `check`, ADR 0002): at most 400 lines of code per `src/main/java` file and 75 per method (blank and comment lines skipped, as the web's `lint:size`), every pure file with its unit test; today's offenders in `ratchets/*.json`, which only shrink |
 | Contract copies | Tests read the copies of the web repository's examples in `src/test/resources/{sync-protocol/examples,shop-deals,map-art}/` (same layout as its `docs/`; `Examples.json`); `ContractDriftTest` compares them with the web's at the commit in `contract.ref` (`gradlew build -PwebDocs=<web repo>/docs`; skipped without it, CI always runs it) |
 | Contracts | `src/test/resources/contracts/` (copies of the web's `docs/contracts`): `ContractSchemaTest` validates every example against its JSON Schema (networknt, tests only); outgoing-message tests call `Contracts.assertValid`; `ContractConstantsTest` compares the constants with `constants.json`; `ContractDriftTest` compares the copies with the web's at `contract.ref` |
 | Game wiring, HUD, tick-off, deals, map art collection and list | `src/gametest/...`: `RouteClientGameTest`, `DealsClientGameTest`, `MapArtListClientGameTest`, `MapArtCollectionClientGameTest`, each in a new flat world (`GameTestWorld`); `GameTestResults` runs last and reports every failure (the tick-off decisions are unit tested in `route/RouteTickerTest`) |
@@ -167,6 +170,9 @@ docs/                     map-art-detection.md (how map art is found, sent and l
   `GameTestResults`, and runs its body through `GameTestWorld.run`.
 - Check that a new game test can fail (break its expectation once) before
   trusting it.
+- The ratchets' baselines only shrink (ADR 0002): a new file or method over a limit is split, a new
+  pure class gets its test; never add or raise an entry. After splitting or adding a test, run
+  `gradlew ratchets -PshrinkBaselines` and commit the smaller baseline; move a renamed entry by hand.
 
 ## Releases
 
