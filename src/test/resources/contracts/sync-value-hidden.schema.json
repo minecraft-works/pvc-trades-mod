@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-value-hidden.schema.json",
+  "title": "Value of a hidden entry",
+  "$comment": "Generated from src/contracts/sync-values.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "owner": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "place": {
+      "type": "string",
+      "maxLength": 100
+    }
+  },
+  "required": [
+    "owner"
+  ]
+}

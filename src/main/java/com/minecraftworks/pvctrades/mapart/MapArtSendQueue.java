@@ -24,7 +24,9 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
  * it has stood {@link #SETTLE_MS} (its maps first, then {@code POST /map-art/piece}; a 409 sends the maps it names
  * and tries the piece once more). A 429 waits a minute and goes on; a network or server error is tried
  * {@link #TRIES} times, {@link #RETRY_MS} apart; another refusal fails that one for the session, and a 401 or 403
- * (an account that may not send) stops sending for the session. Used on one thread: {@link #tick} drives it.
+ * (an account that may not send) stops sending for the session. A picture's colours not in memory are read first
+ * ({@link MapArtColors}), off the client thread: the queue waits for them. Used on one thread: {@link #tick} drives
+ * it.
  */
 public final class MapArtSendQueue {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
@@ -82,6 +84,7 @@ public final class MapArtSendQueue {
     private record Failure(String reason, long retryAt) {}
 
     private final MapArtCache cache;
+    private final MapArtColors colors;
     private final RequestPacer pacer;
     private final Executor executor;
     private final Consumer<Outcome> told;
@@ -96,15 +99,23 @@ public final class MapArtSendQueue {
 
     private final Map<String, Integer> conflicts = new HashMap<>();
     private @Nullable Job inFlight;
+    /** The picture whose colours are being read for its request, and them once read. */
+    private @Nullable String reading;
+
+    private byte @Nullable [] readColors;
+    private boolean readDone;
     private long notBefore = Long.MIN_VALUE;
     private boolean stopped;
 
     /**
+     * @param colors the pictures' colours
      * @param executor runs the answers' handling (the client thread)
      * @param told how each request went
      */
-    public MapArtSendQueue(MapArtCache cache, RequestPacer pacer, Executor executor, Consumer<Outcome> told) {
+    public MapArtSendQueue(
+            MapArtCache cache, MapArtColors colors, RequestPacer pacer, Executor executor, Consumer<Outcome> told) {
         this.cache = cache;
+        this.colors = colors;
         this.pacer = pacer;
         this.executor = executor;
         this.told = told;
@@ -202,9 +213,9 @@ public final class MapArtSendQueue {
         }
     }
 
-    /** No request on its way, and the pace and the retry wait allow the next. */
+    /** No request or read on its way, and the pace and the retry wait allow the next. */
     private boolean isFree(long now) {
-        return !stopped && inFlight == null && pacer.ready(now) && now >= notBefore;
+        return !stopped && inFlight == null && (reading == null || readDone) && pacer.ready(now) && now >= notBefore;
     }
 
     private void sendPicture(Job job, long now, Api api) {
@@ -214,15 +225,40 @@ public final class MapArtSendQueue {
             done(job);
             return;
         }
-        byte[] colors = cache.colors(job.id());
-        if (colors == null) {
+        byte[] found = colors.now(job.id());
+        if (found == null) {
+            if (!job.id().equals(reading)) {
+                read(job.id());
+            }
+            if (!readDone) {
+                // Read off this thread: sent at a tick once it came
+                return;
+            }
+            found = readColors;
+            reading = null;
+            readColors = null;
+        }
+        if (found == null) {
             fail(job, "Its picture is no longer on disk.", now + REFUSED_RETRY_MS);
             return;
         }
         Link link = picture.link();
-        MapArtReport report = MapArtReport.of(picture, link, colors);
+        MapArtReport report = MapArtReport.of(picture, link, found);
         request(job, now, api.picture(report.toJson()), published -> {
             cache.sent(job.id(), link, report.seen(), published, now);
+        });
+    }
+
+    /** Reads a picture's colours for its request; one read after another came back is a new one. */
+    private void read(String hash) {
+        reading = hash;
+        readColors = null;
+        readDone = false;
+        colors.get(hash, found -> {
+            if (hash.equals(reading)) {
+                readColors = found;
+                readDone = true;
+            }
         });
     }
 

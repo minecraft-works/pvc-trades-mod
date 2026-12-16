@@ -8,6 +8,8 @@ import java.util.concurrent.Executor;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -24,24 +26,52 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 
+import com.minecraftworks.pvctrades.client.hud.MapArtHud;
+import com.minecraftworks.pvctrades.client.hud.RouteHud;
+import com.minecraftworks.pvctrades.client.hud.WorldMarkerHud;
+import com.minecraftworks.pvctrades.client.mapart.MapArtController;
+import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
+import com.minecraftworks.pvctrades.client.shops.DealsController;
+import com.minecraftworks.pvctrades.client.shops.ShopReporter;
+import com.minecraftworks.pvctrades.client.sync.PlayerTravel;
+import com.minecraftworks.pvctrades.client.sync.SyncController;
+import com.minecraftworks.pvctrades.perf.WorkTimings;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlan;
+import com.minecraftworks.pvctrades.visit.ServerVisit;
 
 /** The client entrypoint: wires sync, the route display and {@code /pvctrades}. */
 public final class PvcTradesClient implements ClientModInitializer {
     public static final String MOD_ID = "pvctrades";
-    private static final int DEVICE_NAME_MAX = 40;
+    /** The longest device name the sync Worker accepts (MAX_DEVICE_NAME_CHARS, ContractConstantsTest). */
+    static final int DEVICE_NAME_MAX = 40;
+    /** With {@code -Dpvctrades.timings=true}, the timings are logged and started afresh this often: a minute. */
+    private static final int TIMINGS_LOG_TICKS = 20 * 60;
 
-    /** The mod as it runs, for the client game test (src/gametest). */
-    record Running(SyncController controller, DealsController deals, MapArtController mapArt, ModConfig config) {}
+    private static final Logger LOG = LoggerFactory.getLogger(MOD_ID);
 
-    static @Nullable Running running;
+    /** The mod as it runs, for Mod Menu's settings button and the client game test (src/gametest). */
+    public record Running(
+            SyncController controller,
+            DealsController deals,
+            MapArtController mapArt,
+            ModConfig config,
+            ServerVisit visit,
+            WorkTimings timings) {}
+
+    private static @Nullable Running running;
+
+    /** The mod as it runs; {@code null} before it initialised. */
+    public static @Nullable Running running() {
+        return running;
+    }
 
     @Override
     public void onInitializeClient() {
@@ -85,43 +115,120 @@ public final class PvcTradesClient implements ClientModInitializer {
         });
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> shops.opened(screen));
 
+        ServerVisit visit = new ServerVisit(() -> {
+            controller.left();
+            mapArt.left();
+        });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> {
+            visit.joined(handler);
             ServerData server = client.getCurrentServer();
             controller.joined(server == null ? null : server.ip, client.isSingleplayer());
         }));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-            controller.left();
-            mapArt.left();
-        }));
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mapArt.stop());
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            controller.tick(
-                    client.player == null ? null : position(client.player),
-                    client.getUser().getName(),
-                    client.player == null ? 0 : client.player.getYRot());
-            deals.tick(controller.isInTradeWorld(), client.player);
-            mapArt.tick(client);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            // Minecraft.disconnect empties the client thread's queue, so a queued leave may never run: the next tick
+            // then sees the connection gone (ServerVisit.ticked)
+            if (client.isSameThread()) {
+                visit.disconnected(handler);
+            } else {
+                client.execute(() -> visit.disconnected(handler));
+            }
         });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mapArt.stop());
+        WorkTimings timings = WorkTimings.system();
+        registerTick(timings, visit, controller, deals, mapArt);
         ClientCommandRegistrationCallback.EVENT.register(
                 (dispatcher, context) -> registerCommands(dispatcher, controller, mapArt, config));
+        registerHud(timings, controller, deals, mapArt, config);
+        running = new Running(controller, deals, mapArt, config, visit, timings);
+    }
+
+    /** The mod's work each tick; with {@code -Dpvctrades.timings=true} timed and logged every minute. */
+    private static void registerTick(
+            WorkTimings timings,
+            ServerVisit visit,
+            SyncController controller,
+            DealsController deals,
+            MapArtController mapArt) {
+        boolean logTimings = Boolean.getBoolean(WorkTimings.PROPERTY);
+        if (logTimings) {
+            timings.enable();
+        }
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            visit.ticked(client.getConnection());
+            tick(client, timings, controller, deals, mapArt);
+            if (logTimings && timings.count(WorkTimings.Group.TICK) >= TIMINGS_LOG_TICKS) {
+                LOG.info(timings.report());
+                timings.reset();
+            }
+        });
+    }
+
+    private static void registerHud(
+            WorkTimings timings,
+            SyncController controller,
+            DealsController deals,
+            MapArtController mapArt,
+            ModConfig config) {
         RouteHud panel = new RouteHud(controller, config);
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "route"), panel);
+        addHud("route", timed(timings, WorkTimings.Section.ROUTE_HUD, panel));
         // Above the panel: the marker looked at may be moved over it
-        HudElementRegistry.addLast(
-                Identifier.fromNamespaceAndPath(MOD_ID, "markers"),
-                new WorldMarkerHud(controller, panel, deals, config));
-        HudElementRegistry.addLast(
-                Identifier.fromNamespaceAndPath(MOD_ID, "map_art_progress"), new MapArtHud(mapArt, config, panel));
-        running = new Running(controller, deals, mapArt, config);
+        addHud(
+                "markers",
+                timed(timings, WorkTimings.Section.MARKER_HUD, new WorldMarkerHud(controller, panel, deals, config)));
+        addHud(
+                "map_art_progress",
+                timed(timings, WorkTimings.Section.MAP_ART_HUD, new MapArtHud(mapArt, config, panel)));
+    }
+
+    /** The mod's work of a tick, each part timed ({@link WorkTimings}: off unless asked for). */
+    private static void tick(
+            Minecraft client,
+            WorkTimings timings,
+            SyncController controller,
+            DealsController deals,
+            MapArtController mapArt) {
+        long started = timings.start(WorkTimings.Group.TICK);
+        LocalPlayer player = client.player;
+        // First the shop looked at, which the presence tells
+        deals.tick(controller.isInTradeWorld(), player);
+        timings.stop(WorkTimings.Section.DEALS, started);
+        started = timings.start(WorkTimings.Group.TICK);
+        controller.tick(
+                player == null ? null : position(player),
+                client.getUser().getName(),
+                player == null ? 0 : player.getYRot(),
+                player == null ? null : PlayerTravel.of(player),
+                deals.looked());
+        timings.stop(WorkTimings.Section.SYNC, started);
+        started = timings.start(WorkTimings.Group.TICK);
+        mapArt.tick(client);
+        timings.stop(WorkTimings.Section.MAP_ART, started);
+        timings.close(WorkTimings.Group.TICK);
+    }
+
+    private static void addHud(String id, HudElement element) {
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, id), element);
+    }
+
+    /** A HUD element whose drawing is timed; the frame's last one ({@link WorkTimings.Section#MAP_ART_HUD}) ends it. */
+    private static HudElement timed(WorkTimings timings, WorkTimings.Section section, HudElement element) {
+        return (graphics, delta) -> {
+            long started = timings.start(section.group());
+            element.render(graphics, delta);
+            timings.stop(section, started);
+            if (section == WorkTimings.Section.MAP_ART_HUD) {
+                timings.close(WorkTimings.Group.FRAME);
+            }
+        };
     }
 
     /** The player's place, in the protocol's world names. */
-    static Position position(LocalPlayer player) {
+    public static Position position(LocalPlayer player) {
         return new Position(player.getX(), player.getY(), player.getZ(), world(player.level()));
     }
 
     /** A level's world in the protocol's names. */
-    static String world(Level level) {
+    public static String world(Level level) {
         if (level.dimension().equals(Level.NETHER)) {
             return Position.NETHER;
         }

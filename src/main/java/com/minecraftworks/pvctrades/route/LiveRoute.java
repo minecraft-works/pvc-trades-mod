@@ -1,5 +1,7 @@
 package com.minecraftworks.pvctrades.route;
 
+import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +48,7 @@ public final class LiveRoute {
     private record Inputs(
             Map<String, JsonElement> cart, List<String> cartOrder, RoutePlan plan, Set<String> collected) {}
 
+    private final CartStops cartStops = new CartStops();
     private List<Stop> stops = List.of();
     private @Nullable Inputs inputs;
     private @Nullable Position plannedAt;
@@ -60,11 +63,11 @@ public final class LiveRoute {
      * @param player where the player is
      */
     public List<Stop> update(Map<String, JsonElement> cart, RoutePlan plan, Set<String> collected, Position player) {
-        Inputs next = new Inputs(Map.copyOf(cart), List.copyOf(cart.keySet()), plan, Set.copyOf(collected));
-        replanned = reason(next, player);
+        replanned = reason(cart, plan, collected, player);
         if (replanned != null) {
-            stops = RoutePlanner.openStops(cart, plan, collected, player);
-            inputs = next;
+            stops = RoutePlanner.openStops(cartStops.stops(cart), plan, collected, player);
+            // Copied only now: the route is updated every tick and plans again now and then
+            inputs = new Inputs(Map.copyOf(cart), List.copyOf(cart.keySet()), plan, Set.copyOf(collected));
             plannedAt = player;
         }
         return stops;
@@ -75,19 +78,20 @@ public final class LiveRoute {
         return replanned;
     }
 
-    private @Nullable Reason reason(Inputs next, Position player) {
+    private @Nullable Reason reason(
+            Map<String, JsonElement> cart, RoutePlan plan, Set<String> collected, Position player) {
         Inputs last = inputs;
         Position at = plannedAt;
         if (last == null || at == null) {
             return Reason.FIRST;
         }
-        if (!next.cart().equals(last.cart()) || !next.cartOrder().equals(last.cartOrder())) {
+        if (!cart.equals(last.cart()) || !inOrder(cart.keySet(), last.cartOrder())) {
             return Reason.CART;
         }
-        if (!next.collected().equals(last.collected())) {
+        if (!collected.equals(last.collected())) {
             return Reason.PROGRESS;
         }
-        if (!next.plan().equals(last.plan())) {
+        if (!plan.equals(last.plan())) {
             return Reason.PLAN;
         }
         if (!at.world().equals(player.world())) {
@@ -96,6 +100,25 @@ public final class LiveRoute {
         boolean moved =
                 Math.abs(player.x() - at.x()) > REPLAN_DISTANCE || Math.abs(player.z() - at.z()) > REPLAN_DISTANCE;
         return moved ? Reason.MOVED : null;
+    }
+
+    /** Whether the keys are these, in this order. */
+    private static boolean inOrder(Collection<String> keys, List<String> order) {
+        if (keys.size() != order.size()) {
+            return false;
+        }
+        Iterator<String> expected = order.iterator();
+        for (String key : keys) {
+            if (!key.equals(expected.next())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The cart's stops bought at least once, in its order (read once while the cart stays the same). */
+    public List<Stop> bought(Map<String, JsonElement> cart) {
+        return cartStops.bought(cart);
     }
 
     /** The open stops as last planned. */

@@ -1,0 +1,12 @@
+{
+  "type": "presence",
+  "player": "Steve",
+  "x": 101.5,
+  "y": 120,
+  "z": 198.25,
+  "world": "overworld",
+  "yaw": 92.5,
+  "travel": "elytra",
+  "speed": 29.5,
+  "look": { "x": 100, "y": 64, "z": 200, "world": "overworld" }
+}

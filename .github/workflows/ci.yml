@@ -1,13 +1,14 @@
 name: CI
 
 # Every push and pull request: format, static analysis, unit tests and coverage
-# (`gradlew build`), and the client game test in a real game. On main, a
-# mod_version that has no release yet is released: the tested jar goes to a
-# GitHub release (and to Modrinth when configured, see README).
+# (`gradlew build`), and the client game test in a real game. On main and on a
+# version branch (mc/<minecraft version>), a mod_version that has no release yet
+# for that line is released: the tested jar goes to a GitHub release (and to
+# Modrinth when configured, see README).
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'mc/**']
   pull_request:
   workflow_dispatch:
 
@@ -42,9 +43,24 @@ jobs:
         with:
           cache-provider: basic
 
-      # spotlessCheck, Error Prone + NullAway, -Xlint -Werror, unit tests, coverage floor
+      # The web repository's contract examples at the commit in contract.ref, for ContractDriftTest
+      - name: Read contract.ref
+        id: contract
+        run: echo "ref=$(tr -d '[:space:]' < contract.ref)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the web contract
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: minecraft-works/pvc-trades
+          ref: ${{ steps.contract.outputs.ref }}
+          path: web-contract
+          sparse-checkout: docs
+          persist-credentials: false
+
+      # spotlessCheck, Error Prone + NullAway, -Xlint -Werror, unit tests (the copied examples
+      # equal the web's), coverage floor
       - name: Build
-        run: ./gradlew build
+        run: .github/scripts/gradle.sh build -PwebDocs=web-contract/docs
 
       - name: Upload the mod
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -64,6 +80,9 @@ jobs:
 
   game-test:
     name: Client game test
+    # After the build job, so it starts from the Gradle cache that job saved instead of downloading every plugin
+    # and library again (the plugin portal now and then failed that, twice in a row)
+    needs: build
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -88,9 +107,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
 
-      # The remapped release jar in a real client: a world, a synced route, a stop ticked off
+      # The remapped release jar in a real client: a world, a synced route, a stop ticked off. The task
+      # fails unless the game test's last entrypoint wrote its "passed" file: the game may exit with 0
+      # after shutting down in the middle of a test
       - name: Run the client game test
-        run: ./gradlew runProductionClientGameTest
+        id: game-test
+        continue-on-error: true
+        # The task's own timeout (15 min) ends a game hung in Fabric's threads; this one is a backstop
+        timeout-minutes: 20
+        run: .github/scripts/gradle.sh runProductionClientGameTest -PgameTestTimingScale=2
+
+      # Client game tests can fail on GitHub Actions for reasons outside the mod (Fabric's docs warn of
+      # it; closing a world can deadlock, FabricMC/fabric-api#5655): one more try, with the first
+      # attempt's screenshots and logs kept (the task empties its run folder). Only a real failure of
+      # the first run retries (outcome failure: not cancelled)
+      - name: Keep the first attempt
+        if: steps.game-test.outcome == 'failure'
+        run: |
+          echo "::warning title=Client game test::The first attempt failed; trying once more. Its screenshots and logs are in the game-test artifact under game-test-attempt-1."
+          mkdir -p build/run/game-test-attempt-1
+          for dir in screenshots logs crash-reports; do
+            if [ -d "build/run/productionClientGameTest/$dir" ]; then
+              cp -r "build/run/productionClientGameTest/$dir" build/run/game-test-attempt-1/
+            fi
+          done
+
+      - name: Run the client game test again
+        if: steps.game-test.outcome == 'failure'
+        timeout-minutes: 20
+        run: .github/scripts/gradle.sh runProductionClientGameTest -PgameTestTimingScale=2
 
       - name: Upload screenshots and logs
         if: ${{ !cancelled() }}
@@ -101,12 +146,13 @@ jobs:
             build/run/productionClientGameTest/screenshots/
             build/run/productionClientGameTest/logs/
             build/run/productionClientGameTest/crash-reports/
+            build/run/game-test-attempt-1/
           if-no-files-found: warn
 
   release:
     name: Release
     needs: [build, game-test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/mc/'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -119,22 +165,31 @@ jobs:
         with:
           fetch-depth: 0
 
+      # main's tag is v<mod_version>; a version branch's is v<mod_version>+<minecraft_version>, so both
+      # lines can release the same mod_version
       - name: Is this version released?
         id: version
         run: |
           version=$(sed -n 's/^mod_version=//p' gradle.properties)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            echo "v$version is released already: raise mod_version in gradle.properties to release." >> "$GITHUB_STEP_SUMMARY"
+          tag="v$version"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            tag="$tag+$(sed -n 's/^minecraft_version=//p' gradle.properties)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag is released already: raise mod_version in gradle.properties to release." >> "$GITHUB_STEP_SUMMARY"
             echo "release=false" >> "$GITHUB_OUTPUT"
           else
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The previous release of this line: the first-parent history holds its own tags only (a version
+      # branch merges main in, so main's tags are reachable from it, but not along its first parents)
       - name: Changelog
         if: steps.version.outputs.release == 'true'
         run: |
-          previous=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          previous=$(git describe --tags --abbrev=0 --first-parent 2>/dev/null || true)
           {
             echo 'CHANGELOG<<EOF'
             git log --no-merges --format='- %s' ${previous:+$previous..}HEAD
@@ -170,3 +225,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+
+      # GitHub makes the newest release the latest one, which releases/latest links to: keep that main's
+      - name: Keep main's release the latest
+        if: steps.version.outputs.release == 'true' && github.ref != 'refs/heads/main'
+        run: |
+          latest=$(git tag --list 'v*' --sort=-v:refname | grep -v '+' | head -n 1)
+          gh release edit "$latest" --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

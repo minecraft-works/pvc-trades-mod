@@ -24,7 +24,7 @@ class MapArtNoticeTest {
     private MapArtCache cache;
 
     private List<String> pictures(int count) {
-        cache = new MapArtCache(folder, Runnable::run);
+        cache = Caches.open(folder);
         List<String> hashes = new ArrayList<>();
         for (int seed = 1; seed <= count; seed++) {
             byte[] colors = new byte[MapColors.SIZE];

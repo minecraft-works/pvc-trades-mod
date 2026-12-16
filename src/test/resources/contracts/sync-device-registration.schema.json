@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-device-registration.schema.json",
+  "title": "Body of POST /accounts and POST /pairing/claim",
+  "$comment": "Generated from src/contracts/sync-devices.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "kind": {
+      "enum": [
+        "web",
+        "mod"
+      ],
+      "type": "string"
+    },
+    "code": {
+      "type": "string",
+      "maxLength": 20
+    }
+  },
+  "required": [
+    "name",
+    "kind"
+  ]
+}

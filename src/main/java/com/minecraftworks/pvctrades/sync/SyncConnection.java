@@ -27,7 +27,10 @@ public final class SyncConnection {
 
     private static final long PING_SECONDS = 50;
     private static final long MAX_BACKOFF_MS = 60_000;
-    private static final String PING = "{\"type\":\"ping\"}";
+    /** Closing waits this long at most for the messages being sent. */
+    private static final long CLOSE_WAIT_SECONDS = 2;
+    /** Keeps the connection open between messages; the server answers {@code pong}. */
+    static final String PING = "{\"type\":\"ping\"}";
 
     /** Connection events, called on the executor given to the constructor. */
     public interface Events {
@@ -84,7 +87,10 @@ public final class SyncConnection {
         cancelTimers();
         WebSocket open = socket;
         if (open != null) {
-            close(open, "bye");
+            // After what is being sent, such as the presence that says the player left
+            CompletableFuture<?> unused = sending.handle((ignored, error) -> null)
+                    .completeOnTimeout(null, CLOSE_WAIT_SECONDS, TimeUnit.SECONDS)
+                    .thenRun(() -> close(open, "bye"));
             socket = null;
         }
     }

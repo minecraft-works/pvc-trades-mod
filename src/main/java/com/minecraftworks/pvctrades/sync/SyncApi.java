@@ -77,13 +77,10 @@ public final class SyncApi {
 
     /** Joins the account of a pairing code ({@code POST /pairing/claim}). */
     public CompletableFuture<Credentials> claim(String code, String deviceName) {
-        JsonObject body = new JsonObject();
-        body.addProperty("code", code);
-        body.addProperty("name", deviceName);
-        body.addProperty("kind", "mod");
         HttpRequest request = request("pairing/claim")
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        claimBody(code, deviceName).toString()))
                 .build();
         return http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
             if (response.statusCode() != 201) {
@@ -93,6 +90,15 @@ public final class SyncApi {
             return new Credentials(
                     json.get("token").getAsString(), json.get("deviceId").getAsString());
         });
+    }
+
+    /** The body of {@code POST /pairing/claim}: {@code { code, name, kind: "mod" }}. */
+    static JsonObject claimBody(String code, String deviceName) {
+        JsonObject body = new JsonObject();
+        body.addProperty("code", code);
+        body.addProperty("name", deviceName);
+        body.addProperty("kind", "mod");
+        return body;
     }
 
     /** Removes a device from the account ({@code DELETE /devices/<id>}); its token stops working. */
