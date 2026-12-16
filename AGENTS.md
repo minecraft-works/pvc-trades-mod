@@ -200,9 +200,13 @@ changelog from the commit subjects) and to Modrinth when `modrinth_project` is
 set and the `MODRINTH_TOKEN` secret exists. Releasing is raising
 `mod_version` (semantic versioning; the jar version is
 `<mod_version>+<minecraft_version>`). The previous Minecraft version stays buildable on a
-branch `mc/<version>` (`mc/1.21.11`: the 0.4.x releases); CI releases only from `main`.
-Backports: `git cherry-pick -x`; a main-only commit carries a `Backport: no` trailer;
-`backport-check.yml` lists commits that don't apply on `mc/1.21.11` (ADR 0001 in `docs/adr/`).
+branch `mc/<version>` (`mc/1.21.11`), which releases the same `mod_version` for its
+Minecraft version: CI on that branch tags it `v<version>+<minecraft_version>` and keeps
+main's release the latest on GitHub. Backports: merge `main` into the branch
+(`git merge main`, resolving to that version's names, then build and game-test it; one
+release, many commits), or `git cherry-pick -x` a single fix; a main-only commit carries
+a `Backport: no` trailer; `backport-check.yml` lists main's commits since the last merge
+that don't apply on `mc/1.21.11` (ADR 0001 in `docs/adr/`).
 
 ## Git
 

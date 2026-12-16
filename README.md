@@ -228,7 +228,8 @@ Download `pvc-trades-mod-<version>+26.2.jar` from the
 [releases](https://github.com/minecraft-works/pvc-trades-mod/releases) and
 put it, with [Fabric API](https://modrinth.com/mod/fabric-api) for 26.2, in your
 `mods` folder (Fabric Loader 0.18.4 or newer, Java 25). For Minecraft 1.21.11, take
-a 0.4.x release (`+1.21.11`); the branch `mc/1.21.11` builds it.
+the release of the same version for 1.21.11 (`+1.21.11`, tag `v<version>+1.21.11`);
+the branch `mc/1.21.11` builds it.
 
 ## Build
 
@@ -261,7 +262,8 @@ in `contract.ref`.
 
 Every push and pull request is built and tested, including a game test in a
 real client. Raising `mod_version` in `gradle.properties` on `main` releases
-it: CI publishes the tested jar as a GitHub release. To publish to Modrinth
+it: CI publishes the tested jar as a GitHub release. The same version on
+`mc/1.21.11` releases the 1.21.11 jar (tag `v<version>+1.21.11`). To publish to Modrinth
 too, create the project there, set `modrinth_project` in `gradle.properties`
 and add a `MODRINTH_TOKEN` repository secret (a Modrinth personal access
 token with the "Create versions" scope).
