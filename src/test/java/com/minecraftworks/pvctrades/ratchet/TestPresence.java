@@ -19,7 +19,8 @@ import com.minecraftworks.pvctrades.ratchet.JavaSource.Measured;
  */
 final class TestPresence {
     /** The packages without Minecraft classes, unit tested (AGENTS.md); their sub-packages too. */
-    static final List<String> PURE_PACKAGES = List.of("sync", "route", "deals", "report", "mapart", "marker", "visit");
+    static final List<String> PURE_PACKAGES =
+            List.of("sync", "route", "deals", "report", "mapart", "collect", "marker", "visit");
 
     static final String BASELINE = "ratchets/test-presence-baseline.json";
 
