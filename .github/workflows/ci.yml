@@ -219,9 +219,10 @@ jobs:
           name: mod-jar
           path: build/libs
 
+      # Through the retry wrapper: resolving Loom's dependencies can meet Maven Central's 429 here too
       - name: Publish
         if: steps.version.outputs.release == 'true'
-        run: ./gradlew publishMods -x remapJar
+        run: .github/scripts/gradle.sh publishMods -x remapJar
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
