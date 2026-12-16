@@ -25,7 +25,13 @@
     "MAX_GROUP_BYTES": 81920,
     "MAX_SEEN_PLACES": 32,
     "MAX_PLACES_PER_PICTURE": 10,
-    "PLACE_NEAR_BLOCKS": 8
+    "PLACE_NEAR_BLOCKS": 8,
+    "MAX_COLLECTABLES_PER_REPORT": 10,
+    "MAX_COLLECTABLES_BYTES": 49152,
+    "MAX_LORE_LINES": 16,
+    "MAX_LORE_LINE_CHARS": 256,
+    "MAX_PLACES_PER_COLLECTABLE": 10,
+    "MAX_COLLECTABLES": 5000
   },
   "COLLECTION_LIMITS": {
     "cart": 60,
@@ -61,5 +67,98 @@
     "minecart",
     "horse",
     "ride"
-  ]
+  ],
+  "SERVER_ITEM_RULES": {
+    "MAX_LEVELS": {
+      "aqua_affinity": 1,
+      "bane_of_arthropods": 5,
+      "binding_curse": 1,
+      "blast_protection": 4,
+      "breach": 4,
+      "channeling": 1,
+      "density": 5,
+      "depth_strider": 3,
+      "efficiency": 5,
+      "feather_falling": 4,
+      "fire_aspect": 2,
+      "fire_protection": 4,
+      "flame": 1,
+      "fortune": 3,
+      "frost_walker": 2,
+      "impaling": 5,
+      "infinity": 1,
+      "knockback": 2,
+      "looting": 3,
+      "loyalty": 3,
+      "luck_of_the_sea": 3,
+      "lunge": 3,
+      "lure": 3,
+      "mending": 1,
+      "multishot": 1,
+      "piercing": 4,
+      "power": 5,
+      "projectile_protection": 4,
+      "protection": 4,
+      "punch": 2,
+      "quick_charge": 3,
+      "respiration": 3,
+      "riptide": 3,
+      "sharpness": 5,
+      "silk_touch": 1,
+      "smite": 5,
+      "soul_speed": 3,
+      "sweeping_edge": 3,
+      "swift_sneak": 3,
+      "thorns": 3,
+      "unbreaking": 3,
+      "vanishing_curse": 1,
+      "wind_burst": 3
+    },
+    "GEAR_TYPES": [
+      "BOW",
+      "CROSSBOW",
+      "TRIDENT",
+      "MACE",
+      "FISHING_ROD",
+      "SHEARS",
+      "ELYTRA",
+      "SHIELD"
+    ],
+    "GEAR_ENDINGS": [
+      "_SWORD",
+      "_AXE",
+      "_PICKAXE",
+      "_SHOVEL",
+      "_HOE",
+      "_SPEAR",
+      "_HELMET",
+      "_CHESTPLATE",
+      "_LEGGINGS",
+      "_BOOTS"
+    ],
+    "ENCHANTABLE_TYPES": [
+      "FLINT_AND_STEEL",
+      "BRUSH",
+      "ENCHANTED_BOOK",
+      "CARVED_PUMPKIN",
+      "WOLF_ARMOR",
+      "COMPASS",
+      "RECOVERY_COMPASS"
+    ],
+    "ENCHANTABLE_ENDINGS": [
+      "_HORSE_ARMOR",
+      "_ON_A_STICK",
+      "_HEAD",
+      "_SKULL"
+    ],
+    "LEFT_OUT_TYPES": [
+      "FILLED_MAP",
+      "WRITTEN_BOOK"
+    ],
+    "LEFT_OUT_ENDINGS": [
+      "SHULKER_BOX",
+      "BUNDLE"
+    ]
+  },
+  "COLLECTABLES_VERSION": 1
 }
