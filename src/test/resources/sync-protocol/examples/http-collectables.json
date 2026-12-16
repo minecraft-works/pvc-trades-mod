@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "type": "BROWN_DYE",
+      "name": "Nerchius Poop",
+      "lore": [
+        "§5Pray to our only lord N§kerchius"
+      ],
+      "enchant": {
+        "minecraft:vanishing_curse": 1
+      },
+      "seen": {
+        "x": 812,
+        "y": 70,
+        "z": -1204,
+        "world": "overworld"
+      }
+    },
+    {
+      "type": "PAPER",
+      "name": "Playtime Certificate",
+      "lore": [
+        "§7Awarded for 100 hours on PeacefulVanilla"
+      ],
+      "enchant": {
+        "minecraft:infinity": 1
+      }
+    }
+  ]
+}
