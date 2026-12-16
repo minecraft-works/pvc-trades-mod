@@ -1,0 +1,24 @@
+{
+  "type": "welcome",
+  "deviceId": "dGhpcyBpcyBhbg",
+  "rev": 45,
+  "full": true,
+  "applied": [],
+  "watchers": 0,
+  "entries": [
+    {
+      "c": "watchlist",
+      "k": "beacon",
+      "v": {
+        "addedAt": 1796735000000
+      }
+    },
+    {
+      "c": "notes",
+      "k": "shop:100,64,200,overworld",
+      "v": {
+        "text": "Restocks on Sundays"
+      }
+    }
+  ]
+}

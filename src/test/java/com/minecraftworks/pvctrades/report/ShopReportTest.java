@@ -12,6 +12,7 @@ import java.util.Map;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.route.Position;
@@ -56,6 +57,7 @@ class ShopReportTest {
     @Test
     void writesTheProtocolsExample() {
         assertEquals(Examples.json("http-shop"), megatron().toJson());
+        Contracts.assertValid("reported-shop", megatron().toJson());
         assertEquals("Megatron (2 trades)", megatron().describe());
     }
 
@@ -87,6 +89,7 @@ class ShopReportTest {
         assertEquals(999, result.get("amount").getAsInt());
         assertFalse(trade.getAsJsonArray("costs").get(1).getAsJsonObject().has("lore"));
         assertEquals("s".repeat(80) + " (1 trade)", report.describe());
+        Contracts.assertValid("reported-shop", json);
     }
 
     @Test
@@ -108,7 +111,13 @@ class ShopReportTest {
         int sent = many.toJson().getAsJsonArray("trades").size();
         JsonObject lone = one.toJson().getAsJsonArray("trades").get(0).getAsJsonObject();
 
-        assertTrue(many.toJson().toString().getBytes(StandardCharsets.UTF_8).length <= 16_384);
+        int limit = Contracts.constants()
+                .getAsJsonObject("SYNC_LIMITS")
+                .get("MAX_MESSAGE_BYTES")
+                .getAsInt();
+        assertTrue(many.toJson().toString().getBytes(StandardCharsets.UTF_8).length <= limit);
+        Contracts.assertValid("reported-shop", many.toJson());
+        Contracts.assertValid("reported-shop", one.toJson());
         assertTrue(sent > 1 && sent < 40);
         assertEquals("Big (" + sent + " trades)", many.describe());
         assertFalse(lone.getAsJsonObject("result").has("lore"));

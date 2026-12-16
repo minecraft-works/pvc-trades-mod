@@ -12,7 +12,7 @@
 	"environment": "client",
 	"entrypoints": {
 		"client": ["com.minecraftworks.pvctrades.PvcTradesClient"],
-		"modmenu": ["com.minecraftworks.pvctrades.ModMenuIntegration"]
+		"modmenu": ["com.minecraftworks.pvctrades.client.screen.ModMenuIntegration"]
 	},
 	"depends": {
 		"fabricloader": ">=0.17.0",

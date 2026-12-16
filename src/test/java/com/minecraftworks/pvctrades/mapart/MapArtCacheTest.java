@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -40,7 +41,7 @@ class MapArtCacheTest {
     }
 
     private MapArtCache cache() {
-        return new MapArtCache(folder, Runnable::run);
+        return Caches.open(folder);
     }
 
     @Test
@@ -65,8 +66,8 @@ class MapArtCacheTest {
         assertEquals(FRAME, kept.seen());
         assertEquals(Picture.State.NEW, kept.state());
         assertEquals(hash, again.byMapId(4712).hash());
-        assertArrayEquals(sunset, again.colors(hash));
-        assertNull(again.colors("0".repeat(64)));
+        assertArrayEquals(sunset, Caches.read(again, folder, hash));
+        assertNull(Caches.read(again, folder, "0".repeat(64)));
     }
 
     @Test
@@ -192,7 +193,7 @@ class MapArtCacheTest {
 
     @Test
     void pastItsLimitTheOldestUnlinkedPicturesGo() {
-        MapArtCache cache = new MapArtCache(folder, Runnable::run, 3);
+        MapArtCache cache = Caches.open(folder, 3);
         byte[] linked = picture(10);
         cache.see(sighting(linked, 10, "", FRAME), linked, 0);
         cache.offer(10, Link.map(SHOP, "Kept", Link.Source.TRADE), 0);
@@ -203,7 +204,7 @@ class MapArtCacheTest {
 
         List<Picture> kept = cache.pictures();
 
-        assertEquals(3, cache.size());
+        assertEquals(3, kept.size());
         assertEquals(
                 List.of(MapColors.hash(picture(14)), MapColors.hash(picture(13)), MapColors.hash(linked)),
                 kept.stream().map(Picture::hash).toList());
@@ -239,9 +240,9 @@ class MapArtCacheTest {
 
     @Test
     void namesAServersFolderSafely() {
-        assertEquals("play.peacefulvanilla.club_25565", MapArtCache.folderName(" Play.PeacefulVanilla.club:25565"));
-        assertEquals("server", MapArtCache.folderName(".."));
-        assertEquals("_etc_passwd", MapArtCache.folderName("/etc/passwd"));
+        assertEquals("play.peacefulvanilla.club_25565", MapArtFiles.folderName(" Play.PeacefulVanilla.club:25565"));
+        assertEquals("server", MapArtFiles.folderName(".."));
+        assertEquals("_etc_passwd", MapArtFiles.folderName("/etc/passwd"));
     }
 
     @Test
@@ -252,5 +253,32 @@ class MapArtCacheTest {
 
         Files.writeString(folder.resolve("index.json"), "{\"v\":2}");
         assertTrue(cache().pictures().isEmpty());
+    }
+
+    @Test
+    void sightingsAndFramesChangeNothingToSend() {
+        MapArtCache cache = cache();
+        byte[] sunset = picture(1);
+        cache.see(sighting(sunset, 4711, "Sunset", FRAME), sunset, 1_000);
+        long sending = cache.sendRevision();
+        long shown = cache.revision();
+        List<Picture> pictures = cache.pictures();
+
+        // Seen elsewhere, a minute later, by another map id; its frame remembered
+        Picture.Seen other = new Picture.Seen(Picture.Kind.FRAME, 9, 70, 9, Position.OVERWORLD);
+        cache.see(sighting(sunset, 4712, "Sunset", other), sunset, 1_000 + MapArtCache.LAST_SEEN_STEP_MS);
+        cache.rememberFrame(
+                new FrameMemory.Frame(Position.OVERWORLD, 9, 70, 9, "north", 0, MapColors.hash(sunset), 4712, "", 0),
+                1_000);
+        assertEquals(sending, cache.sendRevision());
+        assertTrue(cache.revision() > shown, "the list shows where it was seen");
+        assertSame(pictures, cache.pictures(), "the same pictures: not listed again");
+
+        byte[] moon = picture(2);
+        cache.see(sighting(moon, 4713, "", BAG), moon, 2_000);
+        assertTrue(cache.sendRevision() > sending);
+        assertEquals(
+                List.of(MapColors.hash(moon), MapColors.hash(sunset)),
+                cache.pictures().stream().map(Picture::hash).toList());
     }
 }

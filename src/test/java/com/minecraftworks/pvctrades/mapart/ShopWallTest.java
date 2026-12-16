@@ -254,7 +254,7 @@ class ShopWallTest {
 
     @Test
     void namesOfPlacesAloneMakeAPictureOfTheMapsHangingTogether() {
-        cache = new MapArtCache(folder, Runnable::run);
+        cache = Caches.open(folder);
         String topLeft = collect("Top_left", 1, -91, 68, onPlain(1, WHITE));
         String topRight = collect("Top_right", 2, -92, 68, onPlain(2, WHITE));
         String midLeft = collect("Mid_left", 3, -91, 67, onPlain(3, WHITE));
@@ -283,7 +283,7 @@ class ShopWallTest {
         assertEquals(new NameHints.Hint("RickMap", NameHints.Scheme.GRID, 0, 2), NameHints.of("RickMap: Bottom Left"));
         assertEquals(new NameHints.Hint("RickMap", NameHints.Scheme.GRID, 2, 0), NameHints.of("RickMap:Top Right"));
         assertEquals("rickmap", NameHints.series("RickMap: Top Left"));
-        cache = new MapArtCache(folder, Runnable::run);
+        cache = Caches.open(folder);
         // In the art district, each about 3 × 3 blocks large and blocks apart: as display entities, places to visit
         String topLeft = collect("RickMap: Top Left", 41_001, 47, 70, onPlain(1, WHITE));
         String topRight = collect("RickMap: Top Right", 41_002, 51, 70, onPlain(2, WHITE));
@@ -305,7 +305,7 @@ class ShopWallTest {
 
     @Test
     void namesThatSayTheWholeGridWinOverAWallThatHangsItOtherwise() {
-        cache = new MapArtCache(folder, Runnable::run);
+        cache = Caches.open(folder);
         // In the shop they hang side by side; their names say 0-0 over 0-1
         String top = collect("0-0 MOON GALAXY", 28_646, -69, 53, cut(10, 0, 0));
         String bottom = collect("0-1 MOON GALAXY", 28_689, -68, 53, cut(10, 0, 1));
@@ -324,14 +324,12 @@ class ShopWallTest {
                 new PieceDetector.Found(sideBySide, "MOON GALAXY", -69, 53, 70), Position.OVERWORLD, 2_000));
         assertEquals(Piece.Source.NAME, cache.pieces().getFirst().source());
         cache.save();
-        assertTrue(new MapArtCache(folder, Runnable::run)
-                .piece(byNames.layout().key())
-                .namesDecide());
+        assertTrue(Caches.open(folder).piece(byNames.layout().key()).namesDecide());
     }
 
     @Test
     void aFrameThatWasEmptyMakesTheWallWholeWhenItsMapComes() {
-        cache = new MapArtCache(folder, Runnable::run);
+        cache = Caches.open(folder);
         byte[] tl = cut(11, 0, 0);
         byte[] tr = cut(11, 1, 0);
         byte[] bl = cut(11, 0, 1);

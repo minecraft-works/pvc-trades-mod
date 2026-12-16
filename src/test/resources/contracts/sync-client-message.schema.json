@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-client-message.schema.json",
+  "title": "A message a device sends over the sync WebSocket",
+  "$comment": "Generated from src/contracts/sync-messages.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "hello"
+        },
+        "v": {
+          "const": 1
+        },
+        "token": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "since": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "type",
+        "v",
+        "token"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "ops"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "c": {
+                "enum": [
+                  "cart",
+                  "route",
+                  "progress",
+                  "watchlist",
+                  "hidden",
+                  "prefs"
+                ],
+                "type": "string"
+              },
+              "k": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "v": {}
+            },
+            "required": [
+              "c",
+              "k"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "ops"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "presence"
+        },
+        "player": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "gone": {
+          "const": true
+        }
+      },
+      "required": [
+        "type",
+        "player",
+        "gone"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "presence"
+        },
+        "player": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "world": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "yaw": {
+          "type": "number"
+        },
+        "travel": {
+          "type": "string",
+          "pattern": "^[a-z_]{1,32}$"
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "look": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "integer",
+              "minimum": -30000000,
+              "maximum": 30000000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": -64,
+              "maximum": 320
+            },
+            "z": {
+              "type": "integer",
+              "minimum": -30000000,
+              "maximum": 30000000
+            },
+            "world": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z",
+            "world"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "player",
+        "x",
+        "y",
+        "z",
+        "world"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "ping"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  ]
+}

@@ -2,6 +2,8 @@ package com.minecraftworks.pvctrades.mapart;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -81,6 +83,11 @@ public final class NameHints {
     private static final Map<String, Integer> COLUMNS = Map.of(
             "L", 0, "C", 1, "M", 1, "R", 2, "LEFT", 0, "MIDDLE", 1, "MID", 1, "CENTER", 1, "CENTRE", 1, "RIGHT", 2);
 
+    /** Names read, with what they say (any thread: the map art list reads names too). */
+    private static final Map<String, Optional<Hint>> READ = new ConcurrentHashMap<>();
+    /** Names kept read: as many as the pictures a cache keeps. */
+    static final int MAX_READ = MapArtCache.MAX_PICTURES;
+
     private NameHints() {}
 
     /**
@@ -106,8 +113,18 @@ public final class NameHints {
         return (series.isEmpty() && hint == null ? base : series).toLowerCase(Locale.ROOT);
     }
 
-    /** Where a name says its map goes; {@code null} when it says nothing. */
+    /**
+     * Where a name says its map goes; {@code null} when it says nothing. Read once per name: a look at the names reads
+     * every picture's (thousands, each through a dozen patterns), and the names rarely change.
+     */
     public static @Nullable Hint of(String name) {
+        if (READ.size() > MAX_READ) {
+            READ.clear();
+        }
+        return READ.computeIfAbsent(name, key -> Optional.ofNullable(read(key))).orElse(null);
+    }
+
+    private static @Nullable Hint read(String name) {
         String text = name.strip();
         Matcher matcher = ROW_COLUMN.matcher(text);
         if (matcher.matches()) {
