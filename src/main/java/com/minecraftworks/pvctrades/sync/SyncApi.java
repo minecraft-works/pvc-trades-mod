@@ -162,6 +162,15 @@ public final class SyncApi {
         return publish("map-art/bundles", token, bundles);
     }
 
+    /**
+     * Tells the server's items the player saw ({@code POST /collectables}, game mods only).
+     *
+     * @return true when published, false when they wait for review (202)
+     */
+    public CompletableFuture<Boolean> reportCollectables(String token, JsonObject items) {
+        return publish("collectables", token, items);
+    }
+
     /** A report that is published (204) or waits for review (202). */
     private CompletableFuture<Boolean> publish(String path, String token, JsonObject body) {
         HttpRequest request = request(path)

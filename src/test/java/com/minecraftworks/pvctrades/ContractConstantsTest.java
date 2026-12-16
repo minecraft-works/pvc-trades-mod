@@ -13,6 +13,9 @@ import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.collect.CollectableQueue;
+import com.minecraftworks.pvctrades.collect.SeenItem;
+import com.minecraftworks.pvctrades.collect.ServerItems;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtBundleReport;
@@ -93,5 +96,32 @@ class ContractConstantsTest {
         long period = rate.get("periodSeconds").getAsLong() * MS_PER_SECOND;
         assertTrue(period / RequestPacer.GAP_MS <= rate.get("limit").getAsLong(), "more requests than the limit");
         assertTrue(RequestPacer.TOO_MANY_WAIT_MS >= period, "a 429 waits less than the limit's period");
+    }
+
+    @Test
+    void theServersItemsAreTheWebsitesAndKeepWithinItsLimits() {
+        JsonObject rules = constants.getAsJsonObject("SERVER_ITEM_RULES");
+        JsonObject levels = rules.getAsJsonObject("MAX_LEVELS");
+        assertEquals(levels.keySet(), ServerItems.MAX_LEVELS.keySet());
+        levels.entrySet()
+                .forEach(level -> assertEquals(
+                        level.getValue().getAsInt(), ServerItems.MAX_LEVELS.get(level.getKey()), level.getKey()));
+        assertEquals(strings(rules, "GEAR_TYPES"), ServerItems.GEAR_TYPES);
+        assertEquals(strings(rules, "GEAR_ENDINGS"), ServerItems.GEAR_ENDINGS);
+        assertEquals(strings(rules, "ENCHANTABLE_TYPES"), ServerItems.ENCHANTABLE_TYPES);
+        assertEquals(strings(rules, "ENCHANTABLE_ENDINGS"), ServerItems.ENCHANTABLE_ENDINGS);
+        assertEquals(strings(rules, "LEFT_OUT_TYPES"), ServerItems.LEFT_OUT_TYPES);
+        assertEquals(strings(rules, "LEFT_OUT_ENDINGS"), ServerItems.LEFT_OUT_ENDINGS);
+
+        assertEquals(limits.get("MAX_COLLECTABLES_PER_REPORT").getAsInt(), CollectableQueue.MAX_PER_REQUEST);
+        assertEquals(limits.get("MAX_LORE_LINES").getAsInt(), SeenItem.MAX_LORE_LINES);
+        assertEquals(limits.get("MAX_LORE_LINE_CHARS").getAsInt(), SeenItem.MAX_LORE_CHARS);
+        assertEquals(limits.get("MAX_COLLECTABLES_BYTES").getAsInt(), CollectableQueue.MAX_BYTES);
+    }
+
+    private static List<String> strings(JsonObject object, String key) {
+        return object.getAsJsonArray(key).asList().stream()
+                .map(JsonElement::getAsString)
+                .toList();
     }
 }

@@ -68,6 +68,7 @@ class ContractSchemaTest {
             Map.entry("http-map-art-piece", "map-art-piece"),
             Map.entry("http-map-art-seen", "map-art-seen"),
             Map.entry("http-map-art-bundles", "map-art-bundles"),
+            Map.entry("http-collectables", "collectables-report"),
             Map.entry("http-shop", "reported-shop"));
 
     /** Examples of a newer device or server, which this version's schema refuses. */
@@ -95,7 +96,7 @@ class ContractSchemaTest {
             "map-art/example-index.json", "map-art-index");
 
     /** Schemas of what the mod neither sends nor reads. */
-    private static final Set<String> UNUSED = Set.of("map-art-groups");
+    private static final Set<String> UNUSED = Set.of("map-art-groups", "collectables-index");
 
     @TestFactory
     Stream<DynamicTest> everyExampleFollowsItsSchema() {
