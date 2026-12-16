@@ -129,5 +129,26 @@ Revisit (and then prefer Stonecutter to Preprocessor) when any of these holds:
 - The review integration (map art split, game test split, the `client/`
   packages) is a large catch-up for `mc/1.21.11`; backporting it soon after it
   reaches `main`, in order, keeps later backports clean.
-- When PeacefulVanilla stops taking 1.21.11 clients, tag the last 0.4.x,
-  archive the branch and delete the workflow.
+- When PeacefulVanilla stops taking 1.21.11 clients, keep the line's last
+  release, archive the branch and delete the workflow.
+
+## Amendment (2026-12-16): catch up by merging main
+
+The catch-up after 0.6.0 (57 commits, the review's splits and the `client/`
+packages among them) was not cherry-picked: `main` was merged into
+`mc/1.21.11` instead. The merge's tree is `main` with the 26.2 port
+(`ff3a108`) reverted, which Git carried into the moved files on its own
+(6 conflicts), the remaining 26.2 names renamed back (the list in the
+`minecraft-update` skill) and Java 22's `_` variables named `unused`; then
+built and game-tested on 1.21.11. The port stays reverted in later merges,
+since a merge only brings what `main` changed since the previous one.
+
+- A catch-up is `git merge main` on the version branch, resolved to that
+  version's names; a single fix can still be cherry-picked with `-x`. The
+  backport check needs no change: it tries `main`'s commits since the merge
+  base, which is the last merged `main`.
+- Both lines release the same `mod_version`: CI on `mc/<version>` tags
+  `v<mod_version>+<minecraft_version>` (main keeps `v<mod_version>`) and sets
+  main's newest release back as GitHub's latest, so `releases/latest` stays
+  the 26.2 jar. The changelog runs from the line's previous tag along the
+  first parents. 1.21.11 went from 0.4.2 to 0.6.0.

@@ -287,7 +287,8 @@ publishMods {
 		accessToken = providers.environmentVariable('GITHUB_TOKEN')
 		repository = providers.environmentVariable('GITHUB_REPOSITORY').orElse('minecraft-works/pvc-trades-mod')
 		commitish = providers.environmentVariable('GITHUB_SHA').orElse('main')
-		tagName = "v${project.mod_version}"
+		// CI's tag for this line: v<mod_version> on main, v<mod_version>+<minecraft_version> on a version branch
+		tagName = providers.environmentVariable('RELEASE_TAG').orElse("v${project.mod_version}")
 	}
 
 	// An unset secret arrives as an empty variable

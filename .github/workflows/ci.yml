@@ -1,13 +1,14 @@
 name: CI
 
 # Every push and pull request: format, static analysis, unit tests and coverage
-# (`gradlew build`), and the client game test in a real game. On main, a
-# mod_version that has no release yet is released: the tested jar goes to a
-# GitHub release (and to Modrinth when configured, see README).
+# (`gradlew build`), and the client game test in a real game. On main and on a
+# version branch (mc/<minecraft version>), a mod_version that has no release yet
+# for that line is released: the tested jar goes to a GitHub release (and to
+# Modrinth when configured, see README).
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'mc/**']
   pull_request:
   workflow_dispatch:
 
@@ -151,7 +152,7 @@ jobs:
   release:
     name: Release
     needs: [build, game-test]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/mc/'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -164,22 +165,31 @@ jobs:
         with:
           fetch-depth: 0
 
+      # main's tag is v<mod_version>; a version branch's is v<mod_version>+<minecraft_version>, so both
+      # lines can release the same mod_version
       - name: Is this version released?
         id: version
         run: |
           version=$(sed -n 's/^mod_version=//p' gradle.properties)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            echo "v$version is released already: raise mod_version in gradle.properties to release." >> "$GITHUB_STEP_SUMMARY"
+          tag="v$version"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            tag="$tag+$(sed -n 's/^minecraft_version=//p' gradle.properties)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag is released already: raise mod_version in gradle.properties to release." >> "$GITHUB_STEP_SUMMARY"
             echo "release=false" >> "$GITHUB_OUTPUT"
           else
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The previous release of this line: the first-parent history holds its own tags only (a version
+      # branch merges main in, so main's tags are reachable from it, but not along its first parents)
       - name: Changelog
         if: steps.version.outputs.release == 'true'
         run: |
-          previous=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          previous=$(git describe --tags --abbrev=0 --first-parent 2>/dev/null || true)
           {
             echo 'CHANGELOG<<EOF'
             git log --no-merges --format='- %s' ${previous:+$previous..}HEAD
@@ -215,3 +225,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+
+      # GitHub makes the newest release the latest one, which releases/latest links to: keep that main's
+      - name: Keep main's release the latest
+        if: steps.version.outputs.release == 'true' && github.ref != 'refs/heads/main'
+        run: |
+          latest=$(git tag --list 'v*' --sort=-v:refname | grep -v '+' | head -n 1)
+          gh release edit "$latest" --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
