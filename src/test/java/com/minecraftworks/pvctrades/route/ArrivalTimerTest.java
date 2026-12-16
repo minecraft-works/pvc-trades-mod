@@ -68,6 +68,31 @@ class ArrivalTimerTest {
     }
 
     @Test
+    void aStopUntickedWhileThePlayerIsThereStaysOpenUntilTheyHaveBeenAway() {
+        update(THERE, Set.of("elytra"), 0);
+        // Unticked on the website two seconds into the visit: never reached by standing on
+        update(THERE, Set.of("elytra"), 2_000);
+        assertEquals(List.of(), update(THERE, 2_100));
+        assertEquals(-1, timer.remaining("elytra", 2_100));
+        assertEquals(List.of(), update(THERE, 30_000));
+
+        // Away once, then the five seconds again
+        update(AWAY, 31_000);
+        update(THERE, 32_000);
+        assertEquals(List.of(), update(THERE, 36_900));
+        assertEquals(List.of("elytra"), update(THERE, 37_000));
+    }
+
+    @Test
+    void aStopUntickedWhileThePlayerIsAwayIsReachedAsUsual() {
+        update(AWAY, Set.of("elytra"), 0);
+        update(AWAY, 1_000);
+        update(THERE, 2_000);
+
+        assertEquals(List.of("elytra"), update(THERE, 7_000));
+    }
+
+    @Test
     void aStopCollectedOrUntickedDuringTheVisitStaysAsItIsUntilThePlayerComesBack() {
         update(THERE, 0);
         // Collected elsewhere when the time is up: nothing to tick, and unticking it later doesn't tick it again

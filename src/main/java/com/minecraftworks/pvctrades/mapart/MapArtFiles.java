@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -94,11 +95,11 @@ public final class MapArtFiles implements MapArtCache.Disk {
     }
 
     @Override
-    public void save(String index, Map<String, byte[]> pictures, BiConsumer<String, byte[]> written) {
+    public void save(Supplier<String> index, Map<String, byte[]> pictures, BiConsumer<String, byte[]> written) {
         io.execute(() -> write(index, pictures, written));
     }
 
-    private void write(String index, Map<String, byte[]> pictures, BiConsumer<String, byte[]> written) {
+    private void write(Supplier<String> index, Map<String, byte[]> pictures, BiConsumer<String, byte[]> written) {
         try {
             Files.createDirectories(folder.resolve(PICTURES));
             for (Map.Entry<String, byte[]> picture : pictures.entrySet()) {
@@ -106,7 +107,7 @@ public final class MapArtFiles implements MapArtCache.Disk {
                 written.accept(picture.getKey(), picture.getValue());
             }
             Path temporary = folder.resolve(INDEX + ".tmp");
-            Files.writeString(temporary, index, StandardCharsets.UTF_8);
+            Files.writeString(temporary, index.get(), StandardCharsets.UTF_8);
             Files.move(temporary, folder.resolve(INDEX), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             LOG.warn("Could not save the map art pictures in {}", folder, e);

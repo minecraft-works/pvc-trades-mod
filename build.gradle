@@ -82,6 +82,17 @@ tasks.register('runProductionClientGameTest', ClientProductionRunTask) {
 	runDir = productionGameTestRun
 	jvmArgs.add('-Dfabric.client.gametest')
 	jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+	// `-PgameTestTimingScale=2`: FlightClientGameTest's time budgets times 2, for a slow machine (CI)
+	def timingScale = providers.gradleProperty('gameTestTimingScale')
+	if (timingScale.present) {
+		jvmArgs.add(timingScale.map { "-Dpvctrades.timingScale=$it".toString() })
+	}
+	// `-PgameTestJfr`: a Java Flight Recording of the run in build/gametest.jfr, for `jfr view hot-methods` (AGENTS.md)
+	if (providers.gradleProperty('gameTestJfr').present) {
+		jvmArgs.add(layout.buildDirectory.file('gametest.jfr').map {
+			"-XX:StartFlightRecording=filename=${it.asFile},settings=profile,jdk.ExecutionSample#period=1ms".toString()
+		})
+	}
 	outputs.upToDateWhen { false }
 	// Closing a world can deadlock Fabric's test threads (FabricMC/fabric-api#5655, more often on a busy
 	// machine): a hung game fails instead of waiting for ever (a run takes 1-3 minutes)
@@ -164,9 +175,32 @@ tasks.named('compileTestJava') {
 	options.errorprone.check('NullAway', CheckSeverity.OFF)
 }
 
+// The ratchets (docs/adr/0002-ratchets.md): file and method sizes of src/main/java and the pure packages' unit tests,
+// against their shrink-only baselines in ratchets/; `-PshrinkBaselines` first drops what was fixed
+def ratchetTests = 'com.minecraftworks.pvctrades.ratchet.*'
+def ratchets = tasks.register('ratchets', Test) {
+	group = 'verification'
+	description = 'Checks file and method sizes and the pure packages\' unit tests against their baselines'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform()
+	filter { includeTestsMatching ratchetTests }
+	jacoco { enabled = false }
+	systemProperty 'pvctrades.projectDir', projectDir.absolutePath
+	inputs.dir('src/main/java').withPropertyName('mainSources').withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.dir('src/test/java').withPropertyName('testSources').withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.dir('ratchets').withPropertyName('baselines').withPathSensitivity(PathSensitivity.RELATIVE)
+	if (providers.gradleProperty('shrinkBaselines').present) {
+		systemProperty 'pvctrades.shrinkBaselines', 'true'
+		outputs.upToDateWhen { false }
+	}
+}
+check.dependsOn ratchets
+
 test {
 	useJUnitPlatform()
 	finalizedBy jacocoTestReport
+	filter { excludeTestsMatching ratchetTests }
 	// The web repository's docs for ContractDriftTest: `-PwebDocs=<dir>` (CI checks it out at contract.ref)
 	def webDocs = providers.gradleProperty('webDocs')
 	if (webDocs.present) {
@@ -185,6 +219,7 @@ def covered = { tree -> tree.matching {
 	include 'com/minecraftworks/pvctrades/report/**'
 	include 'com/minecraftworks/pvctrades/mapart/**'
 	include 'com/minecraftworks/pvctrades/visit/**'
+	include 'com/minecraftworks/pvctrades/perf/**'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncConnection*'
 	exclude 'com/minecraftworks/pvctrades/sync/SyncApi*'
 	exclude 'com/minecraftworks/pvctrades/deals/ShopDealsFetcher*'
@@ -233,7 +268,7 @@ spotless {
 		endWithNewline()
 	}
 	format 'misc', {
-		target '*.md', '.github/**/*.md', '.github/**/*.yml', 'gradle/*.toml', 'src/**/*.json', '.editorconfig', '.gitignore'
+		target '*.md', '.github/**/*.md', '.github/**/*.yml', 'gradle/*.toml', 'src/**/*.json', 'ratchets/*.json', '.editorconfig', '.gitignore'
 		trimTrailingWhitespace()
 		endWithNewline()
 	}

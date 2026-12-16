@@ -95,17 +95,17 @@ class MapArtWallsTest {
         MapArtCache cache = reopened(before);
         MapArtWalls walls = walls(cache);
 
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, false, 1_000));
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, List.of(), 1_000));
         assertTrue(cache.pieces().isEmpty());
         runClientThread();
-        List<String> found = walls.find(PLAYER, List.of(), true, false, 2_000);
+        List<String> found = walls.find(PLAYER, List.of(), true, List.of(), 2_000);
 
         assertEquals(1, found.size());
         assertEquals(2, cache.pieces().getFirst().layout().maps());
         // The frames didn't change: not looked for again for a while, nor while only a trade window was looked at
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, false, 3_000));
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, false, 20_000));
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, false, 20_000));
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, List.of(), 3_000));
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 20_000));
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, List.of(), 20_000));
         assertEquals(1, cache.pieces().size());
     }
 
@@ -118,9 +118,9 @@ class MapArtWallsTest {
         List<PieceDetector.Frame> coming =
                 List.of(new PieceDetector.Frame(2, 70, 0, "south", null, true, 0, "", 5_001));
 
-        assertEquals(List.of(), walls.find(PLAYER, coming, true, false, 0));
+        assertEquals(List.of(), walls.find(PLAYER, coming, true, List.of(), 0));
         hang(cache, cut(2, 0), 2, 5_001);
-        List<String> found = walls.find(PLAYER, List.of(), true, false, 1_000);
+        List<String> found = walls.find(PLAYER, List.of(), true, List.of(), 1_000);
 
         assertEquals(1, found.size());
         assertEquals(3, cache.pieces().getFirst().layout().maps());
@@ -139,10 +139,10 @@ class MapArtWallsTest {
         MapArtCache cache = Caches.open(folder);
         MapArtWalls walls = walls(cache);
 
-        walls.find(PLAYER, List.of(), true, false, 0);
+        walls.find(PLAYER, List.of(), true, List.of(), 0);
         runClientThread();
 
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, false, 1_000));
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), true, List.of(), 1_000));
         assertTrue(cache.pieces().isEmpty());
     }
 
@@ -161,10 +161,10 @@ class MapArtWallsTest {
         MapArtCache opened = reopened(cache);
         MapArtWalls walls = walls(opened);
 
-        walls.find(PLAYER, List.of(), false, false, 0);
+        walls.find(PLAYER, List.of(), false, List.of(), 0);
         assertEquals(2, opened.pieces().size());
         runClientThread();
-        walls.find(PLAYER, List.of(), false, false, 1_000);
+        walls.find(PLAYER, List.of(), false, List.of(), 1_000);
 
         assertEquals(
                 List.of(together.key()),
@@ -177,18 +177,51 @@ class MapArtWallsTest {
         carry(before, cut(0, 0), 1, "Napoleon 0_0");
         MapArtCache cache = reopened(before);
         MapArtWalls walls = walls(cache);
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, false, 0));
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 0));
 
         // The second map came: which way round its numbers go depends on the seams, so the first is read
-        carry(cache, cut(1, 0), 2, "Napoleon 1_0");
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, true, 1_000));
+        String second = carry(cache, cut(1, 0), 2, "Napoleon 1_0");
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(second), 1_000));
         runClientThread();
-        List<String> made = walls.find(PLAYER, List.of(), false, false, 2_000);
+        List<String> made = walls.find(PLAYER, List.of(), false, List.of(), 2_000);
 
         assertEquals(1, made.size());
         Piece piece = cache.piece(made.getFirst());
         assertNotNull(piece);
         assertEquals("Napoleon", piece.name());
-        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, false, 3_000));
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 3_000));
+    }
+
+    @Test
+    void onlyANewPictureWhoseNameSaysWhereItGoesReadsTheNames() {
+        MapArtCache cache = Caches.open(folder);
+        MapArtWalls walls = walls(cache);
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 0));
+        carry(cache, cut(0, 0), 1, "Napoleon 0_0");
+        String named = carry(cache, cut(1, 0), 2, "Napoleon 1_0");
+        String plain = carry(cache, noise(3), 3, "Sunset");
+
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(plain), 1_000));
+        List<String> made = walls.find(PLAYER, List.of(), false, List.of(plain, named), 2_000);
+
+        assertEquals(1, made.size());
+    }
+
+    @Test
+    void aPictureNamedAfterItCameReadsTheNames() {
+        MapArtCache cache = Caches.open(folder);
+        MapArtWalls walls = walls(cache);
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 0));
+        String first = carry(cache, cut(0, 0), 1, "Napoleon 0_0");
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(first), 1_000));
+        // First seen unnamed (a copy without its name), then with it: not a new picture
+        String second = carry(cache, cut(1, 0), 2, "");
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(second), 2_000));
+        carry(cache, cut(1, 0), 2, "Napoleon 1_0");
+
+        List<String> made = walls.find(PLAYER, List.of(), false, List.of(), 3_000);
+
+        assertEquals(1, made.size());
+        assertEquals(List.of(), walls.find(PLAYER, List.of(), false, List.of(), 4_000), "read once");
     }
 }

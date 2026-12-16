@@ -1,11 +1,15 @@
 package com.minecraftworks.pvctrades.mapart;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -99,5 +103,58 @@ class PieceDetectorTest {
         assertEquals(
                 DETECTOR.find(frames).getFirst().layout().key(),
                 DETECTOR.find(reversed).getFirst().layout().key());
+    }
+
+    /** A wall of maps of noise, side × side, and the pictures' colours. */
+    private static List<PieceDetector.Frame> noiseWall(int side, Map<String, byte[]> colors) {
+        Random random = new Random(side);
+        List<PieceDetector.Frame> frames = new ArrayList<>();
+        for (int column = 0; column < side; column++) {
+            for (int row = 0; row < side; row++) {
+                byte[] picture = new byte[MapColors.SIZE];
+                for (int i = 0; i < picture.length; i++) {
+                    picture[i] = (byte) (4 + random.nextInt(200));
+                }
+                String hash = "h" + column + "/" + row;
+                colors.put(hash, picture);
+                frames.add(new PieceDetector.Frame(column, 70 + row, 0, "south", hash, false, 0, "", 100 + column));
+            }
+        }
+        return frames;
+    }
+
+    @Test
+    void aRunWorksOutSoManySeamsTheNextOnesTheRest() {
+        Map<String, byte[]> colors = new HashMap<>();
+        List<PieceDetector.Frame> wall = noiseWall(5, colors);
+        PieceDetector detector = new PieceDetector(index -> index, colors::get);
+        List<PieceDetector.Found> whole = new PieceDetector(index -> index, colors::get).find(wall);
+
+        // 5 × 5 maps: 40 seams
+        detector.startRun();
+        detector.find(wall);
+        assertFalse(detector.endRun());
+        detector.startRun();
+        List<PieceDetector.Found> found = detector.find(wall);
+        assertTrue(detector.endRun());
+        assertEquals(whole, found);
+    }
+
+    @Test
+    void afterSeveralRunsThatLeftSeamsOutOneWorksThemAllOut() {
+        Map<String, byte[]> colors = new HashMap<>();
+        List<PieceDetector.Frame> wall = noiseWall(Piece.MAX_SIDE, colors);
+        PieceDetector detector = new PieceDetector(index -> index, colors::get);
+
+        int runs = 0;
+        boolean complete = false;
+        while (!complete) {
+            detector.startRun();
+            detector.find(wall);
+            complete = detector.endRun();
+            runs++;
+        }
+
+        assertEquals(SeamJoiner.LIMITED_RUNS + 1, runs);
     }
 }

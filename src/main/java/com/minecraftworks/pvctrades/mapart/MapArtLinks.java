@@ -62,13 +62,17 @@ final class MapArtLinks {
             return linked;
         }
         Collection<Picture> candidates = hashes == null ? pictures.all() : some(hashes);
+        // Every picture: the shops by map name first (pictures times shops was thousands times thousands)
+        MapArtLinker.Names names = hashes == null ? new MapArtLinker.Names(shops) : null;
         for (Picture picture : candidates) {
             Link current = picture.link();
             if (picture.state() == Picture.State.FORGOTTEN
                     || (current != null && current.source() != Link.Source.NAME)) {
                 continue;
             }
-            Link link = MapArtLinker.byName(shops, picture.seen().place(), picture.name());
+            Link link = names == null
+                    ? MapArtLinker.byName(shops, picture.seen().place(), picture.name())
+                    : names.byName(picture.seen().place(), picture.name());
             if (link != null && !link.equals(current)) {
                 pictures.link(picture, link, now);
                 linked.add(picture);

@@ -163,9 +163,12 @@ record GameTestWorld(
 
     /** Moves the player, looking at a yaw and pitch in degrees. */
     void teleport(double x, double y, double z, double yaw, double pitch) {
-        singleplayer
-                .getServer()
-                .runCommand(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f %.1f %.1f", x, y, z, yaw, pitch));
+        server(String.format(Locale.ROOT, "tp @a %.1f %.1f %.1f %.1f %.1f", x, y, z, yaw, pitch));
+    }
+
+    /** Runs a command on the world's server (as its console). */
+    void server(String command) {
+        singleplayer.getServer().runCommand(command);
     }
 
     /** The player's place now. */
