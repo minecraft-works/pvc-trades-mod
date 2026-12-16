@@ -11,17 +11,20 @@ import java.util.Set;
  * When the player reaches a stop (as on the website): once they have stayed within
  * {@link RoutePlanner#ARRIVAL_DISTANCE} of it ({@link RoutePlanner#hasArrived}) for {@link #DWELL_MS} without leaving.
  * Leaving starts it over. A stop is reached once a visit: one collected when the time is up, or unticked elsewhere
- * afterwards, stays as it is until the player leaves and comes back. Times are the client's clock, so lag doesn't
- * change them. Used on one thread.
+ * afterwards, stays as it is until the player leaves and comes back. So does a stop unticked while the player is at it
+ * (ADR-050 in the web repo): it is not reached again by standing there until the player has been away from it. Times
+ * are the client's clock, so lag doesn't change them. Used on one thread.
  */
 public final class ArrivalTimer {
     /** How long the player stays at a stop before it is reached. */
     public static final long DWELL_MS = 5_000;
 
-    /** Per stop in range: since when; the stops whose visit is over (reached, or collected then). */
+    /** Per stop in range: since when; the stops whose visit is over (reached, collected then, or unticked there). */
     private final Map<String, Long> since = new HashMap<>();
 
     private final Set<String> done = new HashSet<>();
+    /** The {@code progress} keys of the last update: a stop no longer in it was unticked. */
+    private Set<String> lastCollected = Set.of();
 
     /**
      * The stops reached now: in range for {@link #DWELL_MS} and not collected.
@@ -39,6 +42,10 @@ public final class ArrivalTimer {
             }
             String key = stop.key();
             here.add(key);
+            if (lastCollected.contains(key) && !collected.contains(key)) {
+                // Unticked by hand while the player is here: open until they have been away
+                done.add(key);
+            }
             long from = since.computeIfAbsent(key, k -> now);
             if (now - from >= DWELL_MS && done.add(key) && !collected.contains(key)) {
                 reached.add(stop);
@@ -46,6 +53,7 @@ public final class ArrivalTimer {
         }
         since.keySet().retainAll(here);
         done.retainAll(here);
+        lastCollected = Set.copyOf(collected);
         return reached;
     }
 
@@ -68,5 +76,6 @@ public final class ArrivalTimer {
     public void clear() {
         since.clear();
         done.clear();
+        lastCollected = Set.of();
     }
 }

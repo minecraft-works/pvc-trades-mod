@@ -54,6 +54,11 @@ class ContractSchemaTest {
             // A collection this version doesn't know: the server's messages read any, a client skips its entries
             Map.entry("server-changes-unknown-collection", SERVER),
             Map.entry("server-welcome-unknown-collection", SERVER),
+            // The presence extras: how the player travels, the shop looked at, and leaving the server
+            Map.entry("client-presence-travel", CLIENT),
+            Map.entry("client-presence-gone", CLIENT),
+            Map.entry("server-presence-travel", SERVER),
+            Map.entry("server-presence-gone", SERVER),
             Map.entry("http-credentials", "sync-device-credentials"),
             Map.entry("http-devices", "sync-device-list"),
             Map.entry("http-register", "sync-device-registration"),

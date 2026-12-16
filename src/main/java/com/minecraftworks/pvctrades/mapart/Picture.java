@@ -88,6 +88,11 @@ public final class Picture {
     private long sentAt;
     /** The frame places reported for it, oldest first. */
     private final List<MapPlace> places = new ArrayList<>();
+    /**
+     * Its JSON as last made, {@code null} after a change: saving a large cache made thousands of these each time. Never
+     * changed once made (the index's text is written from it on the disk's thread).
+     */
+    private @Nullable JsonObject cachedJson;
 
     Picture(String hash, Seen seen, long firstSeen) {
         this.hash = hash;
@@ -179,6 +184,7 @@ public final class Picture {
 
     void reported(MapPlace place) {
         MapPlace.remember(places, place);
+        cachedJson = null;
     }
 
     /** Linked, sent or on the website: the cache keeps it whatever its age. */
@@ -193,32 +199,39 @@ public final class Picture {
 
     void setUnlocked(boolean unlocked) {
         this.unlocked = unlocked;
+        cachedJson = null;
     }
 
     void removeMapId(int id) {
         mapIds.remove(id);
+        cachedJson = null;
     }
 
     void addMapId(int id) {
         mapIds.add(id);
+        cachedJson = null;
     }
 
     void setName(String name) {
         this.name = name;
+        cachedJson = null;
     }
 
     void setSeen(Seen seen) {
         this.seen = seen;
+        cachedJson = null;
     }
 
     void setLastSeen(long lastSeen) {
         this.lastSeen = lastSeen;
+        cachedJson = null;
     }
 
     /** Links it (or unlinks it); a link to another item (or slot) is not on the website until the index says so. */
     void setLink(@Nullable Link next) {
         Link previous = link;
         link = next;
+        cachedJson = null;
         if (next == null || previous == null || !previous.sameItem(next)) {
             linkOnSite = false;
         }
@@ -228,6 +241,7 @@ public final class Picture {
     void sent(@Nullable Link with, boolean published, long now) {
         sentLink = with;
         sentAt = now;
+        cachedJson = null;
         if (state != State.ON_SITE) {
             state = published ? State.SENT : State.PENDING;
         }
@@ -250,10 +264,21 @@ public final class Picture {
         boolean changed = next != state || withLink != linkOnSite;
         state = next;
         linkOnSite = withLink;
+        cachedJson = null;
         return changed;
     }
 
+    /** Its JSON for the index: the same object until it changes, never to be changed by the caller. */
     JsonObject toJson() {
+        JsonObject made = cachedJson;
+        if (made == null) {
+            made = makeJson();
+            cachedJson = made;
+        }
+        return made;
+    }
+
+    private JsonObject makeJson() {
         JsonObject json = new JsonObject();
         json.addProperty("hash", hash);
         JsonArray ids = new JsonArray();

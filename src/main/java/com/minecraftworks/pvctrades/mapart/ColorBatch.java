@@ -27,6 +27,11 @@ public final class ColorBatch implements Function<String, byte @Nullable []> {
 
     /** The pictures being read. */
     private final Set<String> reading = new HashSet<>();
+    /**
+     * The colours from memory the work on its way got: each picture is copied once a run, not at each of its seams (a
+     * wall's look asked for the same 16 KB many times).
+     */
+    private final Map<String, byte[]> taken = new HashMap<>();
 
     public ColorBatch(MapArtColors colors) {
         this.colors = colors;
@@ -38,9 +43,14 @@ public final class ColorBatch implements Function<String, byte @Nullable []> {
         if (held.containsKey(hash)) {
             return held.get(hash);
         }
-        byte[] found = colors.now(hash);
+        byte[] found = taken.get(hash);
         if (found == null) {
-            missed.add(hash);
+            found = colors.now(hash);
+            if (found == null) {
+                missed.add(hash);
+            } else {
+                taken.put(hash, found);
+            }
         }
         return found;
     }
@@ -52,7 +62,12 @@ public final class ColorBatch implements Function<String, byte @Nullable []> {
      */
     public <T> @Nullable T run(Supplier<T> work) {
         missed.clear();
-        T result = work.get();
+        T result;
+        try {
+            result = work.get();
+        } finally {
+            taken.clear();
+        }
         if (missed.isEmpty()) {
             if (reading.isEmpty()) {
                 held.clear();

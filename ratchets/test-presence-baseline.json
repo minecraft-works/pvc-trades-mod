@@ -1,0 +1,29 @@
+{
+  "untested": [
+    "src/main/java/com/minecraftworks/pvctrades/deals/ShopDealsFetcher.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/FloorLayout.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/FrameGrid.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/Link.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtIndexFetcher.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtLinks.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtPictures.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtPieceReport.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtPieces.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapColors.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapEdges.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/MapPlace.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/NameHints.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/PieceBuilder.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/PlaceQueue.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/RequestPacer.java",
+    "src/main/java/com/minecraftworks/pvctrades/mapart/SeamJoiner.java",
+    "src/main/java/com/minecraftworks/pvctrades/route/CartOrder.java",
+    "src/main/java/com/minecraftworks/pvctrades/route/Position.java",
+    "src/main/java/com/minecraftworks/pvctrades/route/RouteItem.java",
+    "src/main/java/com/minecraftworks/pvctrades/route/StaticRoute.java",
+    "src/main/java/com/minecraftworks/pvctrades/route/Stop.java",
+    "src/main/java/com/minecraftworks/pvctrades/sync/Entry.java",
+    "src/main/java/com/minecraftworks/pvctrades/sync/SyncApi.java",
+    "src/main/java/com/minecraftworks/pvctrades/sync/SyncStore.java"
+  ]
+}
