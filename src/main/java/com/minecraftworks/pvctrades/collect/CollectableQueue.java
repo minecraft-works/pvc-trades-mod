@@ -137,6 +137,17 @@ public final class CollectableQueue {
         return waiting.size() + (sending == null ? 0 : sending.size());
     }
 
+    /** The items waiting to be sent, those on their way included, oldest first. */
+    public List<Entry> waitingEntries() {
+        List<Entry> entries = new ArrayList<>();
+        List<Entry> sending = inFlight;
+        if (sending != null) {
+            entries.addAll(sending);
+        }
+        entries.addAll(waiting);
+        return List.copyOf(entries);
+    }
+
     /** Whether the account may not send: nothing is sent this session. */
     public boolean isStopped() {
         return stopped;

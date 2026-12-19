@@ -151,6 +151,9 @@
       "_HEAD",
       "_SKULL"
     ],
+    "RARE_TYPES": [
+      "DRAGON_EGG"
+    ],
     "LEFT_OUT_TYPES": [
       "FILLED_MAP",
       "WRITTEN_BOOK"

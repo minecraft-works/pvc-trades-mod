@@ -7,6 +7,7 @@ import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -15,6 +16,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
@@ -23,11 +25,15 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
+import com.minecraftworks.pvctrades.mapart.MapPlace;
 import com.minecraftworks.pvctrades.mapart.Picture;
 import com.minecraftworks.pvctrades.mapart.Piece;
 import com.minecraftworks.pvctrades.route.Position;
 
-/** What map art is collected beyond locked maps in frames: maps shown by item displays, and unlocked maps. */
+/**
+ * What map art is collected beyond locked maps in frames: maps shown by item displays, and unlocked maps; and a rare
+ * block placed nearby (a dragon egg), for the Collectables page.
+ */
 @SuppressWarnings("UnstableApiUsage")
 public final class MapArtCollectionClientGameTest implements FabricClientGameTest {
     @Override
@@ -39,7 +45,28 @@ public final class MapArtCollectionClientGameTest implements FabricClientGameTes
                     Math.floor(here.x()) + 6, Math.floor(here.y()), Math.floor(here.z()), Position.OVERWORLD));
             mapArtDisplays(world, here);
             mapArtUnlocked(world, here);
+            placedDragonEgg(world, here);
         });
+    }
+
+    /**
+     * A dragon egg placed as a block, a few chunks away: found among the chunk sections whose palette holds one, and
+     * queued for the Collectables page with where it stands, plain as it is.
+     */
+    private static void placedDragonEgg(GameTestWorld world, Position here) {
+        ClientGameTestContext context = world.context();
+        PvcTradesClient.Running mod = world.mod();
+        BlockPos egg = BlockPos.containing(here.x() + 40, here.y(), here.z() - 20);
+        world.singleplayer().getServer().runOnServer(server -> {
+            server.overworld().setBlockAndUpdate(egg, Blocks.DRAGON_EGG.defaultBlockState());
+        });
+        MapPlace expected = new MapPlace(egg.getX(), egg.getY(), egg.getZ(), Position.OVERWORLD);
+        context.waitFor(
+                client -> mod.mapArt().collectablesWaiting().stream()
+                        .anyMatch(entry -> entry.item().type().equals("DRAGON_EGG")
+                                && entry.item().lore().isEmpty()
+                                && expected.equals(entry.place())),
+                600);
     }
 
     /**
