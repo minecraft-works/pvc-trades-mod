@@ -48,6 +48,19 @@ class CollectableQueueTest {
     }
 
     @Test
+    void aPlacedRareBlockGoesWithItsPlacePlainAsItIs() {
+        SeenItem egg = new SeenItem("DRAGON_EGG", "", List.of(), Map.of());
+        MapPlace pedestal = new MapPlace(0, 66, 0, "the_end");
+        queue.seen(egg, pedestal);
+        queue.seen(egg, new MapPlace(2, 66, 1, "the_end"));
+        assertEquals(List.of(new CollectableQueue.Entry(egg, pedestal)), queue.waitingEntries());
+
+        queue.tick(0, this::send);
+        Contracts.assertValid("collectables-report", sent.getFirst());
+        assertTrue(queue.waitingEntries().isEmpty());
+    }
+
+    @Test
     void sendsEachItemOnceAndAHungOneAgainOnlyFarFromWhereItWasSeen() {
         queue.seen(POOP, null);
         queue.seen(POOP, null);
