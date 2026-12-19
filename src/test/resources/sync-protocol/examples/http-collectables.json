@@ -25,6 +25,16 @@
       "enchant": {
         "minecraft:infinity": 1
       }
+    },
+    {
+      "type": "DRAGON_EGG",
+      "name": "",
+      "seen": {
+        "x": 0,
+        "y": 66,
+        "z": 0,
+        "world": "the_end"
+      }
     }
   ]
 }
