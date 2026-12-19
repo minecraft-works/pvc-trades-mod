@@ -28,4 +28,11 @@ class ServerItemsTest {
         assertFalse(ServerItems.isServerItem("RED_SHULKER_BOX", List.of(POOP_LORE), Map.of()));
         assertFalse(ServerItems.isServerItem("FILLED_MAP", List.of(POOP_LORE), Map.of()));
     }
+
+    @Test
+    void aTypeRareByNatureIsTheServersPlainAsItIs() {
+        assertTrue(ServerItems.isServerItem("DRAGON_EGG", List.of(), Map.of()));
+        assertTrue(ServerItems.isRareType("dragon_egg"));
+        assertFalse(ServerItems.isRareType("EGG"));
+    }
 }
