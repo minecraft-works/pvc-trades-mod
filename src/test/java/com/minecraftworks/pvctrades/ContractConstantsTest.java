@@ -110,6 +110,7 @@ class ContractConstantsTest {
         assertEquals(strings(rules, "GEAR_ENDINGS"), ServerItems.GEAR_ENDINGS);
         assertEquals(strings(rules, "ENCHANTABLE_TYPES"), ServerItems.ENCHANTABLE_TYPES);
         assertEquals(strings(rules, "ENCHANTABLE_ENDINGS"), ServerItems.ENCHANTABLE_ENDINGS);
+        assertEquals(strings(rules, "RARE_TYPES"), ServerItems.RARE_TYPES);
         assertEquals(strings(rules, "LEFT_OUT_TYPES"), ServerItems.LEFT_OUT_TYPES);
         assertEquals(strings(rules, "LEFT_OUT_ENDINGS"), ServerItems.LEFT_OUT_ENDINGS);
 

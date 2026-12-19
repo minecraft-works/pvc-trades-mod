@@ -139,10 +139,12 @@ of the sync account: don't share it.
   minute after a network or server error, dropped when refused.
 - **Collectables**: the server's own items you see (lore, a glint on an item that can't be
   enchanted, or a level above the game's: Nerchius Poop, certificates, vouchers, named
-  gear) go to the website's Collectables page (`POST /collectables`): those in your
-  inventory, the containers you open and trade windows without any place, and those in
-  item frames and item displays (also in private land) with where they hang, so the page
-  shows a pin to the map. What other players wear or hold is never read. Each item once a
+  gear; and the dragon egg, one a world) go to the website's Collectables page
+  (`POST /collectables`): those in your inventory, the containers you open and trade
+  windows without any place, and those in item frames and item displays (also in private
+  land) with where they hang, so the page shows them on the map. A dragon egg placed as a
+  block within 4 chunks of you is sent with where it stands (looked for every 5 seconds,
+  only in the chunk sections whose palette has one). What other players wear or hold is never read. Each item once a
   session, a hung one again only more than 8 blocks from where it was sent; at most once a
   minute, paced with the map art requests.
 - **Found**: the server only sends a map's picture near you, so what matters while you
