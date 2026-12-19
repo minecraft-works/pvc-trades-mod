@@ -148,6 +148,11 @@ final class MapArtSync {
         collectables.seen(item, place);
     }
 
+    /** The server's items waiting to be sent to the Collectables page. */
+    List<CollectableQueue.Entry> collectablesWaiting() {
+        return collectables.waitingEntries();
+    }
+
     /** A listed shop's trade window offered bundles of maps. */
     void bundlesOffered(MapArtBundleReport report, long now) {
         bundles.offered(report, now);
