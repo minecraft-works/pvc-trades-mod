@@ -18,12 +18,14 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import com.minecraftworks.pvctrades.collect.LegacyText;
 import com.minecraftworks.pvctrades.collect.SeenItem;
+import com.minecraftworks.pvctrades.collect.ServerItems;
 import com.minecraftworks.pvctrades.report.ShopReport;
 
 /**
  * Reads a stack as the shop feed writes it, for the website's Collectables page: its type, custom name as plain text,
  * lore with the game's {@code §} codes, and enchantments (an enchanted book's stored ones). Only the server's items
- * ({@link SeenItem#isServerItem}); a plain stack is passed over before anything is copied, as most are.
+ * ({@link SeenItem#isServerItem}); a plain stack is passed over before anything is copied, as most are, unless its type
+ * is rare by nature ({@link ServerItems#RARE_TYPES}).
  */
 public final class ItemReader {
     private ItemReader() {}
@@ -36,7 +38,8 @@ public final class ItemReader {
         ItemLore lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY);
         ItemEnchantments enchantments = stack.getEnchantments();
         ItemEnchantments stored = stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
-        if (lore.lines().isEmpty() && enchantments.isEmpty() && stored.isEmpty()) {
+        String type = ShopReport.itemType(stack.typeHolder().getRegisteredName());
+        if (lore.lines().isEmpty() && enchantments.isEmpty() && stored.isEmpty() && !ServerItems.isRareType(type)) {
             return null;
         }
         Map<String, Integer> enchant = new LinkedHashMap<>();
@@ -47,7 +50,7 @@ public final class ItemReader {
         }
         Component custom = stack.getCustomName();
         SeenItem item = new SeenItem(
-                ShopReport.itemType(stack.typeHolder().getRegisteredName()),
+                type,
                 custom == null ? "" : custom.getString(),
                 lore.lines().stream().map(ItemReader::legacy).toList(),
                 enchant);

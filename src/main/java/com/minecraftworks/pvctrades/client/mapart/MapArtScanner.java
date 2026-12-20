@@ -35,6 +35,7 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
+import com.minecraftworks.pvctrades.client.collect.RareBlockScanner;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.FrameMemory;
@@ -56,7 +57,8 @@ import com.minecraftworks.pvctrades.route.Position;
  * server) and the open trade window's offers. A look starts once a second and takes at most {@link #FRAMES_PER_TICK}
  * frames and displays a tick, so a crowded street is spread over a few ticks; a trade window is looked at as soon as
  * its offers come. Every other item it looks at, and those of an open container, go to the website's collectables
- * ({@code items}): with their place in a frame or display, without it elsewhere. Used on the client thread.
+ * ({@code items}): with their place in a frame or display, without it elsewhere; so do the rare blocks placed around
+ * ({@link RareBlockScanner}), with theirs. Used on the client thread.
  */
 final class MapArtScanner {
     /** Ticks from one look's start to the next: once a second. */
@@ -87,6 +89,7 @@ final class MapArtScanner {
     private final BiConsumer<ItemStack, @Nullable MapPlace> items;
     private final MapHashes hashes = new MapHashes();
     private final ScanPass<Entity> pass = new ScanPass<>(SCAN_TICKS, FRAMES_PER_TICK);
+    private final RareBlockScanner rareBlocks = new RareBlockScanner();
 
     private @Nullable TradeWindow window;
     /** The trade window whose offers were looked at once: its chat line said, its bundles queued. */
@@ -189,6 +192,7 @@ final class MapArtScanner {
             see(level, cache, inventory.getItem(slot), carried, false, now, added);
             items.accept(inventory.getItem(slot), null);
         }
+        rareBlocks.look(level, player.blockPosition(), (stack, block) -> items.accept(stack, place(block, world)));
         List<Entity> things = new ArrayList<>();
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof Display.ItemDisplay || entity instanceof ItemFrame) {

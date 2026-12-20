@@ -8,8 +8,9 @@ import java.util.regex.Pattern;
 /**
  * What makes an item the server's, as the website decides it ({@code SERVER_ITEM_RULES} in the web's
  * {@code docs/contracts/constants.json}): a vanilla client can only rename an item, so lore, an enchantment on an item
- * that can't carry one (a glint), or a level above the game's highest is the server's doing. Shulker boxes, bundles,
- * maps and written books never are. Types are as the shop feed writes them ({@code NETHERITE_HELMET}).
+ * that can't carry one (a glint), or a level above the game's highest is the server's doing. A few types are rare by
+ * nature, plain as they are ({@link #RARE_TYPES}: one dragon egg a world). Shulker boxes, bundles, maps and written books
+ * never are. Types are as the shop feed writes them ({@code NETHERITE_HELMET}).
  */
 public final class ServerItems {
     /** The game's highest level of each enchantment, without the {@code minecraft:} namespace. */
@@ -77,6 +78,9 @@ public final class ServerItems {
 
     public static final List<String> ENCHANTABLE_ENDINGS = List.of("_HORSE_ARMOR", "_ON_A_STICK", "_HEAD", "_SKULL");
 
+    /** Rare by nature, plain as they are: one a world; also reported where one is placed as a block. */
+    public static final List<String> RARE_TYPES = List.of("DRAGON_EGG");
+
     /** Never the server's: what holds other items, and what has a page of its own (map art). */
     public static final List<String> LEFT_OUT_TYPES = List.of("FILLED_MAP", "WRITTEN_BOOK");
 
@@ -103,7 +107,12 @@ public final class ServerItems {
                 .anyMatch(line -> !FORMAT_CODE.matcher(line).replaceAll("").isBlank());
         boolean enchantable =
                 isOf(upper, GEAR_TYPES, GEAR_ENDINGS) || isOf(upper, ENCHANTABLE_TYPES, ENCHANTABLE_ENDINGS);
-        return hasLore || (!enchant.isEmpty() && !enchantable) || overMax(enchant);
+        return hasLore || (!enchant.isEmpty() && !enchantable) || overMax(enchant) || RARE_TYPES.contains(upper);
+    }
+
+    /** Whether a type is rare by nature ({@link #RARE_TYPES}), as the feed writes it. */
+    public static boolean isRareType(String type) {
+        return RARE_TYPES.contains(type.toUpperCase(Locale.ROOT));
     }
 
     private static boolean overMax(Map<String, Integer> enchant) {
