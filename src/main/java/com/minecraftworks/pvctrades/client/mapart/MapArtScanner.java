@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.ObjLongConsumer;
 
@@ -12,6 +13,7 @@ import org.jspecify.annotations.Nullable;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -22,6 +24,7 @@ import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BundleContents;
@@ -32,6 +35,7 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
+import com.minecraftworks.pvctrades.client.collect.RareBlockScanner;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.FrameMemory;
@@ -39,6 +43,7 @@ import com.minecraftworks.pvctrades.mapart.Link;
 import com.minecraftworks.pvctrades.mapart.MapArtBundleReport;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
 import com.minecraftworks.pvctrades.mapart.MapHashes;
+import com.minecraftworks.pvctrades.mapart.MapPlace;
 import com.minecraftworks.pvctrades.mapart.Picture;
 import com.minecraftworks.pvctrades.mapart.PieceDetector;
 import com.minecraftworks.pvctrades.mapart.ScanPass;
@@ -51,7 +56,9 @@ import com.minecraftworks.pvctrades.route.Position;
  * invisible ones too: all are {@link ItemFrame}s among the level's entities), item displays (maps shown large by a
  * server) and the open trade window's offers. A look starts once a second and takes at most {@link #FRAMES_PER_TICK}
  * frames and displays a tick, so a crowded street is spread over a few ticks; a trade window is looked at as soon as
- * its offers come. Used on the client thread.
+ * its offers come. Every other item it looks at, and those of an open container, go to the website's collectables
+ * ({@code items}): with their place in a frame or display, without it elsewhere; so do the rare blocks placed around
+ * ({@link RareBlockScanner}), with theirs. Used on the client thread.
  */
 final class MapArtScanner {
     /** Ticks from one look's start to the next: once a second. */
@@ -79,8 +86,10 @@ final class MapArtScanner {
     private final DealsController deals;
     private final Consumer<Component> chat;
     private final ObjLongConsumer<MapArtBundleReport> bundles;
+    private final BiConsumer<ItemStack, @Nullable MapPlace> items;
     private final MapHashes hashes = new MapHashes();
     private final ScanPass<Entity> pass = new ScanPass<>(SCAN_TICKS, FRAMES_PER_TICK);
+    private final RareBlockScanner rareBlocks = new RareBlockScanner();
 
     private @Nullable TradeWindow window;
     /** The trade window whose offers were looked at once: its chat line said, its bundles queued. */
@@ -97,16 +106,19 @@ final class MapArtScanner {
     /**
      * @param chat shows a line in the chat
      * @param bundles gets a listed shop's bundles of maps for the website
+     * @param items gets every item looked at, with the frame or display it hangs in, for the website's collectables
      */
     MapArtScanner(
             ModConfig config,
             DealsController deals,
             Consumer<Component> chat,
-            ObjLongConsumer<MapArtBundleReport> bundles) {
+            ObjLongConsumer<MapArtBundleReport> bundles,
+            BiConsumer<ItemStack, @Nullable MapPlace> items) {
         this.config = config;
         this.deals = deals;
         this.chat = chat;
         this.bundles = bundles;
+        this.items = items;
     }
 
     /** A trade window opened: see {@link MapArtController#tradeWindowOpened}. */
@@ -140,6 +152,7 @@ final class MapArtScanner {
         }
         if (due) {
             start(level, player, cache, now);
+            lookInContainer(client);
         }
         String world = PvcTradesClient.world(level);
         for (Entity entity : pass.take()) {
@@ -177,7 +190,9 @@ final class MapArtScanner {
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             see(level, cache, inventory.getItem(slot), carried, false, now, added);
+            items.accept(inventory.getItem(slot), null);
         }
+        rareBlocks.look(level, player.blockPosition(), (stack, block) -> items.accept(stack, place(block, world)));
         List<Entity> things = new ArrayList<>();
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof Display.ItemDisplay || entity instanceof ItemFrame) {
@@ -191,6 +206,7 @@ final class MapArtScanner {
         if (entity instanceof Display.ItemDisplay display) {
             // A place to visit like a frame, but scaled and turned at will: one picture each, never part of a wall
             // (its maps' names may still make a larger picture)
+            items.accept(display.getItemStack(), place(display.blockPosition(), world));
             see(
                     level,
                     cache,
@@ -207,6 +223,7 @@ final class MapArtScanner {
     private void lookAtFrame(ClientLevel level, MapArtCache cache, ItemFrame frame, String world, long now) {
         ItemStack item = frame.getItem();
         BlockPos block = frame.blockPosition();
+        items.accept(item, place(block, world));
         String hash = see(level, cache, item, seen(Picture.Kind.FRAME, block, world), false, now, added);
         MapId id = item.is(Items.FILLED_MAP) ? item.get(DataComponents.MAP_ID) : null;
         String facing = frame.getDirection().getSerializedName();
@@ -269,6 +286,9 @@ final class MapArtScanner {
         MerchantOffers all = open.screen().getMenu().getOffers();
         for (MerchantOffer offer : all) {
             ItemStack result = offer.getResult();
+            for (ItemStack stack : List.of(result, offer.getCostA(), offer.getCostB())) {
+                items.accept(stack, null);
+            }
             boolean map = result.is(Items.FILLED_MAP);
             List<ItemStack> held = map ? List.of(result) : bundled(result);
             if (held.isEmpty()) {
@@ -348,6 +368,21 @@ final class MapArtScanner {
         return contents.itemCopyStream()
                 .filter(item -> item.is(Items.FILLED_MAP))
                 .toList();
+    }
+
+    /** The items of an open container (a chest, a barrel, a furnace…), not the player's own: they were looked at. */
+    private void lookInContainer(Minecraft client) {
+        if (client.screen instanceof AbstractContainerScreen<?> screen) {
+            for (Slot slot : screen.getMenu().slots) {
+                if (!(slot.container instanceof Inventory)) {
+                    items.accept(slot.getItem(), null);
+                }
+            }
+        }
+    }
+
+    private static MapPlace place(BlockPos block, String world) {
+        return new MapPlace(block.getX(), block.getY(), block.getZ(), world);
     }
 
     private static Picture.Seen seen(Picture.Kind kind, BlockPos block, String world) {
