@@ -22,9 +22,9 @@ import com.minecraftworks.pvctrades.route.Position;
 
 /**
  * The shopkeepers around the player that the website doesn't list ({@link UnknownShopkeepers}), for the HUD to point
- * out: a server shop to add with its trade window's "Add to PVC Trades". Every few ticks, the ones the player can see
- * within the deals distance; only where that button shows (paired, on the trade server, the shop deals in). Used on the
- * client thread.
+ * out: a server shop to add with its trade window's "Add to PVC Trades". Every few ticks, the ones within the deals
+ * distance, behind walls too (as the route marker); only where that button shows (paired, on the trade server, the
+ * shop deals in). Used on the client thread.
  */
 public final class ShopkeeperHints {
     /** Ticks between looking for them: shopkeepers don't move. */
@@ -90,8 +90,7 @@ public final class ShopkeeperHints {
         KnownShops known = deals.known();
         List<Hint> found = new ArrayList<>();
         for (Mob mob : around(player)) {
-            if (judge(mob, player, known) == UnknownShopkeepers.Verdict.UNKNOWN
-                    && DealsController.canSee(player, mob.getEyePosition())) {
+            if (judge(mob, player, known) == UnknownShopkeepers.Verdict.UNKNOWN) {
                 Vec3 point = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() + ABOVE_HEAD, mob.getZ());
                 found.add(new Hint(point, mob.distanceTo(player)));
             }
@@ -122,19 +121,14 @@ public final class ShopkeeperHints {
         shown.sort(Comparator.comparingDouble(mob -> mob.distanceTo(player)));
         for (Mob mob : shown.subList(0, Math.min(shown.size(), MAX_DESCRIBED))) {
             UnknownShopkeepers.Verdict verdict = judge(mob, player, known);
-            String sight = verdict == UnknownShopkeepers.Verdict.UNKNOWN
-                            && !DealsController.canSee(player, mob.getEyePosition())
-                    ? ", but out of sight"
-                    : "";
             String name = name(mob);
             lines.add(String.format(
                     Locale.ROOT,
-                    "%s (%s, %d m): %s%s",
+                    "%s (%s, %d m): %s",
                     name == null ? "No name tag" : name,
                     mob.getType().getDescription().getString(),
                     Math.round(mob.distanceTo(player)),
-                    verdict.text(),
-                    sight));
+                    verdict.text()));
         }
         if (shown.isEmpty()) {
             lines.add("No mob with a name tag or without AI within " + config.dealsDistance + " blocks.");

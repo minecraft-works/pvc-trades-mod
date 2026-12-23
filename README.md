@@ -91,8 +91,8 @@ of the sync account: don't share it.
 - **Add a missing shop**: a shopkeeper the website doesn't list (a mob without AI, as
   the server's shopkeepers are, named or not, and no shop the website knows within a
   block, empty player shops included)
-  gets a black square over its head (the route marker's, in black) while you can see it within the deals
-  distance (villagers named Lobotomite, frozen by the server's villager optimisation, are
+  gets a black square over its head (the route marker's, in black) within the deals
+  distance, behind walls too, like the route marker (villagers named Lobotomite, frozen by the server's villager optimisation, are
   left out). Open its trade window and press
   **Add to PVC Trades** under it (a shopkeeper without a name tag is added under the
   window's title). Every trade the window shows is sent
