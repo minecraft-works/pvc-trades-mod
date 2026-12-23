@@ -70,13 +70,23 @@ public final class DealsClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * A named shopkeeper without AI that the shop deals don't list gets the hint; a villager named Lobotomite (the
-     * server's optimisation) doesn't, and a closed shop at its place makes it known.
+     * A named shopkeeper without AI that the shop deals don't list gets the hint, also behind glass (as in a stall); a
+     * villager named Lobotomite (the server's optimisation) doesn't, {@code /pvctrades shopkeepers} says why, and a
+     * closed shop at its place makes it known.
      */
     private static void unknownShops(GameTestWorld world, Position listed) {
         ClientGameTestContext context = world.context();
         PvcTradesClient.Running mod = world.mod();
         Position unknown = new Position(listed.x() - 1, listed.y(), listed.z() + 3, Position.OVERWORLD);
+        world.server(String.format(
+                Locale.ROOT,
+                "fill %d %d %d %d %d %d minecraft:glass hollow",
+                (int) unknown.x() - 1,
+                (int) unknown.y(),
+                (int) unknown.z() - 1,
+                (int) unknown.x() + 1,
+                (int) unknown.y() + 2,
+                (int) unknown.z() + 1));
         world.server(summon(unknown, "Megatron"));
         world.server(
                 summon(new Position(listed.x() - 1, listed.y(), listed.z() - 3, Position.OVERWORLD), "Lobotomite"));
@@ -85,6 +95,14 @@ public final class DealsClientGameTest implements FabricClientGameTest {
         int hinted = context.computeOnClient(client -> mod.hints().hints().size());
         if (hinted != 1) {
             throw new AssertionError(hinted + " shopkeepers pointed out, expected Megatron only");
+        }
+        String described = context.computeOnClient(
+                client -> String.join("\n", mod.hints().describe(GameTestWorld.player(client))));
+        if (!described.contains("Megatron (Villager, ")
+                || !described.contains("m): not on the website: marked")
+                || !described.contains("Lobotomite (Villager, ")
+                || !described.contains("m): an optimised villager")) {
+            throw new AssertionError("/pvctrades shopkeepers said:\n" + described);
         }
         context.takeScreenshot("pvctrades-unknown-shop");
         context.runOnClient(client -> {

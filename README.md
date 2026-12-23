@@ -27,6 +27,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades hud` | Show or hide the route |
 | `/pvctrades route` | Say how the route is ordered; `/pvctrades route dynamic\|static` switches it for every device |
 | `/pvctrades deals` | Show or hide the shops' deals |
+| `/pvctrades shopkeepers` | Why the named mobs around you have a black square or not (a shop not listed) |
 | `/pvctrades maps` | The map art the mod collected and sent, one line each, and how sending goes |
 | `/pvctrades maps hud on\|off` | Show or hide "Map art: +3 found" top right when new map art is saved (on by default) |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
