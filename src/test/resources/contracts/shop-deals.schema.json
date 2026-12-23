@@ -127,6 +127,43 @@
           "offers"
         ]
       }
+    },
+    "closed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "y": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "z": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "world": {
+            "enum": [
+              "overworld",
+              "the_nether",
+              "the_end"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z",
+          "world"
+        ]
+      }
     }
   },
   "required": [
