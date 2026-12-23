@@ -52,6 +52,19 @@ class ShopDealsTest {
         assertNull(admin.stock());
         assertNull(admin.good());
         assertEquals(Position.NETHER, deals.shops().get(1).place().world());
+        assertEquals(List.of(new Position(104, 64, 200, Position.OVERWORLD)), deals.closed());
+    }
+
+    @Test
+    void readsTheClosedShopsSkippingInvalidPlacesAndTakesNoneFromOlderDocuments() {
+        ShopDeals deals = ShopDeals.parse("""
+                {"v":1,"at":5,"shops":[],"closed":[
+                  {"x":1,"y":2,"z":3,"world":"the_nether"},{"x":"nowhere"},7]}
+                """);
+
+        assertEquals(List.of(new Position(1, 2, 3, Position.NETHER)), deals.closed());
+        assertEquals(
+                List.of(), ShopDeals.parse("{\"v\":1,\"at\":5,\"shops\":[]}").closed());
     }
 
     @Test
