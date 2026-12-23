@@ -40,6 +40,7 @@ import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
 import com.minecraftworks.pvctrades.client.shops.ShopReporter;
+import com.minecraftworks.pvctrades.client.shops.ShopkeeperHints;
 import com.minecraftworks.pvctrades.client.sync.PlayerTravel;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.perf.WorkTimings;
@@ -61,6 +62,7 @@ public final class PvcTradesClient implements ClientModInitializer {
     public record Running(
             SyncController controller,
             DealsController deals,
+            ShopkeeperHints hints,
             MapArtController mapArt,
             ModConfig config,
             ServerVisit visit,
@@ -84,6 +86,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         Executor clientThread = task -> Minecraft.getInstance().execute(task);
         SyncController controller = new SyncController(config, clientThread, PvcTradesClient::say, userAgent);
         DealsController deals = new DealsController(config, clientThread, userAgent, System::currentTimeMillis);
+        ShopkeeperHints hints = new ShopkeeperHints(controller, deals, config);
         MapArtController mapArt = new MapArtController(
                 config,
                 controller,
@@ -95,6 +98,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         ShopReporter shops = new ShopReporter(
                 controller,
                 deals,
+                hints.unknown(),
                 mapArt,
                 config,
                 clientThread,
@@ -135,11 +139,11 @@ public final class PvcTradesClient implements ClientModInitializer {
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mapArt.stop());
         WorkTimings timings = WorkTimings.system();
-        registerTick(timings, visit, controller, deals, mapArt);
+        registerTick(timings, visit, controller, deals, hints, mapArt);
         ClientCommandRegistrationCallback.EVENT.register(
                 (dispatcher, context) -> registerCommands(dispatcher, controller, mapArt, config));
-        registerHud(timings, controller, deals, mapArt, config);
-        running = new Running(controller, deals, mapArt, config, visit, timings);
+        registerHud(timings, controller, deals, hints, mapArt, config);
+        running = new Running(controller, deals, hints, mapArt, config, visit, timings);
     }
 
     /** The mod's work each tick; with {@code -Dpvctrades.timings=true} timed and logged every minute. */
@@ -148,6 +152,7 @@ public final class PvcTradesClient implements ClientModInitializer {
             ServerVisit visit,
             SyncController controller,
             DealsController deals,
+            ShopkeeperHints hints,
             MapArtController mapArt) {
         boolean logTimings = Boolean.getBoolean(WorkTimings.PROPERTY);
         if (logTimings) {
@@ -155,7 +160,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         }
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             visit.ticked(client.getConnection());
-            tick(client, timings, controller, deals, mapArt);
+            tick(client, timings, controller, deals, hints, mapArt);
             if (logTimings && timings.count(WorkTimings.Group.TICK) >= TIMINGS_LOG_TICKS) {
                 LOG.info(timings.report());
                 timings.reset();
@@ -167,6 +172,7 @@ public final class PvcTradesClient implements ClientModInitializer {
             WorkTimings timings,
             SyncController controller,
             DealsController deals,
+            ShopkeeperHints hints,
             MapArtController mapArt,
             ModConfig config) {
         RouteHud panel = new RouteHud(controller, config);
@@ -174,7 +180,10 @@ public final class PvcTradesClient implements ClientModInitializer {
         // Above the panel: the marker looked at may be moved over it
         addHud(
                 "markers",
-                timed(timings, WorkTimings.Section.MARKER_HUD, new WorldMarkerHud(controller, panel, deals, config)));
+                timed(
+                        timings,
+                        WorkTimings.Section.MARKER_HUD,
+                        new WorldMarkerHud(controller, panel, deals, hints, config)));
         addHud(
                 "map_art_progress",
                 timed(timings, WorkTimings.Section.MAP_ART_HUD, new MapArtHud(mapArt, config, panel)));
@@ -186,11 +195,13 @@ public final class PvcTradesClient implements ClientModInitializer {
             WorkTimings timings,
             SyncController controller,
             DealsController deals,
+            ShopkeeperHints hints,
             MapArtController mapArt) {
         long started = timings.start(WorkTimings.Group.TICK);
         LocalPlayer player = client.player;
         // First the shop looked at, which the presence tells
         deals.tick(controller.isInTradeWorld(), player);
+        hints.tick(player);
         timings.stop(WorkTimings.Section.DEALS, started);
         started = timings.start(WorkTimings.Group.TICK);
         controller.tick(

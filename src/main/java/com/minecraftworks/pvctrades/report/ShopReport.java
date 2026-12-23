@@ -154,17 +154,6 @@ public record ShopReport(String name, int x, int y, int z, String world, List<Tr
     }
 
     /**
-     * Whether a listed shop stands at a place: then the website has it already (as a player's or
-     * the server's shop) and there is nothing to report.
-     *
-     * @param shops the shops of the shop deals
-     * @param place where the shopkeeper stands
-     */
-    public static boolean isListed(List<ShopDeals.Shop> shops, Position place) {
-        return listedShop(shops, place) != null;
-    }
-
-    /**
      * The listed shop of a shopkeeper: the first shop of the shop deals within a block (two in height) of it.
      *
      * @param shops the shops of the shop deals
