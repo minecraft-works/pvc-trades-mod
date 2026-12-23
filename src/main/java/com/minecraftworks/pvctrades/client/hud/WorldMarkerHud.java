@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.joml.Vector3fc;
-import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -53,11 +52,6 @@ public final class WorldMarkerHud implements HudElement {
 
     private record Placed(ShopDeals.Shop shop, double distance, ScreenPlacement placement) {}
 
-    /** The hint over a shopkeeper the website doesn't list, and what to do. */
-    private static final String HINT_TITLE = "Not on PVC Trades";
-
-    private static final String HINT_ACTION = "Open it to add the shop";
-
     private final SyncController route;
     private final RouteHud panel;
     private final DealsController deals;
@@ -67,8 +61,6 @@ public final class WorldMarkerHud implements HudElement {
     private final CachedText wayText = new CachedText();
 
     private final CachedText arrowText = new CachedText();
-    /** The hints' label, the same for every shopkeeper: made once. */
-    private @Nullable TextTable hintTable;
 
     public WorldMarkerHud(
             SyncController route, RouteHud panel, DealsController deals, ShopkeeperHints hints, ModConfig config) {
@@ -147,35 +139,27 @@ public final class WorldMarkerHud implements HudElement {
     }
 
     /**
-     * The hint over each shopkeeper the website doesn't list that is in view: open it to add the shop. Moved aside
-     * when something is in its way; none at the screen's edge.
+     * A black square, as the route marker's, over each shopkeeper the website doesn't list that is in view: open it
+     * to add the shop. It stays on the shopkeeper; none at the screen's edge.
      */
     private void drawHints(GuiGraphicsExtractor graphics, Minecraft minecraft, List<HudBox> taken) {
-        List<ShopkeeperHints.Hint> shown = hints.hints();
-        if (shown.isEmpty()) {
-            return;
-        }
-        Font font = minecraft.font;
-        TextTable table = hintTable;
-        if (table == null) {
-            table = new TextTable(
-                    List.of(
-                            TextTable.Row.text("+ " + HINT_TITLE, Palette.ACCENT),
-                            TextTable.Row.text(HINT_ACTION, Palette.SECONDARY)),
-                    font);
-            hintTable = table;
-        }
         float scale = scale();
-        for (ShopkeeperHints.Hint hint : shown) {
+        double size = Swatch.SIZE * scale;
+        for (ShopkeeperHints.Hint hint : hints.hints()) {
             Vec3 point = hint.point();
             ScreenPlacement placement = place(graphics, minecraft, point.x, point.y, point.z);
             if (!placement.onScreen()) {
                 continue;
             }
-            HudBox box = box(table, placement.x(), placement.y(), scale);
-            box = clear(box.within(graphics.guiWidth(), graphics.guiHeight()), taken, graphics);
-            draw(graphics, font, table, box, scale);
-            taken.add(box);
+            int left = (int) Math.round(placement.x() - size / 2.0);
+            int top = (int) Math.round(placement.y() - size / 2.0);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(left, top);
+            graphics.pose().scale(scale, scale);
+            Swatch.draw(graphics, 0, 0, Swatch.SIZE, Palette.UNKNOWN_SHOP);
+            graphics.pose().popMatrix();
+            int side = (int) Math.round(size);
+            taken.add(new HudBox(left, top, left + side, top + side));
         }
     }
 

@@ -89,7 +89,7 @@ of the sync account: don't share it.
   stays open until you leave and come back.
 - **Add a missing shop**: a shopkeeper the website doesn't list (a mob with a name tag
   and no AI, and no shop the website knows within a block, empty player shops included)
-  gets a **Not on PVC Trades** label over its head while you can see it within the deals
+  gets a black square over its head (the route marker's, in black) while you can see it within the deals
   distance (villagers named Lobotomite, frozen by the server's villager optimisation, are
   left out). Open its trade window and press
   **Add to PVC Trades** under it. Every trade the window shows is sent
@@ -97,8 +97,8 @@ of the sync account: don't share it.
   within about 5 minutes (at a spawn shop the website already has, only the trades
   it lacks). Only trusted accounts publish: anyone else's shop is "sent for review" and
   shows once the site owner trusts their account. Nothing is sent without the button.
-  Label and button show only while the game is paired; the setting "Shops not listed"
-  turns the label off.
+  Square and button show only while the game is paired; the setting "Shops not listed"
+  turns the square off.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past: locked maps (as map art is), maps a trade window offers, and every map in an
