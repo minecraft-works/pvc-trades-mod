@@ -96,7 +96,7 @@ class ContractSchemaTest {
             "map-art/example-index.json", "map-art-index");
 
     /** Schemas of what the mod neither sends nor reads. */
-    private static final Set<String> UNUSED = Set.of("map-art-groups", "collectables-index");
+    private static final Set<String> UNUSED = Set.of("map-art-groups", "map-art-stacks", "collectables-index");
 
     @TestFactory
     Stream<DynamicTest> everyExampleFollowsItsSchema() {
