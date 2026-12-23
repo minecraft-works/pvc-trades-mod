@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 
 import com.minecraftworks.pvctrades.Contracts;
 import com.minecraftworks.pvctrades.Examples;
-import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.route.Position;
 
 class ShopReportTest {
@@ -138,16 +137,5 @@ class ShopReportTest {
         assertEquals("PAPER", ShopReport.itemType("minecraft:paper"));
         assertEquals("DIAMOND_BLOCK", ShopReport.itemType("diamond_block"));
         assertEquals("CUSTOM_ITEM_2", ShopReport.itemType("mod:custom/item.2"));
-    }
-
-    @Test
-    void aShopIsListedWhenTheShopDealsHaveOneWithinABlockOrTwo() {
-        List<ShopDeals.Shop> shops =
-                List.of(new ShopDeals.Shop(new Position(-355, 98, 54, Position.OVERWORLD), "Bimbus", null, List.of()));
-
-        assertTrue(ShopReport.isListed(shops, new Position(-356, 100, 55, Position.OVERWORLD)));
-        assertFalse(ShopReport.isListed(shops, new Position(-353, 98, 54, Position.OVERWORLD)));
-        assertFalse(ShopReport.isListed(shops, new Position(-355, 102, 54, Position.OVERWORLD)));
-        assertFalse(ShopReport.isListed(shops, new Position(-355, 98, 54, Position.NETHER)));
     }
 }

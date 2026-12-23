@@ -1,9 +1,13 @@
 package com.minecraftworks.pvctrades;
 
+import java.util.List;
+import java.util.Locale;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
 import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
+import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -36,6 +40,7 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             String sent = mod.controller().lastPresence();
             return sent != null && sent.contains("\"look\":{\"x\":" + (int) shop.x() + ",");
         });
+        unknownShops(world, shop);
 
         // The settings screen opens by command, and its settings apply at once
         world.command("pvctrades settings");
@@ -62,5 +67,40 @@ public final class DealsClientGameTest implements FabricClientGameTest {
                 mod.config().markerScale = 100;
             });
         }
+    }
+
+    /**
+     * A named shopkeeper without AI that the shop deals don't list gets the hint; a villager named Lobotomite (the
+     * server's optimisation) doesn't, and a closed shop at its place makes it known.
+     */
+    private static void unknownShops(GameTestWorld world, Position listed) {
+        ClientGameTestContext context = world.context();
+        PvcTradesClient.Running mod = world.mod();
+        Position unknown = new Position(listed.x() - 1, listed.y(), listed.z() + 3, Position.OVERWORLD);
+        world.server(summon(unknown, "Megatron"));
+        world.server(
+                summon(new Position(listed.x() - 1, listed.y(), listed.z() - 3, Position.OVERWORLD), "Lobotomite"));
+        context.waitFor(client -> !mod.hints().hints().isEmpty());
+        context.waitTicks(20);
+        int hinted = context.computeOnClient(client -> mod.hints().hints().size());
+        if (hinted != 1) {
+            throw new AssertionError(hinted + " shopkeepers pointed out, expected Megatron only");
+        }
+        context.takeScreenshot("pvctrades-unknown-shop");
+        context.runOnClient(client -> {
+            ShopDeals deals = mod.deals().deals();
+            mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown)));
+        });
+        context.waitFor(client -> mod.hints().hints().isEmpty());
+    }
+
+    private static String summon(Position place, String name) {
+        return String.format(
+                Locale.ROOT,
+                "summon villager %.1f %.1f %.1f {NoAI:1b,PersistenceRequired:1b,CustomName:\"%s\"}",
+                place.x() + 0.5,
+                place.y(),
+                place.z() + 0.5,
+                name);
     }
 }

@@ -36,7 +36,8 @@ It uses the web app's device sync (ADR-045 there) and implements
 installed): the route panel on or off, its place (two sliders, left to right and
 top to bottom, so any spot such as bottom right) and size, the markers' size, the shop deals,
 how far away, and where the offers of the shop you look at show (next to the shop, or a fixed
-spot with the same two sliders), whether the chat and the corner tell about new map art found, and the
+spot with the same two sliders), whether shopkeepers the website doesn't list are pointed out,
+whether the chat and the corner tell about new map art found, and the
 single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.
@@ -86,13 +87,18 @@ of the sync account: don't share it.
   starts the 5 seconds over, and the marker counts them down ("12 m · 3 s"). Any open
   stop of the cart ticks, once a visit: a stop unticked elsewhere while you stand there
   stays open until you leave and come back.
-- **Add a missing shop**: open the trade window of a server shopkeeper the
-  website doesn't list (no shop of the shop deals within a block) and press
+- **Add a missing shop**: a shopkeeper the website doesn't list (a mob with a name tag
+  and no AI, and no shop the website knows within a block, empty player shops included)
+  gets a black square over its head (the route marker's, in black) while you can see it within the deals
+  distance (villagers named Lobotomite, frozen by the server's villager optimisation, are
+  left out). Open its trade window and press
   **Add to PVC Trades** under it. Every trade the window shows is sent
   (`POST /shops`); the website lists the shop among the admin shops for everyone
   within about 5 minutes (at a spawn shop the website already has, only the trades
   it lacks). Only trusted accounts publish: anyone else's shop is "sent for review" and
   shows once the site owner trusts their account. Nothing is sent without the button.
+  Square and button show only while the game is paired; the setting "Shops not listed"
+  turns the square off.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past: locked maps (as map art is), maps a trade window offers, and every map in an

@@ -215,6 +215,24 @@ class SyncSessionTest {
     }
 
     @Test
+    void theAccountsDevicesChangingNeedsNothingOfTheMod() {
+        session.receive(Examples.text("server-welcome"));
+        session.receive(Examples.text("server-watchers"));
+        session.change(List.of(COLLECT));
+        String hello = session.hello("t.s");
+
+        for (String example : List.of("server-devices", "server-devices-removed")) {
+            assertEquals("devices", Examples.json(example).get("type").getAsString());
+            assertEquals(SyncSession.Reaction.NONE, session.receive(Examples.text(example)), example);
+        }
+
+        assertTrue(session.isReady());
+        assertEquals(Examples.json("server-watchers").get("count").getAsInt(), session.watchers());
+        assertTrue(session.collection("progress").containsKey(ELYTRA));
+        assertEquals(hello, session.hello("t.s"));
+    }
+
+    @Test
     void aNewerServersFieldIsIgnoredAndTheMessageRead() {
         session.receive(Examples.text("server-welcome"));
         session.change(List.of(COLLECT)); // message 7, the example's
