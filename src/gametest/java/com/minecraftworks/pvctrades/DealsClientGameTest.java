@@ -72,7 +72,7 @@ public final class DealsClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * A shopkeeper without AI that the shop deals don't list gets the hint, also behind glass (as in a stall) and also
+     * A shopkeeper without AI that the shop deals don't list gets the hint, also walled in (marked through walls, as the route marker) and also
      * without a name tag; a villager named Lobotomite (the server's optimisation) doesn't, {@code /pvctrades
      * shopkeepers} says why, and closed shops at their places make them known.
      */
@@ -83,7 +83,7 @@ public final class DealsClientGameTest implements FabricClientGameTest {
         Position spider = new Position(listed.x() + 3, listed.y(), listed.z() - 3, Position.OVERWORLD);
         world.server(String.format(
                 Locale.ROOT,
-                "fill %d %d %d %d %d %d minecraft:glass hollow",
+                "fill %d %d %d %d %d %d minecraft:stone hollow",
                 (int) unknown.x() - 1,
                 (int) unknown.y(),
                 (int) unknown.z() - 1,
