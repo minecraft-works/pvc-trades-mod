@@ -56,7 +56,7 @@ public final class MapArtNotice {
             Piece piece = cache.piece(key);
             if (piece != null && piece.state() != Picture.State.ON_SITE) {
                 found++;
-                inPieces.addAll(piece.layout().hashes());
+                inPieces.addAll(piece.hashes());
             }
         }
         for (String hash : pictures) {

@@ -43,8 +43,6 @@ final class MapArtSync {
     static final long INDEX_REFRESH_MS = 5 * 60 * 1000;
     /** Frame places go to the website at most this often. */
     static final long PLACES_EVERY_MS = 60 * 1000;
-    /** What to send is looked for at least this often, for the larger pictures that have stood long enough. */
-    static final long FILL_EVERY_MS = 10_000;
 
     private static final int BAD_REQUEST = 400;
     private static final int TOO_MANY = 429;
@@ -78,8 +76,6 @@ final class MapArtSync {
 
     private long lastIndexFetch = Long.MIN_VALUE;
     private long markedRevision = -1;
-    private long filledRevision = -1;
-    private long filledAt = Long.MIN_VALUE;
     private SendProgress progress = new SendProgress();
     /** What the list's header shows of sending: replaced only when it changes, so its text is made only then. */
     private SendProgress.View view = SendProgress.View.IDLE;
@@ -111,7 +107,6 @@ final class MapArtSync {
     /** Another server's cache is ready: what it holds is sent from now on. */
     void opened(MapArtCache cache, MapArtColors colors) {
         markedRevision = -1;
-        filledRevision = -1;
         queue = new MapArtSendQueue(cache, colors, pacer, clientThread, outcome -> progress.answered());
     }
 
@@ -173,13 +168,9 @@ final class MapArtSync {
             markedRevision = cache.sendRevision();
         }
         MapArtSendQueue sending = queue;
-        if (sending != null
-                && indexTried
-                && canSend()
-                && (cache.sendRevision() != filledRevision || now - filledAt >= FILL_EVERY_MS)) {
-            sending.fill(now);
-            filledRevision = cache.sendRevision();
-            filledAt = now;
+        if (sending != null && indexTried && canSend()) {
+            // Looks only when the cache changed or a time it waited for came, not every second
+            sending.fillIfDue(now);
         }
         if (sending != null) {
             tellStopped(sending, foundSome);

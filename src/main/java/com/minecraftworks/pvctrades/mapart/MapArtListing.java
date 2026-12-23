@@ -168,7 +168,7 @@ public final class MapArtListing {
                     false));
         }
         for (Piece piece : mine.values()) {
-            Set<String> maps = piece.layout().hashes();
+            Set<String> maps = piece.hashes();
             boolean settled = piece.isSettledOnSite();
             // Shown above as the website has it, or (not sent yet) its maps there in another
             if (site.containsKey(piece.key()) || (!settled && !Collections.disjoint(maps, onSite))) {
