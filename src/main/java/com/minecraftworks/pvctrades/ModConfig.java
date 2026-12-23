@@ -61,7 +61,7 @@ public final class ModConfig {
     public int dealsX = DEFAULT_DEALS_POSITION.x();
     /** Where the fixed deals box is down, in percent: 0 at the top edge, 100 at the bottom. */
     public int dealsY = DEFAULT_DEALS_POSITION.y();
-    /** Whether shopkeepers the website doesn't list are pointed out ("Not on PVC Trades"), to add them. */
+    /** Whether shopkeepers the website doesn't list get a black square, to add them. */
     public boolean unknownShops = true;
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
     public List<String> servers = DEFAULT_SERVERS;
