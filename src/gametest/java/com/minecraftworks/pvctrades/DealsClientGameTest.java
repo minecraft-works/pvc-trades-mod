@@ -3,6 +3,8 @@ package com.minecraftworks.pvctrades;
 import java.util.List;
 import java.util.Locale;
 
+import org.jspecify.annotations.Nullable;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
@@ -70,14 +72,15 @@ public final class DealsClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * A named shopkeeper without AI that the shop deals don't list gets the hint, also behind glass (as in a stall); a
-     * villager named Lobotomite (the server's optimisation) doesn't, {@code /pvctrades shopkeepers} says why, and a
-     * closed shop at its place makes it known.
+     * A shopkeeper without AI that the shop deals don't list gets the hint, also behind glass (as in a stall) and also
+     * without a name tag; a villager named Lobotomite (the server's optimisation) doesn't, {@code /pvctrades
+     * shopkeepers} says why, and closed shops at their places make them known.
      */
     private static void unknownShops(GameTestWorld world, Position listed) {
         ClientGameTestContext context = world.context();
         PvcTradesClient.Running mod = world.mod();
         Position unknown = new Position(listed.x() - 1, listed.y(), listed.z() + 3, Position.OVERWORLD);
+        Position spider = new Position(listed.x() + 3, listed.y(), listed.z() - 3, Position.OVERWORLD);
         world.server(String.format(
                 Locale.ROOT,
                 "fill %d %d %d %d %d %d minecraft:glass hollow",
@@ -87,18 +90,22 @@ public final class DealsClientGameTest implements FabricClientGameTest {
                 (int) unknown.x() + 1,
                 (int) unknown.y() + 2,
                 (int) unknown.z() + 1));
-        world.server(summon(unknown, "Megatron"));
-        world.server(
-                summon(new Position(listed.x() - 1, listed.y(), listed.z() - 3, Position.OVERWORLD), "Lobotomite"));
-        context.waitFor(client -> !mod.hints().hints().isEmpty());
+        world.server(summon("villager", unknown, "Megatron"));
+        world.server(summon(
+                "villager",
+                new Position(listed.x() - 1, listed.y(), listed.z() - 3, Position.OVERWORLD),
+                "Lobotomite"));
+        world.server(summon("spider", spider, null));
+        context.waitFor(client -> mod.hints().hints().size() >= 2);
         context.waitTicks(20);
         int hinted = context.computeOnClient(client -> mod.hints().hints().size());
-        if (hinted != 1) {
-            throw new AssertionError(hinted + " shopkeepers pointed out, expected Megatron only");
+        if (hinted != 2) {
+            throw new AssertionError(hinted + " shopkeepers pointed out, expected Megatron and the spider");
         }
         String described = context.computeOnClient(
                 client -> String.join("\n", mod.hints().describe(GameTestWorld.player(client))));
         if (!described.contains("Megatron (Villager, ")
+                || !described.contains("No name tag (Spider, ")
                 || !described.contains("m): not on the website: marked")
                 || !described.contains("Lobotomite (Villager, ")
                 || !described.contains("m): an optimised villager")) {
@@ -107,18 +114,20 @@ public final class DealsClientGameTest implements FabricClientGameTest {
         context.takeScreenshot("pvctrades-unknown-shop");
         context.runOnClient(client -> {
             ShopDeals deals = mod.deals().deals();
-            mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown)));
+            mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown, spider)));
         });
         context.waitFor(client -> mod.hints().hints().isEmpty());
     }
 
-    private static String summon(Position place, String name) {
+    /** A mob without AI that stays, with a name tag unless {@code null}. */
+    private static String summon(String type, Position place, @Nullable String name) {
         return String.format(
                 Locale.ROOT,
-                "summon villager %.1f %.1f %.1f {NoAI:1b,PersistenceRequired:1b,CustomName:\"%s\"}",
+                "summon %s %.1f %.1f %.1f {NoAI:1b,PersistenceRequired:1b%s}",
+                type,
                 place.x() + 0.5,
                 place.y(),
                 place.z() + 0.5,
-                name);
+                name == null ? "" : ",CustomName:\"" + name + "\"");
     }
 }

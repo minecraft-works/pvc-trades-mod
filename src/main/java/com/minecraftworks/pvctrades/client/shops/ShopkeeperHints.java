@@ -101,8 +101,8 @@ public final class ShopkeeperHints {
     }
 
     /**
-     * For {@code /pvctrades shopkeepers}: why the named mobs around the player are or aren't marked, nearest first,
-     * after what keeps every mark off, if anything.
+     * For {@code /pvctrades shopkeepers}: why the mobs around the player with a name tag or without AI are or aren't
+     * marked, nearest first, after what keeps every mark off, if anything.
      */
     public List<String> describe(LocalPlayer player) {
         List<String> lines = new ArrayList<>();
@@ -116,27 +116,28 @@ public final class ShopkeeperHints {
             lines.add("The shop deals haven't loaded yet: nothing is marked.");
         }
         KnownShops known = deals.known();
-        List<Mob> named = new ArrayList<>(around(player).stream()
-                .filter(mob -> mob.getCustomName() != null)
+        List<Mob> shown = new ArrayList<>(around(player).stream()
+                .filter(mob -> mob.getCustomName() != null || mob.isNoAi())
                 .toList());
-        named.sort(Comparator.comparingDouble(mob -> mob.distanceTo(player)));
-        for (Mob mob : named.subList(0, Math.min(named.size(), MAX_DESCRIBED))) {
+        shown.sort(Comparator.comparingDouble(mob -> mob.distanceTo(player)));
+        for (Mob mob : shown.subList(0, Math.min(shown.size(), MAX_DESCRIBED))) {
             UnknownShopkeepers.Verdict verdict = judge(mob, player, known);
             String sight = verdict == UnknownShopkeepers.Verdict.UNKNOWN
                             && !DealsController.canSee(player, mob.getEyePosition())
                     ? ", but out of sight"
                     : "";
+            String name = name(mob);
             lines.add(String.format(
                     Locale.ROOT,
                     "%s (%s, %d m): %s%s",
-                    name(mob),
+                    name == null ? "No name tag" : name,
                     mob.getType().getDescription().getString(),
                     Math.round(mob.distanceTo(player)),
                     verdict.text(),
                     sight));
         }
-        if (named.isEmpty()) {
-            lines.add("No mob with a name tag within " + config.dealsDistance + " blocks.");
+        if (shown.isEmpty()) {
+            lines.add("No mob with a name tag or without AI within " + config.dealsDistance + " blocks.");
         }
         return lines;
     }

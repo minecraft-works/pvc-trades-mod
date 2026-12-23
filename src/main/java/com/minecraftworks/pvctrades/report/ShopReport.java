@@ -18,7 +18,7 @@ import com.minecraftworks.pvctrades.route.Position;
  * into the admin shops everybody sees; values are cut to the protocol's limits here, and a body that would
  * be too large holds fewer trades, so a long lore never gets a report refused.
  *
- * @param name the shopkeeper's name tag
+ * @param name the shop's name: the shopkeeper's name tag, or else its trade window's title
  * @param x the shopkeeper's block
  * @param y the shopkeeper's block
  * @param z the shopkeeper's block
