@@ -1,5 +1,6 @@
 package com.minecraftworks.pvctrades.report;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,6 +39,23 @@ class UnknownShopkeepersTest {
         assertFalse(unknown.isUnknown("Lobotomite", true, MEGATRON, KnownShops.NONE));
         assertFalse(unknown.isUnknown(" lobotomite ", true, MEGATRON, KnownShops.NONE));
         assertTrue(unknown.isUnknown("Lobotomite shop", true, MEGATRON, KnownShops.NONE));
+    }
+
+    @Test
+    void saysWhyAMobIsOrIsNotPointedOut() {
+        UnknownShopkeepers unknown = new UnknownShopkeepers();
+        KnownShops known = new KnownShops(new ShopDeals(1, List.of(), List.of(MEGATRON)));
+        Position elsewhere = new Position(100, 64, 100, Position.OVERWORLD);
+        unknown.reported(elsewhere);
+
+        assertEquals(UnknownShopkeepers.Verdict.NO_NAME, unknown.judge(null, true, MEGATRON, known));
+        assertEquals(UnknownShopkeepers.Verdict.HAS_AI, unknown.judge("Bob", false, MEGATRON, known));
+        assertEquals(UnknownShopkeepers.Verdict.OPTIMISED_VILLAGER, unknown.judge("Lobotomite", true, MEGATRON, known));
+        assertEquals(UnknownShopkeepers.Verdict.KNOWN, unknown.judge("Megatron", true, MEGATRON, known));
+        assertEquals(UnknownShopkeepers.Verdict.REPORTED, unknown.judge("Columner", true, elsewhere, known));
+        assertEquals(
+                UnknownShopkeepers.Verdict.UNKNOWN,
+                unknown.judge("Columner", true, new Position(500, 64, 100, Position.OVERWORLD), known));
     }
 
     @Test
