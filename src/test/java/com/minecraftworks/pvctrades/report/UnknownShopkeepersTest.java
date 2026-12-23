@@ -16,13 +16,14 @@ class UnknownShopkeepersTest {
     private static final Position MEGATRON = new Position(-356, 99, 54, Position.OVERWORLD);
 
     @Test
-    void pointsOutANamedMobWithoutAiWhereNoShopIsKnown() {
+    void pointsOutAMobWithoutAiWhereNoShopIsKnownNamedOrNot() {
         UnknownShopkeepers unknown = new UnknownShopkeepers();
 
         assertTrue(unknown.isUnknown("Megatron", true, MEGATRON, KnownShops.NONE));
+        assertTrue(unknown.isUnknown(null, true, MEGATRON, KnownShops.NONE));
+        assertTrue(unknown.isUnknown(" ", true, MEGATRON, KnownShops.NONE));
         assertFalse(unknown.isUnknown("Megatron", false, MEGATRON, KnownShops.NONE));
-        assertFalse(unknown.isUnknown(null, true, MEGATRON, KnownShops.NONE));
-        assertFalse(unknown.isUnknown(" ", true, MEGATRON, KnownShops.NONE));
+        assertFalse(unknown.isUnknown(null, false, MEGATRON, KnownShops.NONE));
     }
 
     @Test
@@ -48,7 +49,7 @@ class UnknownShopkeepersTest {
         Position elsewhere = new Position(100, 64, 100, Position.OVERWORLD);
         unknown.reported(elsewhere);
 
-        assertEquals(UnknownShopkeepers.Verdict.NO_NAME, unknown.judge(null, true, MEGATRON, known));
+        assertEquals(UnknownShopkeepers.Verdict.HAS_AI, unknown.judge(null, false, MEGATRON, known));
         assertEquals(UnknownShopkeepers.Verdict.HAS_AI, unknown.judge("Bob", false, MEGATRON, known));
         assertEquals(UnknownShopkeepers.Verdict.OPTIMISED_VILLAGER, unknown.judge("Lobotomite", true, MEGATRON, known));
         assertEquals(UnknownShopkeepers.Verdict.KNOWN, unknown.judge("Megatron", true, MEGATRON, known));

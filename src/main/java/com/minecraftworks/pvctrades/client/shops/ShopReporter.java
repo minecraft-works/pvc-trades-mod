@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
@@ -61,10 +62,11 @@ public final class ShopReporter {
     private static final int BUTTON_GAP = 4;
 
     /**
-     * What the player last used that may open a trade window: its name tag ({@code null} for none: a shopkeeper whose
-     * shop has no name, or a block such as a sign), block and world, and when.
+     * What the player last used that may open a trade window: its name tag ({@code null} for none: a shopkeeper that
+     * shows none, or a block such as a sign), whether it is a mob without AI (as shopkeepers are), block and world, and
+     * when.
      */
-    private record Clicked(@Nullable String name, BlockPos block, String world, long at) {}
+    private record Clicked(@Nullable String name, boolean noAi, BlockPos block, String world, long at) {}
 
     private final SyncController controller;
     private final DealsController deals;
@@ -103,26 +105,28 @@ public final class ShopReporter {
     }
 
     /**
-     * The player used an entity: remember it, with its name tag when it has one, as shopkeepers do. One without (a shop
-     * without a name) still opens a trade window whose map art counts, but gets no button.
+     * The player used an entity: remember it, with its name tag when it has one and whether it has no AI, as
+     * shopkeepers do.
      */
     public void used(Entity entity) {
         Component name = entity.getCustomName();
         clicked = new Clicked(
                 name == null || name.getString().isBlank() ? null : name.getString(),
+                entity instanceof Mob mob && mob.isNoAi(),
                 entity.blockPosition(),
                 PvcTradesClient.world(entity.level()),
                 clock.getAsLong());
     }
 
-    /** The player used a block: a shop can be a sign or another block, without a name tag. */
+    /** The player used a block: a shop can be a sign or another block, which gets no button. */
     public void used(BlockPos block, Level level) {
-        clicked = new Clicked(null, block.immutable(), PvcTradesClient.world(level), clock.getAsLong());
+        clicked = new Clicked(null, false, block.immutable(), PvcTradesClient.world(level), clock.getAsLong());
     }
 
     /**
      * A screen opened: a trade window opened just after using an entity or block is handed to map art, which looks at
-     * its offers; that of an unlisted shopkeeper with a name tag gets the button.
+     * its offers; that of a shopkeeper the website doesn't list ({@link UnknownShopkeepers}, also one added in this
+     * game) gets the button. The shop is called by its name tag, or else by the window's title.
      */
     public void opened(Screen screen) {
         if (!(screen instanceof MerchantScreen merchant) || !controller.isInTradeWorld()) {
@@ -138,11 +142,13 @@ public final class ShopReporter {
         offeredShop = shop;
         Position place = place(shop);
         mapArt.tradeWindowOpened(merchant, place);
-        String name = shop.name();
-        if (name == null
+        String tag = shop.name();
+        String name = tag != null ? tag : merchant.getTitle().getString().strip();
+        UnknownShopkeepers.Verdict verdict = unknown.judge(tag, shop.noAi(), place, deals.known());
+        if (name.isBlank()
                 || !controller.isActive()
                 || deals.deals().at() == 0
-                || deals.known().knows(place)) {
+                || (verdict != UnknownShopkeepers.Verdict.UNKNOWN && verdict != UnknownShopkeepers.Verdict.REPORTED)) {
             return;
         }
         int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
