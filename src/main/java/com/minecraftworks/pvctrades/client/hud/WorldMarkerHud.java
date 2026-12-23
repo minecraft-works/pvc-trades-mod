@@ -156,7 +156,7 @@ public final class WorldMarkerHud implements HudElement {
             graphics.pose().pushMatrix();
             graphics.pose().translate(left, top);
             graphics.pose().scale(scale, scale);
-            Swatch.draw(graphics, 0, 0, Swatch.SIZE, Palette.UNKNOWN_SHOP);
+            Swatch.draw(graphics, 0, 0, Swatch.SIZE, Palette.UNKNOWN_SHOP, Palette.TEXT);
             graphics.pose().popMatrix();
             int side = (int) Math.round(size);
             taken.add(new HudBox(left, top, left + side, top + side));
