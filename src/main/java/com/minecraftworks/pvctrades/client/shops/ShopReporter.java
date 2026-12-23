@@ -36,13 +36,15 @@ import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.report.ShopReport;
+import com.minecraftworks.pvctrades.report.UnknownShopkeepers;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
 
 /**
- * Adds a server shop the website doesn't list: the player right-clicks a shopkeeper, and when its place
- * is not a shop of the shop deals, its trade window gets an "Add to PVC Trades" button that reports
- * every trade it offers ({@code POST /shops}). The website lists it among the admin shops within a few
+ * Adds a server shop the website doesn't list: the player right-clicks a shopkeeper, and when no shop the website
+ * knows stands at its place (the shop deals' shops and closed ones), its trade window gets an "Add to PVC Trades"
+ * button that reports every trade it offers ({@code POST /shops}); {@link ShopkeeperHints} points such shopkeepers out
+ * until then. The website lists it among the admin shops within a few
  * minutes. Only while synced on the trade server. Every trade window opened just after using an entity or a block,
  * with a name tag or not, is also handed to {@link MapArtController}, which looks at its map art offers. Used on the
  * client thread.
@@ -66,6 +68,7 @@ public final class ShopReporter {
 
     private final SyncController controller;
     private final DealsController deals;
+    private final UnknownShopkeepers unknown;
     private final MapArtController mapArt;
     private final ModConfig config;
     private final Executor clientThread;
@@ -81,6 +84,7 @@ public final class ShopReporter {
     public ShopReporter(
             SyncController controller,
             DealsController deals,
+            UnknownShopkeepers unknown,
             MapArtController mapArt,
             ModConfig config,
             Executor clientThread,
@@ -89,6 +93,7 @@ public final class ShopReporter {
             LongSupplier clock) {
         this.controller = controller;
         this.deals = deals;
+        this.unknown = unknown;
         this.mapArt = mapArt;
         this.config = config;
         this.clientThread = clientThread;
@@ -131,14 +136,13 @@ public final class ShopReporter {
         }
         offered = screen;
         offeredShop = shop;
-        BlockPos block = shop.block();
-        Position place = new Position(block.getX(), block.getY(), block.getZ(), shop.world());
+        Position place = place(shop);
         mapArt.tradeWindowOpened(merchant, place);
         String name = shop.name();
         if (name == null
                 || !controller.isActive()
                 || deals.deals().at() == 0
-                || ShopReport.isListed(deals.deals().shops(), place)) {
+                || deals.known().knows(place)) {
             return;
         }
         int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
@@ -154,6 +158,11 @@ public final class ShopReporter {
     /** The shopkeeper just clicked, when its window can still be opening. */
     private @Nullable Clicked recent(@Nullable Clicked shop) {
         return shop == null || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS ? null : shop;
+    }
+
+    private static Position place(Clicked shop) {
+        BlockPos block = shop.block();
+        return new Position(block.getX(), block.getY(), block.getZ(), shop.world());
     }
 
     private void report(MerchantScreen merchant, String name, Clicked shop, Button button) {
@@ -189,10 +198,12 @@ public final class ShopReporter {
                                 button.setMessage(Component.literal("Add to PVC Trades"));
                                 say.accept("Could not add the shop: " + reason(SyncApi.cause(error)));
                             } else if (Boolean.TRUE.equals(published)) {
+                                unknown.reported(place(shop));
                                 button.setMessage(Component.literal("Added ✔"));
                                 say.accept("Added " + report.describe()
                                         + " to PVC Trades. The website lists it within a few minutes.");
                             } else {
+                                unknown.reported(place(shop));
                                 button.setMessage(Component.literal("Sent for review ✔"));
                                 say.accept("Sent " + report.describe() + " for review: the website lists it once the"
                                         + " site owner trusts your account.");

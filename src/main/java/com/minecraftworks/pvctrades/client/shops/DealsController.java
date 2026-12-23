@@ -19,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.deals.DealText;
+import com.minecraftworks.pvctrades.deals.KnownShops;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.deals.ShopDealsFetcher;
 import com.minecraftworks.pvctrades.deals.ShopIndex;
@@ -49,6 +50,7 @@ public final class DealsController {
 
     private ShopDeals deals = ShopDeals.EMPTY;
     private ShopIndex index = new ShopIndex(List.of());
+    private KnownShops known = KnownShops.NONE;
     private List<DealText.Nearby> visible = List.of();
     private @Nullable Position looked;
     private @Nullable ShopDealsFetcher fetcher;
@@ -71,7 +73,7 @@ public final class DealsController {
      * @param player the player, or {@code null} when not in a world
      */
     public void tick(boolean active, @Nullable LocalPlayer player) {
-        if (!active || !config.deals || player == null) {
+        if (!active || !(config.deals || config.unknownShops) || player == null) {
             visible = List.of();
             looked = null;
             return;
@@ -79,6 +81,12 @@ public final class DealsController {
         long now = clock.getAsLong();
         if (!fetching && (lastFetch == Long.MIN_VALUE || now - lastFetch >= REFRESH_MS)) {
             fetch(now);
+        }
+        if (!config.deals) {
+            // Fetched only to know the shops: no labels
+            visible = List.of();
+            looked = null;
+            return;
         }
         if (++ticks % VISIBILITY_TICKS == 0) {
             visible = see(player);
@@ -90,6 +98,12 @@ public final class DealsController {
     public void accept(ShopDeals document) {
         deals = document;
         index = new ShopIndex(document.shops());
+        known = new KnownShops(document);
+    }
+
+    /** Every shop the website knows, closed ones included. */
+    public KnownShops known() {
+        return known;
     }
 
     /** The labelled shops, nearest first. */
