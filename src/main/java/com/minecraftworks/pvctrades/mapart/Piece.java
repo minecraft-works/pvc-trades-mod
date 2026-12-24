@@ -81,7 +81,13 @@ public final class Piece {
 
         /** How many frames hold a map. */
         public int maps() {
-            return (int) cells.stream().filter(cell -> cell != null).count();
+            int maps = 0;
+            for (Cell cell : cells) {
+                if (cell != null) {
+                    maps++;
+                }
+            }
+            return maps;
         }
 
         /** e.g. "3 × 2 maps" */
@@ -125,6 +131,10 @@ public final class Piece {
 
     private final Layout layout;
     private final String key;
+    /** The layout never changes: its pictures and map count are worked out once (they are asked in loops). */
+    private final Set<String> hashes;
+
+    private final int maps;
     private String name;
     private Picture.Seen seen;
     private final long firstSeen;
@@ -159,6 +169,8 @@ public final class Piece {
     Piece(Layout layout, String name, Picture.Seen seen, long firstSeen) {
         this.layout = layout;
         this.key = layout.key();
+        this.hashes = Collections.unmodifiableSet(layout.hashes());
+        this.maps = layout.maps();
         this.name = name;
         this.seen = seen;
         this.firstSeen = firstSeen;
@@ -184,6 +196,16 @@ public final class Piece {
 
     public String key() {
         return key;
+    }
+
+    /** {@link Layout#hashes()} of its layout, kept: the same unmodifiable set every time. */
+    public Set<String> hashes() {
+        return hashes;
+    }
+
+    /** {@link Layout#maps()} of its layout, kept. */
+    public int maps() {
+        return maps;
     }
 
     /** The name its maps carry most, empty for none. */
