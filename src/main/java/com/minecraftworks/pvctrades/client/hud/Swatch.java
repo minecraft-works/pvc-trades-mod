@@ -15,7 +15,12 @@ final class Swatch {
 
     /** Draws the square with its top left corner at x, y. */
     static void draw(GuiGraphicsExtractor graphics, int x, int y, int size, int colour) {
-        graphics.fill(x, y, x + size, y + size, EDGE);
+        draw(graphics, x, y, size, colour, EDGE);
+    }
+
+    /** Draws the square with an edge of another colour: a light one, for a dark square. */
+    static void draw(GuiGraphicsExtractor graphics, int x, int y, int size, int colour, int edge) {
+        graphics.fill(x, y, x + size, y + size, edge);
         graphics.fill(x + 1, y + 1, x + size - 1, y + size - 1, colour);
     }
 }
