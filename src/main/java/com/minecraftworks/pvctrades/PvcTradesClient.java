@@ -141,7 +141,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         WorkTimings timings = WorkTimings.system();
         registerTick(timings, visit, controller, deals, hints, mapArt);
         ClientCommandRegistrationCallback.EVENT.register(
-                (dispatcher, context) -> registerCommands(dispatcher, controller, mapArt, config));
+                (dispatcher, context) -> registerCommands(dispatcher, controller, hints, mapArt, config));
         registerHud(timings, controller, deals, hints, mapArt, config);
         running = new Running(controller, deals, hints, mapArt, config, visit, timings);
     }
@@ -249,11 +249,18 @@ public final class PvcTradesClient implements ClientModInitializer {
     private static void registerCommands(
             CommandDispatcher<FabricClientCommandSource> dispatcher,
             SyncController controller,
+            ShopkeeperHints hints,
             MapArtController mapArt,
             ModConfig config) {
         dispatcher.register(literal(MOD_ID)
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
+                .then(literal("shopkeepers").executes(context -> {
+                    for (String line : hints.describe(context.getSource().getPlayer())) {
+                        say(line);
+                    }
+                    return 1;
+                }))
                 .then(literal("maps")
                         .executes(context -> {
                             Minecraft client = context.getSource().getClient();

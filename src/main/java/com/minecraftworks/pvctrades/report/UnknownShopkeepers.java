@@ -11,14 +11,33 @@ import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
- * Which mobs in the game the mod points out as a shop the website doesn't list: one with a name tag and no AI, as the
- * server's Shopkeepers are, where no known shop stands ({@link KnownShops}). Left out: villagers named "Lobotomite",
- * which the server's villager optimisation freezes but which are no shop, and shops reported in this game, until the
- * shop deals list them. Used on the client thread.
+ * Which mobs in the game the mod points out as a shop the website doesn't list: one without AI, as the server's
+ * Shopkeepers are (natural mobs and pets always have it; a shopkeeper may show no name tag), where no known shop stands
+ * ({@link KnownShops}). Left out: villagers named "Lobotomite", which the server's villager optimisation freezes but
+ * which are no shop, and shops reported in this game, until the shop deals list them. Used on the client thread.
  */
 public final class UnknownShopkeepers {
     /** The name that freezes a villager on the server (its villager optimisation): a trading hall, not a shop. */
     static final String OPTIMISED_VILLAGER = "lobotomite";
+
+    /** Why a mob is or isn't pointed out, for {@code /pvctrades shopkeepers}. */
+    public enum Verdict {
+        UNKNOWN("not on the website: marked"),
+        HAS_AI("has AI, so no shopkeeper"),
+        OPTIMISED_VILLAGER("an optimised villager (Lobotomite)"),
+        KNOWN("on the website"),
+        REPORTED("added in this game");
+
+        private final String text;
+
+        Verdict(String text) {
+            this.text = text;
+        }
+
+        public String text() {
+            return text;
+        }
+    }
 
     private final List<Position> reported = new ArrayList<>();
     private KnownShops reportedShops = KnownShops.NONE;
@@ -32,19 +51,26 @@ public final class UnknownShopkeepers {
      * @param known the shops the website knows
      */
     public boolean isUnknown(@Nullable String name, boolean noAi, Position place, KnownShops known) {
-        return looksLikeShopkeeper(name, noAi) && !known.knows(place) && !reportedShops.knows(place);
+        return judge(name, noAi, place, known) == Verdict.UNKNOWN;
+    }
+
+    /** Why a mob is or isn't a shopkeeper the website doesn't know ({@link #isUnknown}). */
+    public Verdict judge(@Nullable String name, boolean noAi, Position place, KnownShops known) {
+        if (!noAi) {
+            return Verdict.HAS_AI;
+        }
+        if (name != null && name.strip().toLowerCase(Locale.ROOT).equals(OPTIMISED_VILLAGER)) {
+            return Verdict.OPTIMISED_VILLAGER;
+        }
+        if (known.knows(place)) {
+            return Verdict.KNOWN;
+        }
+        return reportedShops.knows(place) ? Verdict.REPORTED : Verdict.UNKNOWN;
     }
 
     /** A shop at this place was reported: no longer pointed out in this game. */
     public void reported(Position place) {
         reported.add(place);
         reportedShops = new KnownShops(new ShopDeals(0, List.of(), List.copyOf(reported)));
-    }
-
-    static boolean looksLikeShopkeeper(@Nullable String name, boolean noAi) {
-        return noAi
-                && name != null
-                && !name.isBlank()
-                && !name.strip().toLowerCase(Locale.ROOT).equals(OPTIMISED_VILLAGER);
     }
 }

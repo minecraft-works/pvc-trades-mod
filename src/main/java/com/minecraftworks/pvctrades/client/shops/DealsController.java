@@ -154,17 +154,24 @@ public final class DealsController {
     private List<DealText.Nearby> see(LocalPlayer player) {
         Position at = PvcTradesClient.position(player);
         List<DealText.Nearby> seen = new ArrayList<>();
-        Vec3 eyes = player.getEyePosition();
         for (DealText.Nearby near : index.nearby(at, config.dealsDistance, MAX_SHOPS)) {
             Position place = near.shop().place();
-            Vec3 target = new Vec3(place.x() + 0.5, place.y() + 1.0, place.z() + 0.5);
-            HitResult hit = player.level()
-                    .clip(new ClipContext(eyes, target, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
-            if (hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceTo(target) <= SEE_THROUGH) {
+            if (canSee(player, new Vec3(place.x() + 0.5, place.y() + 1.0, place.z() + 0.5))) {
                 seen.add(near);
             }
         }
         return List.copyOf(seen);
+    }
+
+    /**
+     * Whether nothing solid is between the player's eyes and a point: glass and other blocks drawn see-through don't
+     * count, nor a block the ray stops at close to the point (the shopkeeper's own, its counter).
+     */
+    static boolean canSee(LocalPlayer player, Vec3 target) {
+        HitResult hit = player.level()
+                .clip(new ClipContext(
+                        player.getEyePosition(), target, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
+        return hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceTo(target) <= SEE_THROUGH;
     }
 
     private @Nullable Position lookedAt(LocalPlayer player) {
