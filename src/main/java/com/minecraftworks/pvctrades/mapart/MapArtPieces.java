@@ -1,5 +1,6 @@
 package com.minecraftworks.pvctrades.mapart;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -50,6 +51,11 @@ final class MapArtPieces {
             if (!seen.equals(piece.seen())) {
                 piece.setSeen(seen);
                 changed.accept(now);
+                // Where it hangs decides whether it overlaps another: its pairs are looked at again
+                dropPartsWith(piece, now);
+                if (!pieces.containsKey(piece.key())) {
+                    return false;
+                }
             }
             if (now - piece.lastSeen() >= MapArtCache.LAST_SEEN_STEP_MS) {
                 piece.setLastSeen(now);
@@ -66,14 +72,16 @@ final class MapArtPieces {
 
     /**
      * Keeps a new larger picture unless a bigger one holds all its maps, and drops the smaller ones not sent whose
-     * maps it holds (a wall's columns found before the whole wall).
+     * maps it holds (a wall's columns found before the whole wall). The pieces kept so far hold no part of each
+     * other ({@link #dropSubPieces} makes it so once after opening), so only the pairs with the new one are looked at:
+     * one pass for whether it is a part, one for the pieces it holds.
      *
      * @return whether it was kept
      */
     private boolean keep(Piece piece, long now) {
         pieces.put(piece.key(), piece);
         changed.accept(now);
-        dropSubPieces(now);
+        dropPartsWith(piece, now);
         if (pieces.size() > MAX_PIECES) {
             pieces.values().stream()
                     .filter(old -> old.state() == Picture.State.NEW)
@@ -81,6 +89,23 @@ final class MapArtPieces {
                     .ifPresent(old -> pieces.remove(old.key()));
         }
         return pieces.containsKey(piece.key());
+    }
+
+    /**
+     * Drops what a piece that is new or moved changes: itself when it is a part of another, and the pieces it holds
+     * (also when it is a part itself: they go with it).
+     */
+    private void dropPartsWith(Piece piece, long now) {
+        List<Piece> parts = new ArrayList<>();
+        if (isSubPiece(piece)) {
+            parts.add(piece);
+        }
+        for (Piece old : pieces.values()) {
+            if (old.state() != Picture.State.FORGOTTEN && isPartOf(old, piece)) {
+                parts.add(old);
+            }
+        }
+        removeParts(parts, now);
     }
 
     /**
@@ -98,7 +123,7 @@ final class MapArtPieces {
                     && known.source() == Piece.Source.FRAME
                     && known.state() != Picture.State.FORGOTTEN
                     && !sameArrangement(known.layout(), found.layout());
-            if (known.layout().hashes().equals(hashes) && !beaten) {
+            if (known.hashes().equals(hashes) && !beaten) {
                 return false;
             }
         }
@@ -109,20 +134,25 @@ final class MapArtPieces {
 
     /** See {@link MapArtCache#isSubPiece}. */
     boolean isSubPiece(Piece piece) {
-        Set<String> hashes = piece.layout().hashes();
         for (Piece other : pieces.values()) {
-            if (other == piece || other.state() == Picture.State.FORGOTTEN) {
-                continue;
-            }
-            int maps = piece.layout().maps();
-            int otherMaps = other.layout().maps();
-            if (other.layout().hashes().containsAll(hashes)
-                    && overlaps(piece, other)
-                    && (otherMaps > maps || (otherMaps == maps && beats(other, piece)))) {
+            if (isPartOf(piece, other)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Whether the first is a part of the second ({@link #isSubPiece}): the second is no other piece or forgotten. */
+    private static boolean isPartOf(Piece piece, Piece other) {
+        int maps = piece.maps();
+        int otherMaps = other.maps();
+        // The cheap checks first: most pairs share no maps
+        return other != piece
+                && otherMaps >= maps
+                && other.state() != Picture.State.FORGOTTEN
+                && other.hashes().containsAll(piece.hashes())
+                && overlaps(piece, other)
+                && (otherMaps > maps || beats(other, piece));
     }
 
     /**
@@ -170,11 +200,15 @@ final class MapArtPieces {
         List<Piece> parts = pieces.values().stream()
                 .filter(piece -> piece.state() != Picture.State.FORGOTTEN && isSubPiece(piece))
                 .toList();
+        removeParts(parts, now);
+        return parts.size();
+    }
+
+    private void removeParts(List<Piece> parts, long now) {
         parts.forEach(part -> pieces.remove(part.key()));
         if (!parts.isEmpty()) {
             changed.accept(now);
         }
-        return parts.size();
     }
 
     /** See {@link MapArtCache#dropPieces}. */
@@ -191,8 +225,8 @@ final class MapArtPieces {
     /** The pieces not sent yet that hold a picture that went: they go too. */
     void dropNewWith(String hash) {
         pieces.values()
-                .removeIf(piece -> piece.state() == Picture.State.NEW
-                        && piece.layout().hashes().contains(hash));
+                .removeIf(piece ->
+                        piece.state() == Picture.State.NEW && piece.hashes().contains(hash));
     }
 
     /** A larger picture that isn't forgotten, or {@code null}. */
@@ -214,7 +248,7 @@ final class MapArtPieces {
         Set<String> hashes = new HashSet<>();
         for (Piece piece : pieces.values()) {
             if (piece.state() != Picture.State.FORGOTTEN) {
-                hashes.addAll(piece.layout().hashes());
+                hashes.addAll(piece.hashes());
             }
         }
         return hashes;
@@ -266,7 +300,7 @@ final class MapArtPieces {
 
     /** A published piece the index doesn't show: covered by another, or removed once it had time to show. */
     private void settle(Piece piece, MapArtIndex index, long readAt, boolean wasShown, long now) {
-        MapArtIndex.SitePiece cover = index.covering(piece.layout().hashes());
+        MapArtIndex.SitePiece cover = index.covering(piece.hashes());
         if (cover != null) {
             String name = cover.name().strip();
             piece.setCoveredBy(

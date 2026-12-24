@@ -27,6 +27,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades hud` | Show or hide the route |
 | `/pvctrades route` | Say how the route is ordered; `/pvctrades route dynamic\|static` switches it for every device |
 | `/pvctrades deals` | Show or hide the shops' deals |
+| `/pvctrades shopkeepers` | Why the mobs around you with a name tag or without AI have a black square or not (a shop not listed) |
 | `/pvctrades maps` | The map art the mod collected and sent, one line each, and how sending goes |
 | `/pvctrades maps hud on\|off` | Show or hide "Map art: +3 found" top right when new map art is saved (on by default) |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
@@ -36,7 +37,8 @@ It uses the web app's device sync (ADR-045 there) and implements
 installed): the route panel on or off, its place (two sliders, left to right and
 top to bottom, so any spot such as bottom right) and size, the markers' size, the shop deals,
 how far away, and where the offers of the shop you look at show (next to the shop, or a fixed
-spot with the same two sliders), whether the chat and the corner tell about new map art found, and the
+spot with the same two sliders), whether shopkeepers the website doesn't list are pointed out,
+whether the chat and the corner tell about new map art found, and the
 single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.
@@ -86,13 +88,20 @@ of the sync account: don't share it.
   starts the 5 seconds over, and the marker counts them down ("12 m · 3 s"). Any open
   stop of the cart ticks, once a visit: a stop unticked elsewhere while you stand there
   stays open until you leave and come back.
-- **Add a missing shop**: open the trade window of a server shopkeeper the
-  website doesn't list (no shop of the shop deals within a block) and press
-  **Add to PVC Trades** under it. Every trade the window shows is sent
+- **Add a missing shop**: a shopkeeper the website doesn't list (a mob without AI, as
+  the server's shopkeepers are, named or not, and no shop the website knows within a
+  block, empty player shops included)
+  gets a black square with a light edge over its head (the route marker's, in black) within the deals
+  distance, behind walls too, like the route marker (villagers named Lobotomite, frozen by the server's villager optimisation, are
+  left out). Open its trade window and press
+  **Add to PVC Trades** under it (a shopkeeper without a name tag is added under the
+  window's title). Every trade the window shows is sent
   (`POST /shops`); the website lists the shop among the admin shops for everyone
   within about 5 minutes (at a spawn shop the website already has, only the trades
   it lacks). Only trusted accounts publish: anyone else's shop is "sent for review" and
   shows once the site owner trusts their account. Nothing is sent without the button.
+  Square and button show only while the game is paired; the setting "Shops not listed"
+  turns the square off.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past: locked maps (as map art is), maps a trade window offers, and every map in an
@@ -129,7 +138,7 @@ of the sync account: don't share it.
   map id, so a slot whose map the mod saw elsewhere (the shop's wall) is linked by its id;
   a map sold on its own and in a bundle keeps its first bundle slot. Any trade window
   opened within 3 seconds of using an entity or a block counts, a shopkeeper without a
-  name tag or a sign shop too (the **Add to PVC Trades** button still needs a name tag);
+  name tag or a sign shop too (the **Add to PVC Trades** button needs a mob without AI);
   its offers are looked at as soon as they come, then every second while it is open.
 - **Bundles**: when a listed shop's trade window offers bundles that hold maps, the mod
   tells the website which (`POST /map-art/bundles`: each bundle's type, name and how many

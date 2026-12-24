@@ -49,6 +49,9 @@ class ContractSchemaTest {
             Map.entry("server-presence", SERVER),
             Map.entry("server-revoked", SERVER),
             Map.entry("server-watchers", SERVER),
+            // The account's devices changed: the mod reads it and needs nothing of it
+            Map.entry("server-devices", SERVER),
+            Map.entry("server-devices-removed", SERVER),
             Map.entry("server-welcome", SERVER),
             Map.entry("server-unknown-field", SERVER),
             // A collection this version doesn't know: the server's messages read any, a client skips its entries

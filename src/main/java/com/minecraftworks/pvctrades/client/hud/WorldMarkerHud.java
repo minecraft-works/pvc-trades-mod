@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
+import com.minecraftworks.pvctrades.client.shops.ShopkeeperHints;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.deals.DealText;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
@@ -31,8 +32,8 @@ import com.minecraftworks.pvctrades.route.Stop;
 
 /**
  * Markers in the world, drawn on the HUD at the places' screen positions: the route's
- * next stop (at the screen's edge when out of view), and the deals of the shop whose shopkeeper the
- * crosshair is on: all its offers. Other shops get nothing.
+ * next stop (at the screen's edge when out of view), a hint over each shopkeeper the website doesn't list, and the
+ * deals of the shop whose shopkeeper the crosshair is on: all its offers. Other shops get nothing.
  */
 public final class WorldMarkerHud implements HudElement {
     /** How far from the screen's edge an edge marker stays. */
@@ -54,16 +55,19 @@ public final class WorldMarkerHud implements HudElement {
     private final SyncController route;
     private final RouteHud panel;
     private final DealsController deals;
+    private final ShopkeeperHints hints;
     private final ModConfig config;
     /** The route marker's texts: the way to the stop, and the edge arrow. */
     private final CachedText wayText = new CachedText();
 
     private final CachedText arrowText = new CachedText();
 
-    public WorldMarkerHud(SyncController route, RouteHud panel, DealsController deals, ModConfig config) {
+    public WorldMarkerHud(
+            SyncController route, RouteHud panel, DealsController deals, ShopkeeperHints hints, ModConfig config) {
         this.route = route;
         this.panel = panel;
         this.deals = deals;
+        this.hints = hints;
         this.config = config;
     }
 
@@ -85,6 +89,9 @@ public final class WorldMarkerHud implements HudElement {
         List<Stop> stops = route.route();
         if (config.hud && !stops.isEmpty()) {
             drawRouteMarker(graphics, minecraft, stops.getFirst(), at, taken);
+        }
+        if (config.unknownShops) {
+            drawHints(graphics, minecraft, taken);
         }
         if (config.deals) {
             drawShops(graphics, minecraft, player, delta.getGameTimeDeltaPartialTick(true), taken);
@@ -129,6 +136,31 @@ public final class WorldMarkerHud implements HudElement {
         graphics.text(font, way, lead, 0, Palette.TEXT, true);
         graphics.pose().popMatrix();
         taken.add(box);
+    }
+
+    /**
+     * A black square, as the route marker's, over each shopkeeper the website doesn't list that is in view: open it
+     * to add the shop. It stays on the shopkeeper; none at the screen's edge.
+     */
+    private void drawHints(GuiGraphicsExtractor graphics, Minecraft minecraft, List<HudBox> taken) {
+        float scale = scale();
+        double size = Swatch.SIZE * scale;
+        for (ShopkeeperHints.Hint hint : hints.hints()) {
+            Vec3 point = hint.point();
+            ScreenPlacement placement = place(graphics, minecraft, point.x, point.y, point.z);
+            if (!placement.onScreen()) {
+                continue;
+            }
+            int left = (int) Math.round(placement.x() - size / 2.0);
+            int top = (int) Math.round(placement.y() - size / 2.0);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(left, top);
+            graphics.pose().scale(scale, scale);
+            Swatch.draw(graphics, 0, 0, Swatch.SIZE, Palette.UNKNOWN_SHOP, Palette.TEXT);
+            graphics.pose().popMatrix();
+            int side = (int) Math.round(size);
+            taken.add(new HudBox(left, top, left + side, top + side));
+        }
     }
 
     private void drawShops(

@@ -21,6 +21,11 @@ public final class Palette {
     static final int NETHER = 0xFFF08A24;
     /** The End has no colour in the web app: chorus purple. */
     static final int END = 0xFFC9A6E0;
+    /**
+     * A shopkeeper the website doesn't list: a square like the route's, but black (with a light edge, to show on dark
+     * blocks and at night), so it never reads as a stop.
+     */
+    static final int UNKNOWN_SHOP = 0xFF000000;
 
     private Palette() {}
 

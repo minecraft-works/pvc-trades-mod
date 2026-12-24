@@ -19,10 +19,16 @@ import com.minecraftworks.pvctrades.route.Stop;
  *
  * @param at    the snapshot it was made from (unix seconds); 0 before the first one
  * @param shops every shop with a tradable offer
+ * @param closed the places of the other shops (nothing tradable); empty in documents from before
  */
-public record ShopDeals(long at, List<Shop> shops) {
+public record ShopDeals(long at, List<Shop> shops, List<Position> closed) {
     public static final int VERSION = 1;
     public static final ShopDeals EMPTY = new ShopDeals(0, List.of());
+
+    /** A document without closed shops. */
+    public ShopDeals(long at, List<Shop> shops) {
+        this(at, shops, List.of());
+    }
 
     /** A shop and its offers. */
     public record Shop(
@@ -81,17 +87,47 @@ public record ShopDeals(long at, List<Shop> shops) {
             }
         }
         JsonElement at = root.get("at");
-        return new ShopDeals(at == null || !at.isJsonPrimitive() ? 0 : at.getAsLong(), List.copyOf(shops));
+        return new ShopDeals(
+                at == null || !at.isJsonPrimitive() ? 0 : at.getAsLong(),
+                List.copyOf(shops),
+                places(root.get("closed")));
+    }
+
+    /** The valid places of a list; anything else is skipped. */
+    private static List<Position> places(@Nullable JsonElement list) {
+        if (list == null || !list.isJsonArray()) {
+            return List.of();
+        }
+        List<Position> places = new ArrayList<>();
+        for (JsonElement element : list.getAsJsonArray()) {
+            Position place = validPlace(element);
+            if (place != null) {
+                places.add(place);
+            }
+        }
+        return List.copyOf(places);
+    }
+
+    private static @Nullable Position validPlace(JsonElement element) {
+        try {
+            return place(element.getAsJsonObject());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Position place(JsonObject json) {
+        return new Position(
+                json.get("x").getAsInt(),
+                json.get("y").getAsInt(),
+                json.get("z").getAsInt(),
+                json.get("world").getAsString());
     }
 
     private static @Nullable Shop shop(JsonElement element) {
         try {
             JsonObject json = element.getAsJsonObject();
-            Position place = new Position(
-                    json.get("x").getAsInt(),
-                    json.get("y").getAsInt(),
-                    json.get("z").getAsInt(),
-                    json.get("world").getAsString());
+            Position place = place(json);
             List<Offer> offers = new ArrayList<>();
             for (JsonElement offer : json.getAsJsonArray("offers")) {
                 Offer parsed = offer(offer);

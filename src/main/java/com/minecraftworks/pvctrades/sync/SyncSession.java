@@ -80,6 +80,7 @@ public final class SyncSession {
     /**
      * Applies a message from the server. Unknown types and fields are ignored, and so are entries of collections this
      * version doesn't know and a known message whose fields it can't read (a newer server's, docs/sync-protocol.md).
+     * {@code devices} (the account's devices changed) needs nothing: the mod shows neither the device list nor a code.
      */
     public Reaction receive(String text) {
         JsonObject message;
@@ -121,6 +122,7 @@ public final class SyncSession {
                 yield Reaction.NONE;
             }
             case "revoked" -> new Reaction(List.of(), false, false, true, null);
+            // Also "devices" (a device joined or was removed, ADR-068 in the web repository): nothing here lists them
             default -> Reaction.NONE;
         };
     }

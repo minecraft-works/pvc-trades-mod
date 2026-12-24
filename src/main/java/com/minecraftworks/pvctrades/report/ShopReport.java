@@ -18,7 +18,7 @@ import com.minecraftworks.pvctrades.route.Position;
  * into the admin shops everybody sees; values are cut to the protocol's limits here, and a body that would
  * be too large holds fewer trades, so a long lore never gets a report refused.
  *
- * @param name the shopkeeper's name tag
+ * @param name the shop's name: the shopkeeper's name tag, or else its trade window's title
  * @param x the shopkeeper's block
  * @param y the shopkeeper's block
  * @param z the shopkeeper's block
@@ -151,17 +151,6 @@ public record ShopReport(String name, int x, int y, int z, String world, List<Tr
         String path = registeredName.substring(registeredName.indexOf(':') + 1);
         String type = path.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_]", "_");
         return cut(type, MAX_TYPE);
-    }
-
-    /**
-     * Whether a listed shop stands at a place: then the website has it already (as a player's or
-     * the server's shop) and there is nothing to report.
-     *
-     * @param shops the shops of the shop deals
-     * @param place where the shopkeeper stands
-     */
-    public static boolean isListed(List<ShopDeals.Shop> shops, Position place) {
-        return listedShop(shops, place) != null;
     }
 
     /**
