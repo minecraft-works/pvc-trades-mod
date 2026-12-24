@@ -35,6 +35,8 @@ public final class MapArtWalls {
 
     private long wallsAt = Long.MIN_VALUE;
     /** Whether the cache's larger pictures were checked against the seam rules since it was opened. */
+    private boolean piecesCleaned;
+    /** Whether that and the names' first look are done. */
     private boolean piecesChecked;
     /** Whether the names are to be read again: a look at them missed pictures. */
     private boolean namesDue;
@@ -83,21 +85,25 @@ public final class MapArtWalls {
 
     /**
      * Once after opening: drops the larger pictures not sent whose maps don't go together under the seam rules (found
-     * by an earlier version), and the parts of others; then keeps those the names make (no notice for those). Tried
-     * again at the next look while pictures had to be read.
+     * by an earlier version), and the parts of others (the one full scan: later pieces are looked at as they come);
+     * then keeps those the names make (no notice for those). The names are tried again at the next look while
+     * pictures had to be read; the scan isn't.
      */
     private void checkPieces(long now) {
         if (piecesChecked) {
             return;
         }
-        Set<String> apart = detect(this::fallenApart);
-        if (apart == null) {
-            return;
-        }
-        int dropped = cache.dropPieces(piece -> apart.contains(piece.key()), now);
-        dropped += cache.dropSubPieces(now);
-        if (dropped > 0) {
-            LOG.info("Dropped {} larger map art pictures whose maps don't go together", dropped);
+        if (!piecesCleaned) {
+            Set<String> apart = detect(this::fallenApart);
+            if (apart == null) {
+                return;
+            }
+            int dropped = cache.dropPieces(piece -> apart.contains(piece.key()), now);
+            dropped += cache.dropSubPieces(now);
+            if (dropped > 0) {
+                LOG.info("Dropped {} larger map art pictures whose maps don't go together", dropped);
+            }
+            piecesCleaned = true;
         }
         piecesChecked = names(now) != null;
     }

@@ -106,6 +106,10 @@ public final class MapArtSendQueue {
     private boolean readDone;
     private long notBefore = Long.MIN_VALUE;
     private boolean stopped;
+    /** The cache's {@link MapArtCache#sendRevision} at the last fill: -1 before the first. */
+    private long filledRevision = -1;
+    /** When the next fill may find something with the cache unchanged. */
+    private long refillAt = Long.MIN_VALUE;
 
     /**
      * @param colors the pictures' colours
@@ -124,31 +128,66 @@ public final class MapArtSendQueue {
     /**
      * Queues what has something to send and isn't queued (a failure only once its retry time came): pictures newest
      * first, then the larger pictures found at least {@link #SETTLE_MS} ago that are no part of a bigger one and all
-     * of whose maps the website has (sent or on the site).
+     * of whose maps the website has (sent or on the site). Notes when it is worth looking again without a change of
+     * the cache ({@link #fillIfDue}).
      */
     public void fill(long now) {
         if (stopped) {
             return;
         }
+        filledRevision = cache.sendRevision();
+        // What time alone can make ready: a piece settling, a held piece or a failure coming due
+        refillAt = Long.MAX_VALUE;
         for (Picture picture : cache.pictures()) {
             if (picture.needsSending()) {
                 queue(new Job(false, picture.hash(), false), false, now);
             }
         }
         for (Piece piece : cache.pieces()) {
-            if (piece.needsSending()
-                    && now - piece.firstSeen() >= SETTLE_MS
-                    && now >= held.getOrDefault(piece.key(), Long.MIN_VALUE)
-                    && mapsSent(piece)
-                    && !cache.isSubPiece(piece)) {
+            if (piece.needsSending() && isReady(piece, now)) {
                 queue(new Job(true, piece.key(), false), false, now);
+            }
+        }
+        for (Failure failure : failures.values()) {
+            if (failure.retryAt() > now) {
+                refillAt = Math.min(refillAt, failure.retryAt());
             }
         }
     }
 
+    /**
+     * {@link #fill} when something that decides what to queue changed since the last fill (a picture, link or larger
+     * picture of the cache: {@link MapArtCache#sendRevision}), or when a time it waited for came (a larger picture's
+     * settling, a held one, a failure's retry); else nothing, and at no cost.
+     *
+     * @return whether it looked
+     */
+    public boolean fillIfDue(long now) {
+        if (stopped || (cache.sendRevision() == filledRevision && now < refillAt)) {
+            return false;
+        }
+        fill(now);
+        return true;
+    }
+
+    /** Whether a larger picture not sent has settled, isn't held, has all its maps sent and is no part of another. */
+    private boolean isReady(Piece piece, long now) {
+        long settledAt = piece.firstSeen() + SETTLE_MS;
+        if (now < settledAt) {
+            refillAt = Math.min(refillAt, settledAt);
+            return false;
+        }
+        long heldUntil = held.getOrDefault(piece.key(), Long.MIN_VALUE);
+        if (now < heldUntil) {
+            refillAt = Math.min(refillAt, heldUntil);
+            return false;
+        }
+        return mapsSent(piece) && !cache.isSubPiece(piece);
+    }
+
     /** Whether every map of a larger picture was sent (or the website shows it). */
     private boolean mapsSent(Piece piece) {
-        for (String hash : piece.layout().hashes()) {
+        for (String hash : piece.hashes()) {
             Picture map = cache.picture(hash);
             if (map == null || !map.isSent()) {
                 return false;
@@ -272,7 +311,7 @@ public final class MapArtSendQueue {
         if (!mapsSent(piece)) {
             // A map isn't sent (yet): it goes first, and the piece is queued again once all are
             done(job);
-            piece.layout().hashes().stream()
+            piece.hashes().stream()
                     .filter(hash -> {
                         Picture map = cache.picture(hash);
                         return map != null && !map.isSent();
@@ -352,6 +391,7 @@ public final class MapArtSendQueue {
             done(job);
             conflicts.remove(job.id());
             held.put(job.id(), now + FAILED_RETRY_MS);
+            refillAt = Math.min(refillAt, now + FAILED_RETRY_MS);
             LOG.debug("Map art piece {} waits: the server keeps missing its maps {}", job.id(), missing);
             return;
         }
@@ -369,6 +409,7 @@ public final class MapArtSendQueue {
     private void fail(Job job, String reason, long retryAt) {
         done(job);
         failures.put(job.id(), new Failure(reason, retryAt));
+        refillAt = Math.min(refillAt, retryAt);
         told.accept(Outcome.FAILED);
     }
 
