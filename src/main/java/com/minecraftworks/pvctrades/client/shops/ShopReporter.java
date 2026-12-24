@@ -71,6 +71,7 @@ public final class ShopReporter {
     private final SyncController controller;
     private final DealsController deals;
     private final UnknownShopkeepers unknown;
+    private final FoundShopsController found;
     private final MapArtController mapArt;
     private final ModConfig config;
     private final Executor clientThread;
@@ -87,6 +88,7 @@ public final class ShopReporter {
             SyncController controller,
             DealsController deals,
             UnknownShopkeepers unknown,
+            FoundShopsController found,
             MapArtController mapArt,
             ModConfig config,
             Executor clientThread,
@@ -96,6 +98,7 @@ public final class ShopReporter {
         this.controller = controller;
         this.deals = deals;
         this.unknown = unknown;
+        this.found = found;
         this.mapArt = mapArt;
         this.config = config;
         this.clientThread = clientThread;
@@ -166,6 +169,12 @@ public final class ShopReporter {
         return shop == null || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS ? null : shop;
     }
 
+    /** The shop at a place was added: no longer pointed out, nor a found shop. */
+    private void reported(Position place) {
+        unknown.reported(place);
+        found.reported(place);
+    }
+
     private static Position place(Clicked shop) {
         BlockPos block = shop.block();
         return new Position(block.getX(), block.getY(), block.getZ(), shop.world());
@@ -204,12 +213,12 @@ public final class ShopReporter {
                                 button.setMessage(Component.literal("Add to PVC Trades"));
                                 say.accept("Could not add the shop: " + reason(SyncApi.cause(error)));
                             } else if (Boolean.TRUE.equals(published)) {
-                                unknown.reported(place(shop));
+                                reported(place(shop));
                                 button.setMessage(Component.literal("Added ✔"));
                                 say.accept("Added " + report.describe()
                                         + " to PVC Trades. The website lists it within a few minutes.");
                             } else {
-                                unknown.reported(place(shop));
+                                reported(place(shop));
                                 button.setMessage(Component.literal("Sent for review ✔"));
                                 say.accept("Sent " + report.describe() + " for review: the website lists it once the"
                                         + " site owner trusts your account.");
