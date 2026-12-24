@@ -23,6 +23,8 @@
   "pvctrades.options.dealsFixed.tooltip": "Where the offers of the shop you look at show: next to the shop, or at a fixed place on the screen (Deals across and down).",
   "pvctrades.options.dealsX": "Deals across",
   "pvctrades.options.dealsY": "Deals down",
+  "pvctrades.options.unknownShops": "Shops not listed",
+  "pvctrades.options.unknownShops.tooltip": "A black square over shopkeepers the website doesn't list: open one and press Add to PVC Trades to add it for everyone. Only while your game is paired.",
   "pvctrades.options.mapArt": "Map art",
   "pvctrades.options.mapArtNotice": "Map art in chat",
   "pvctrades.options.mapArtNotice.tooltip": "At most one short line every 30 seconds in the chat on the new map art found and saved. /pvctrades maps lists them either way.",

@@ -3,6 +3,7 @@ package com.minecraftworks.pvctrades.mapart;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -92,6 +93,76 @@ class PieceTest {
         assertEquals(Picture.State.SENT, again.piece(EXAMPLE_KEY).state());
         assertFalse(again.piece(EXAMPLE_KEY).needsSending());
     }
+
+    @Test
+    void keepsItsPicturesAndMapCountAsTheLayoutWorksThemOut() {
+        String third = "ff".repeat(32);
+        List<Piece.Layout> layouts = List.of(
+                EXAMPLE,
+                new Piece.Layout(
+                        3,
+                        2,
+                        Arrays.asList(
+                                null,
+                                new Piece.Cell(third, 2),
+                                new Piece.Cell(SUNSET, 0),
+                                new Piece.Cell(third, 0),
+                                null,
+                                new Piece.Cell(SUNSET, 3))),
+                new Piece.Layout(2, 1, Arrays.asList(null, null)),
+                new Piece.Layout(1, 1, List.of(new Piece.Cell(CHESS, 1))));
+
+        for (Piece.Layout layout : layouts) {
+            Piece piece = new Piece(layout, "", SEEN, 0);
+            assertEquals(layout.hashes(), piece.hashes());
+            assertEquals(List.copyOf(layout.hashes()), List.copyOf(piece.hashes()));
+            assertEquals(layout.maps(), piece.maps());
+            assertSame(piece.hashes(), piece.hashes());
+            assertThrows(
+                    UnsupportedOperationException.class, () -> piece.hashes().add("x"));
+        }
+        // Cell order, each picture once; a frame without a map counts for none
+        assertEquals(List.of(third, SUNSET), List.copyOf(new Piece(layouts.get(1), "", SEEN, 0).hashes()));
+        assertEquals(4, new Piece(layouts.get(1), "", SEEN, 0).maps());
+        assertEquals(0, new Piece(layouts.get(2), "", SEEN, 0).maps());
+        assertTrue(new Piece(layouts.get(2), "", SEEN, 0).hashes().isEmpty());
+    }
+
+    @Test
+    void aPieceIsPartOfABiggerOneHoldingItsMapsUnlessTheyAreTheSameSize() {
+        MapArtCache cache = Caches.open(folder);
+        String third = "ff".repeat(32);
+        Piece.Layout whole = new Piece.Layout(
+                3, 1, List.of(new Piece.Cell(SUNSET, 0), new Piece.Cell(CHESS, 0), new Piece.Cell(third, 0)));
+        Piece.Layout part = new Piece.Layout(2, 1, List.of(new Piece.Cell(SUNSET, 1), new Piece.Cell(CHESS, 0)));
+        Piece.Layout twin = new Piece.Layout(
+                1, 3, List.of(new Piece.Cell(SUNSET, 0), new Piece.Cell(CHESS, 0), new Piece.Cell(third, 0)));
+        Piece.Layout stranger =
+                new Piece.Layout(2, 1, List.of(new Piece.Cell(third, 0), new Piece.Cell("aa".repeat(32), 0)));
+        cache.seePiece(found(whole, "", 0, 64, 0), Position.OVERWORLD, 0);
+        cache.seePiece(found(twin, "", 5, 64, 0), Position.OVERWORLD, 0);
+        // Another world holds the same maps: no part of it
+        Piece nether = new Piece(part, "", new Picture.Seen(Picture.Kind.FRAME, 0, 64, 0, Position.NETHER), 0);
+
+        assertTrue(cache.isSubPiece(new Piece(part, "", SEEN, 0)));
+        assertFalse(cache.isSubPiece(nether));
+        assertFalse(cache.isSubPiece(new Piece(stranger, "", SEEN, 0)));
+        assertFalse(cache.isSubPiece(cache.piece(whole.key())));
+        assertFalse(cache.isSubPiece(cache.piece(twin.key())));
+        // Maps held twice count as frames: this one has more frames than the wall has pictures
+        Piece.Layout doubled = new Piece.Layout(
+                2,
+                2,
+                List.of(
+                        new Piece.Cell(SUNSET, 0),
+                        new Piece.Cell(SUNSET, 0),
+                        new Piece.Cell(CHESS, 0),
+                        new Piece.Cell(third, 0)));
+        assertFalse(cache.isSubPiece(new Piece(doubled, "", SEEN, 0)));
+        assertFalse(cache.isSubPiece(new Piece(whole, "", SEEN, 0)));
+    }
+
+    private static final Picture.Seen SEEN = new Picture.Seen(Picture.Kind.FRAME, 0, 64, 0, Position.OVERWORLD);
 
     private static PieceDetector.Found found(Piece.Layout layout, String name, int x, int y, int z) {
         return new PieceDetector.Found(layout, name, x, y, z);

@@ -8,7 +8,6 @@
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtLinks.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtPictures.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtPieceReport.java",
-    "src/main/java/com/minecraftworks/pvctrades/mapart/MapArtPieces.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapColors.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapEdges.java",
     "src/main/java/com/minecraftworks/pvctrades/mapart/MapPlace.java",

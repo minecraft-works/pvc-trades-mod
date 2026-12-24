@@ -1,9 +1,15 @@
 package com.minecraftworks.pvctrades;
 
+import java.util.List;
+import java.util.Locale;
+
+import org.jspecify.annotations.Nullable;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
 import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
+import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -36,6 +42,7 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             String sent = mod.controller().lastPresence();
             return sent != null && sent.contains("\"look\":{\"x\":" + (int) shop.x() + ",");
         });
+        unknownShops(world, shop);
 
         // The settings screen opens by command, and its settings apply at once
         world.command("pvctrades settings");
@@ -62,5 +69,65 @@ public final class DealsClientGameTest implements FabricClientGameTest {
                 mod.config().markerScale = 100;
             });
         }
+    }
+
+    /**
+     * A shopkeeper without AI that the shop deals don't list gets the hint, also walled in (marked through walls, as the route marker) and also
+     * without a name tag; a villager named Lobotomite (the server's optimisation) doesn't, {@code /pvctrades
+     * shopkeepers} says why, and closed shops at their places make them known.
+     */
+    private static void unknownShops(GameTestWorld world, Position listed) {
+        ClientGameTestContext context = world.context();
+        PvcTradesClient.Running mod = world.mod();
+        Position unknown = new Position(listed.x() - 1, listed.y(), listed.z() + 3, Position.OVERWORLD);
+        Position spider = new Position(listed.x() + 3, listed.y(), listed.z() - 3, Position.OVERWORLD);
+        world.server(String.format(
+                Locale.ROOT,
+                "fill %d %d %d %d %d %d minecraft:stone hollow",
+                (int) unknown.x() - 1,
+                (int) unknown.y(),
+                (int) unknown.z() - 1,
+                (int) unknown.x() + 1,
+                (int) unknown.y() + 2,
+                (int) unknown.z() + 1));
+        world.server(summon("villager", unknown, "Megatron"));
+        world.server(summon(
+                "villager",
+                new Position(listed.x() - 1, listed.y(), listed.z() - 3, Position.OVERWORLD),
+                "Lobotomite"));
+        world.server(summon("spider", spider, null));
+        context.waitFor(client -> mod.hints().hints().size() >= 2);
+        context.waitTicks(20);
+        int hinted = context.computeOnClient(client -> mod.hints().hints().size());
+        if (hinted != 2) {
+            throw new AssertionError(hinted + " shopkeepers pointed out, expected Megatron and the spider");
+        }
+        String described = context.computeOnClient(
+                client -> String.join("\n", mod.hints().describe(GameTestWorld.player(client))));
+        if (!described.contains("Megatron (Villager, ")
+                || !described.contains("No name tag (Spider, ")
+                || !described.contains("m): not on the website: marked")
+                || !described.contains("Lobotomite (Villager, ")
+                || !described.contains("m): an optimised villager")) {
+            throw new AssertionError("/pvctrades shopkeepers said:\n" + described);
+        }
+        context.takeScreenshot("pvctrades-unknown-shop");
+        context.runOnClient(client -> {
+            ShopDeals deals = mod.deals().deals();
+            mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown, spider)));
+        });
+        context.waitFor(client -> mod.hints().hints().isEmpty());
+    }
+
+    /** A mob without AI that stays, with a name tag unless {@code null}. */
+    private static String summon(String type, Position place, @Nullable String name) {
+        return String.format(
+                Locale.ROOT,
+                "summon %s %.1f %.1f %.1f {NoAI:1b,PersistenceRequired:1b%s}",
+                type,
+                place.x() + 0.5,
+                place.y(),
+                place.z() + 0.5,
+                name == null ? "" : ",CustomName:\"" + name + "\"");
     }
 }

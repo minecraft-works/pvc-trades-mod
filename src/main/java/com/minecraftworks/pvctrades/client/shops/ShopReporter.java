@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
@@ -36,13 +37,15 @@ import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.report.ShopReport;
+import com.minecraftworks.pvctrades.report.UnknownShopkeepers;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
 
 /**
- * Adds a server shop the website doesn't list: the player right-clicks a shopkeeper, and when its place
- * is not a shop of the shop deals, its trade window gets an "Add to PVC Trades" button that reports
- * every trade it offers ({@code POST /shops}). The website lists it among the admin shops within a few
+ * Adds a server shop the website doesn't list: the player right-clicks a shopkeeper, and when no shop the website
+ * knows stands at its place (the shop deals' shops and closed ones), its trade window gets an "Add to PVC Trades"
+ * button that reports every trade it offers ({@code POST /shops}); {@link ShopkeeperHints} points such shopkeepers out
+ * until then. The website lists it among the admin shops within a few
  * minutes. Only while synced on the trade server. Every trade window opened just after using an entity or a block,
  * with a name tag or not, is also handed to {@link MapArtController}, which looks at its map art offers. Used on the
  * client thread.
@@ -59,13 +62,15 @@ public final class ShopReporter {
     private static final int BUTTON_GAP = 4;
 
     /**
-     * What the player last used that may open a trade window: its name tag ({@code null} for none: a shopkeeper whose
-     * shop has no name, or a block such as a sign), block and world, and when.
+     * What the player last used that may open a trade window: its name tag ({@code null} for none: a shopkeeper that
+     * shows none, or a block such as a sign), whether it is a mob without AI (as shopkeepers are), block and world, and
+     * when.
      */
-    private record Clicked(@Nullable String name, BlockPos block, String world, long at) {}
+    private record Clicked(@Nullable String name, boolean noAi, BlockPos block, String world, long at) {}
 
     private final SyncController controller;
     private final DealsController deals;
+    private final UnknownShopkeepers unknown;
     private final MapArtController mapArt;
     private final ModConfig config;
     private final Executor clientThread;
@@ -81,6 +86,7 @@ public final class ShopReporter {
     public ShopReporter(
             SyncController controller,
             DealsController deals,
+            UnknownShopkeepers unknown,
             MapArtController mapArt,
             ModConfig config,
             Executor clientThread,
@@ -89,6 +95,7 @@ public final class ShopReporter {
             LongSupplier clock) {
         this.controller = controller;
         this.deals = deals;
+        this.unknown = unknown;
         this.mapArt = mapArt;
         this.config = config;
         this.clientThread = clientThread;
@@ -98,26 +105,28 @@ public final class ShopReporter {
     }
 
     /**
-     * The player used an entity: remember it, with its name tag when it has one, as shopkeepers do. One without (a shop
-     * without a name) still opens a trade window whose map art counts, but gets no button.
+     * The player used an entity: remember it, with its name tag when it has one and whether it has no AI, as
+     * shopkeepers do.
      */
     public void used(Entity entity) {
         Component name = entity.getCustomName();
         clicked = new Clicked(
                 name == null || name.getString().isBlank() ? null : name.getString(),
+                entity instanceof Mob mob && mob.isNoAi(),
                 entity.blockPosition(),
                 PvcTradesClient.world(entity.level()),
                 clock.getAsLong());
     }
 
-    /** The player used a block: a shop can be a sign or another block, without a name tag. */
+    /** The player used a block: a shop can be a sign or another block, which gets no button. */
     public void used(BlockPos block, Level level) {
-        clicked = new Clicked(null, block.immutable(), PvcTradesClient.world(level), clock.getAsLong());
+        clicked = new Clicked(null, false, block.immutable(), PvcTradesClient.world(level), clock.getAsLong());
     }
 
     /**
      * A screen opened: a trade window opened just after using an entity or block is handed to map art, which looks at
-     * its offers; that of an unlisted shopkeeper with a name tag gets the button.
+     * its offers; that of a shopkeeper the website doesn't list ({@link UnknownShopkeepers}, also one added in this
+     * game) gets the button. The shop is called by its name tag, or else by the window's title.
      */
     public void opened(Screen screen) {
         if (!(screen instanceof MerchantScreen merchant) || !controller.isInTradeWorld()) {
@@ -131,14 +140,15 @@ public final class ShopReporter {
         }
         offered = screen;
         offeredShop = shop;
-        BlockPos block = shop.block();
-        Position place = new Position(block.getX(), block.getY(), block.getZ(), shop.world());
+        Position place = place(shop);
         mapArt.tradeWindowOpened(merchant, place);
-        String name = shop.name();
-        if (name == null
+        String tag = shop.name();
+        String name = tag != null ? tag : merchant.getTitle().getString().strip();
+        UnknownShopkeepers.Verdict verdict = unknown.judge(tag, shop.noAi(), place, deals.known());
+        if (name.isBlank()
                 || !controller.isActive()
                 || deals.deals().at() == 0
-                || ShopReport.isListed(deals.deals().shops(), place)) {
+                || (verdict != UnknownShopkeepers.Verdict.UNKNOWN && verdict != UnknownShopkeepers.Verdict.REPORTED)) {
             return;
         }
         int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
@@ -154,6 +164,11 @@ public final class ShopReporter {
     /** The shopkeeper just clicked, when its window can still be opening. */
     private @Nullable Clicked recent(@Nullable Clicked shop) {
         return shop == null || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS ? null : shop;
+    }
+
+    private static Position place(Clicked shop) {
+        BlockPos block = shop.block();
+        return new Position(block.getX(), block.getY(), block.getZ(), shop.world());
     }
 
     private void report(MerchantScreen merchant, String name, Clicked shop, Button button) {
@@ -189,10 +204,12 @@ public final class ShopReporter {
                                 button.setMessage(Component.literal("Add to PVC Trades"));
                                 say.accept("Could not add the shop: " + reason(SyncApi.cause(error)));
                             } else if (Boolean.TRUE.equals(published)) {
+                                unknown.reported(place(shop));
                                 button.setMessage(Component.literal("Added ✔"));
                                 say.accept("Added " + report.describe()
                                         + " to PVC Trades. The website lists it within a few minutes.");
                             } else {
+                                unknown.reported(place(shop));
                                 button.setMessage(Component.literal("Sent for review ✔"));
                                 say.accept("Sent " + report.describe() + " for review: the website lists it once the"
                                         + " site owner trusts your account.");
