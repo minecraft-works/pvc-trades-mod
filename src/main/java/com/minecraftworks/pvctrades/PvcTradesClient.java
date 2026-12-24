@@ -7,6 +7,7 @@ import java.util.concurrent.Executor;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -39,6 +41,7 @@ import com.minecraftworks.pvctrades.client.hud.WorldMarkerHud;
 import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
+import com.minecraftworks.pvctrades.client.shops.FoundShopsController;
 import com.minecraftworks.pvctrades.client.shops.ShopReporter;
 import com.minecraftworks.pvctrades.client.shops.ShopkeeperHints;
 import com.minecraftworks.pvctrades.client.sync.PlayerTravel;
@@ -63,6 +66,7 @@ public final class PvcTradesClient implements ClientModInitializer {
             SyncController controller,
             DealsController deals,
             ShopkeeperHints hints,
+            FoundShopsController found,
             MapArtController mapArt,
             ModConfig config,
             ServerVisit visit,
@@ -87,6 +91,13 @@ public final class PvcTradesClient implements ClientModInitializer {
         SyncController controller = new SyncController(config, clientThread, PvcTradesClient::say, userAgent);
         DealsController deals = new DealsController(config, clientThread, userAgent, System::currentTimeMillis);
         ShopkeeperHints hints = new ShopkeeperHints(controller, deals, config);
+        FoundShopsController found = new FoundShopsController(
+                controller,
+                deals,
+                hints.unknown(),
+                loader.getConfigDir().resolve(MOD_ID).resolve("found-shops.json"),
+                PvcTradesClient::say,
+                System::currentTimeMillis);
         MapArtController mapArt = new MapArtController(
                 config,
                 controller,
@@ -99,25 +110,14 @@ public final class PvcTradesClient implements ClientModInitializer {
                 controller,
                 deals,
                 hints.unknown(),
+                found,
                 mapArt,
                 config,
                 clientThread,
                 PvcTradesClient::say,
                 userAgent,
                 System::currentTimeMillis);
-        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (level.isClientSide()) {
-                shops.used(entity);
-            }
-            return InteractionResult.PASS;
-        });
-        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
-            if (level.isClientSide()) {
-                shops.used(hit.getBlockPos(), level);
-            }
-            return InteractionResult.PASS;
-        });
-        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> shops.opened(screen));
+        registerShopEvents(shops, found);
 
         ServerVisit visit = new ServerVisit(() -> {
             controller.left();
@@ -139,11 +139,11 @@ public final class PvcTradesClient implements ClientModInitializer {
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> mapArt.stop());
         WorkTimings timings = WorkTimings.system();
-        registerTick(timings, visit, controller, deals, hints, mapArt);
+        registerTick(timings, visit, controller, deals, hints, found, mapArt);
         ClientCommandRegistrationCallback.EVENT.register(
-                (dispatcher, context) -> registerCommands(dispatcher, controller, hints, mapArt, config));
-        registerHud(timings, controller, deals, hints, mapArt, config);
-        running = new Running(controller, deals, hints, mapArt, config, visit, timings);
+                (dispatcher, context) -> registerCommands(dispatcher, controller, hints, found, mapArt, config));
+        registerHud(timings, controller, deals, hints, found, mapArt, config);
+        running = new Running(controller, deals, hints, found, mapArt, config, visit, timings);
     }
 
     /** The mod's work each tick; with {@code -Dpvctrades.timings=true} timed and logged every minute. */
@@ -153,6 +153,7 @@ public final class PvcTradesClient implements ClientModInitializer {
             SyncController controller,
             DealsController deals,
             ShopkeeperHints hints,
+            FoundShopsController found,
             MapArtController mapArt) {
         boolean logTimings = Boolean.getBoolean(WorkTimings.PROPERTY);
         if (logTimings) {
@@ -160,7 +161,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         }
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             visit.ticked(client.getConnection());
-            tick(client, timings, controller, deals, hints, mapArt);
+            tick(client, timings, controller, deals, hints, found, mapArt);
             if (logTimings && timings.count(WorkTimings.Group.TICK) >= TIMINGS_LOG_TICKS) {
                 LOG.info(timings.report());
                 timings.reset();
@@ -173,6 +174,7 @@ public final class PvcTradesClient implements ClientModInitializer {
             SyncController controller,
             DealsController deals,
             ShopkeeperHints hints,
+            FoundShopsController found,
             MapArtController mapArt,
             ModConfig config) {
         RouteHud panel = new RouteHud(controller, config);
@@ -183,7 +185,7 @@ public final class PvcTradesClient implements ClientModInitializer {
                 timed(
                         timings,
                         WorkTimings.Section.MARKER_HUD,
-                        new WorldMarkerHud(controller, panel, deals, hints, config)));
+                        new WorldMarkerHud(controller, panel, deals, hints, found, config)));
         addHud(
                 "map_art_progress",
                 timed(timings, WorkTimings.Section.MAP_ART_HUD, new MapArtHud(mapArt, config, panel)));
@@ -196,12 +198,14 @@ public final class PvcTradesClient implements ClientModInitializer {
             SyncController controller,
             DealsController deals,
             ShopkeeperHints hints,
+            FoundShopsController found,
             MapArtController mapArt) {
         long started = timings.start(WorkTimings.Group.TICK);
         LocalPlayer player = client.player;
         // First the shop looked at, which the presence tells
         deals.tick(controller.isInTradeWorld(), player);
         hints.tick(player);
+        found.tick();
         timings.stop(WorkTimings.Section.DEALS, started);
         started = timings.start(WorkTimings.Group.TICK);
         controller.tick(
@@ -246,21 +250,70 @@ public final class PvcTradesClient implements ClientModInitializer {
         return level.dimension().equals(Level.END) ? Position.END : Position.OVERWORLD;
     }
 
+    /** Using a shopkeeper and what it answers: the Add button, map art in its trade window, found shops. */
+    private static void registerShopEvents(ShopReporter shops, FoundShopsController found) {
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (level.isClientSide()) {
+                shops.used(entity);
+                found.used(entity);
+            }
+            return InteractionResult.PASS;
+        });
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (level.isClientSide()) {
+                shops.used(hit.getBlockPos(), level);
+            }
+            return InteractionResult.PASS;
+        });
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            shops.opened(screen);
+            found.opened(screen);
+        });
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> found.message(message));
+    }
+
+    /** {@code /pvctrades shopkeepers}: why the mobs around are marked or not. */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> shopkeepersCommand(ShopkeeperHints hints) {
+        return literal("shopkeepers").executes(context -> {
+            for (String line : hints.describe(context.getSource().getPlayer())) {
+                say(line);
+            }
+            return 1;
+        });
+    }
+
+    /** {@code /pvctrades found}: shows or hides the found shops; {@code found clear} forgets them. */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> foundCommand(
+            FoundShopsController found, ModConfig config) {
+        return literal("found")
+                .executes(context -> {
+                    config.foundShops = !config.foundShops;
+                    config.save();
+                    say(
+                            config.foundShops
+                                    ? "Found shops shown with their distance."
+                                    : "Found shops hidden (still kept).");
+                    return 1;
+                })
+                .then(literal("clear").executes(context -> {
+                    int count = found.clear();
+                    say("Forgot " + count + (count == 1 ? " found shop." : " found shops."));
+                    return 1;
+                }));
+    }
+
     private static void registerCommands(
             CommandDispatcher<FabricClientCommandSource> dispatcher,
             SyncController controller,
             ShopkeeperHints hints,
+            FoundShopsController found,
             MapArtController mapArt,
             ModConfig config) {
         dispatcher.register(literal(MOD_ID)
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
-                .then(literal("shopkeepers").executes(context -> {
-                    for (String line : hints.describe(context.getSource().getPlayer())) {
-                        say(line);
-                    }
-                    return 1;
-                }))
+                .then(shopkeepersCommand(hints))
+                .then(foundCommand(found, config))
                 .then(literal("maps")
                         .executes(context -> {
                             Minecraft client = context.getSource().getClient();

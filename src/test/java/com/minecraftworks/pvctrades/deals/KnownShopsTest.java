@@ -33,4 +33,13 @@ class KnownShopsTest {
         assertTrue(known.knows(new Position(-355, 98, 54, Position.OVERWORLD)));
         assertFalse(KnownShops.NONE.knows(closed));
     }
+
+    @Test
+    void twoPlacesAreTheSameShopkeepersWithinABlockOrTwoInHeight() {
+        Position place = new Position(-355, 98, 54, Position.OVERWORLD);
+
+        assertTrue(KnownShops.samePlace(place, new Position(-356, 100, 55, Position.OVERWORLD)));
+        assertFalse(KnownShops.samePlace(place, new Position(-353, 98, 54, Position.OVERWORLD)));
+        assertFalse(KnownShops.samePlace(place, new Position(-355, 98, 54, Position.NETHER)));
+    }
 }

@@ -20,19 +20,22 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
+import com.minecraftworks.pvctrades.client.shops.FoundShopsController;
 import com.minecraftworks.pvctrades.client.shops.ShopkeeperHints;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.deals.DealText;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
+import com.minecraftworks.pvctrades.report.FoundShops;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RouteText;
 import com.minecraftworks.pvctrades.route.Stop;
 
 /**
  * Markers in the world, drawn on the HUD at the places' screen positions: the route's
- * next stop (at the screen's edge when out of view), a hint over each shopkeeper the website doesn't list, and the
+ * next stop (at the screen's edge when out of view), the shops found that the website doesn't list (the same, with a
+ * black square: striped when it had no offers), a hint over each shopkeeper the website doesn't list, and the
  * deals of the shop whose shopkeeper the crosshair is on: all its offers. Other shops get nothing.
  */
 public final class WorldMarkerHud implements HudElement {
@@ -52,23 +55,58 @@ public final class WorldMarkerHud implements HudElement {
 
     private record Placed(ShopDeals.Shop shop, double distance, ScreenPlacement placement) {}
 
+    /** A marker's square, drawn at x, y at 100 %. */
+    @FunctionalInterface
+    private interface Square {
+        void draw(int x, int y);
+    }
+
+    /**
+     * A marker with its way.
+     *
+     * @param point where it is
+     * @param text the way, beside the square or the edge arrow
+     * @param arrowColour the edge arrow's colour
+     * @param square the square drawn on the place
+     * @param squareAtEdge whether the edge arrow has the square too, to tell it from the route's
+     */
+    private record Way(Vec3 point, String text, int arrowColour, Square square, boolean squareAtEdge) {}
+
+    /** Most found shops marked at once, nearest first. */
+    private static final int MAX_FOUND = 5;
+
     private final SyncController route;
     private final RouteHud panel;
     private final DealsController deals;
     private final ShopkeeperHints hints;
+    private final FoundShopsController found;
     private final ModConfig config;
     /** The route marker's texts: the way to the stop, and the edge arrow. */
     private final CachedText wayText = new CachedText();
 
     private final CachedText arrowText = new CachedText();
+    /** The found shops' markers' texts, nearest first. */
+    private final CachedText[] foundWay = new CachedText[MAX_FOUND];
+
+    private final CachedText[] foundArrow = new CachedText[MAX_FOUND];
 
     public WorldMarkerHud(
-            SyncController route, RouteHud panel, DealsController deals, ShopkeeperHints hints, ModConfig config) {
+            SyncController route,
+            RouteHud panel,
+            DealsController deals,
+            ShopkeeperHints hints,
+            FoundShopsController found,
+            ModConfig config) {
         this.route = route;
         this.panel = panel;
         this.deals = deals;
         this.hints = hints;
+        this.found = found;
         this.config = config;
+        for (int i = 0; i < MAX_FOUND; i++) {
+            foundWay[i] = new CachedText();
+            foundArrow[i] = new CachedText();
+        }
     }
 
     @Override
@@ -90,6 +128,9 @@ public final class WorldMarkerHud implements HudElement {
         if (config.hud && !stops.isEmpty()) {
             drawRouteMarker(graphics, minecraft, stops.getFirst(), at, taken);
         }
+        if (config.foundShops && route.isInTradeWorld()) {
+            drawFoundShops(graphics, minecraft, at, taken);
+        }
         if (config.unknownShops) {
             drawHints(graphics, minecraft, taken);
         }
@@ -105,19 +146,64 @@ public final class WorldMarkerHud implements HudElement {
             return;
         }
         double distance = Math.hypot(here.x() + 0.5 - player.x(), here.z() + 0.5 - player.z());
-        ScreenPlacement placement =
-                place(graphics, minecraft, here.x() + 0.5, here.y() + MARKER_HEIGHT, here.z() + 0.5);
         // Only the way: what the stop is, is in the panel. The square (or the edge arrow) has the
         // colour of the stop's world, as on the website: in another world, this place is the portal side
         int worldColour = Palette.world(stop.place().world());
+        Way way = new Way(
+                new Vec3(here.x() + 0.5, here.y() + MARKER_HEIGHT, here.z() + 0.5),
+                RouteText.distance(distance) + height(here.y() - player.y()) + waiting(stop),
+                worldColour,
+                (x, y) -> Swatch.draw(graphics, x, y, Swatch.SIZE, worldColour),
+                false);
+        drawWay(graphics, minecraft, way, wayText, arrowText, taken);
+    }
+
+    /**
+     * The found shops the website doesn't list, nearest first: a black square (striped when it had no offers) with its
+     * distance, as the route's next stop, and an arrow at the screen's edge when out of view.
+     */
+    private void drawFoundShops(
+            GuiGraphicsExtractor graphics, Minecraft minecraft, Position player, List<HudBox> taken) {
+        List<FoundShops.Shop> shops = found.nearest(player, MAX_FOUND);
+        for (int i = 0; i < shops.size(); i++) {
+            FoundShops.Shop shop = shops.get(i);
+            Position here = shop.place().in(player.world());
+            if (here == null) {
+                continue;
+            }
+            double distance = Math.hypot(here.x() + 0.5 - player.x(), here.z() + 0.5 - player.z());
+            boolean striped = shop.kind() == FoundShops.Kind.NO_OFFERS;
+            Way way = new Way(
+                    new Vec3(here.x() + 0.5, shop.markerY(), here.z() + 0.5),
+                    RouteText.distance(distance) + height(here.y() - player.y()),
+                    Palette.TEXT,
+                    (x, y) -> unknownSquare(graphics, x, y, striped),
+                    true);
+            drawWay(graphics, minecraft, way, foundWay[i], foundArrow[i], taken);
+        }
+    }
+
+    /**
+     * A marker with its way: a square on the place with the text beside it, clear of the crosshair; out of view, an
+     * arrow and the text at the screen's edge, moved aside when something is in its way.
+     */
+    private void drawWay(
+            GuiGraphicsExtractor graphics,
+            Minecraft minecraft,
+            Way way,
+            CachedText text,
+            CachedText arrowCache,
+            List<HudBox> taken) {
+        Vec3 point = way.point();
+        ScreenPlacement placement = place(graphics, minecraft, point.x, point.y, point.z);
         Font font = minecraft.font;
-        Component way = wayText.of(RouteText.distance(distance) + height(here.y() - player.y()) + waiting(stop), font);
-        Component arrow = arrowText.of(placement.onScreen() ? "" : placement.arrow() + " ", font);
+        Component line = text.of(way.text(), font);
+        Component arrow = arrowCache.of(placement.onScreen() ? "" : placement.arrow() + " ", font);
         float scale = scale();
-        int lead = placement.onScreen() ? Swatch.SIZE + Swatch.GAP : arrowText.width();
-        double width = (lead + wayText.width()) * scale;
+        int squareWidth = Swatch.SIZE + Swatch.GAP;
+        int lead = placement.onScreen() ? squareWidth : arrowCache.width() + (way.squareAtEdge() ? squareWidth : 0);
+        double width = (lead + text.width()) * scale;
         double height = font.lineHeight * scale;
-        // In view, the square is on the spot and the distance beside it, clear of the crosshair
         double left = placement.onScreen() ? placement.x() - Swatch.SIZE * scale / 2.0 : placement.x() - width / 2.0;
         int top = (int) Math.round(placement.y() - height / 2.0);
         HudBox box =
@@ -128,14 +214,27 @@ public final class WorldMarkerHud implements HudElement {
         graphics.pose().pushMatrix();
         graphics.pose().translate(box.left(), box.top());
         graphics.pose().scale(scale, scale);
+        int squareTop = (font.lineHeight - Swatch.SIZE) / 2;
         if (placement.onScreen()) {
-            Swatch.draw(graphics, 0, (font.lineHeight - Swatch.SIZE) / 2, Swatch.SIZE, worldColour);
+            way.square().draw(0, squareTop);
         } else {
-            graphics.text(font, arrow, 0, 0, worldColour, true);
+            graphics.text(font, arrow, 0, 0, way.arrowColour(), true);
+            if (way.squareAtEdge()) {
+                way.square().draw(arrowCache.width(), squareTop);
+            }
         }
-        graphics.text(font, way, lead, 0, Palette.TEXT, true);
+        graphics.text(font, line, lead, 0, Palette.TEXT, true);
         graphics.pose().popMatrix();
         taken.add(box);
+    }
+
+    /** A shopkeeper the website doesn't list: black with a light edge, striped when it had no offers. */
+    private static void unknownSquare(GuiGraphicsExtractor graphics, int x, int y, boolean striped) {
+        if (striped) {
+            Swatch.drawStriped(graphics, x, y, Swatch.SIZE, Palette.UNKNOWN_SHOP, Palette.SECONDARY, Palette.TEXT);
+        } else {
+            Swatch.draw(graphics, x, y, Swatch.SIZE, Palette.UNKNOWN_SHOP, Palette.TEXT);
+        }
     }
 
     /**
@@ -146,6 +245,11 @@ public final class WorldMarkerHud implements HudElement {
         float scale = scale();
         double size = Swatch.SIZE * scale;
         for (ShopkeeperHints.Hint hint : hints.hints()) {
+            FoundShops.Shop shop = found.at(hint.place());
+            if (shop != null && config.foundShops) {
+                // Its found shop's marker is on it, with the distance
+                continue;
+            }
             Vec3 point = hint.point();
             ScreenPlacement placement = place(graphics, minecraft, point.x, point.y, point.z);
             if (!placement.onScreen()) {
@@ -156,7 +260,7 @@ public final class WorldMarkerHud implements HudElement {
             graphics.pose().pushMatrix();
             graphics.pose().translate(left, top);
             graphics.pose().scale(scale, scale);
-            Swatch.draw(graphics, 0, 0, Swatch.SIZE, Palette.UNKNOWN_SHOP, Palette.TEXT);
+            unknownSquare(graphics, 0, 0, shop != null && shop.kind() == FoundShops.Kind.NO_OFFERS);
             graphics.pose().popMatrix();
             int side = (int) Math.round(size);
             taken.add(new HudBox(left, top, left + side, top + side));

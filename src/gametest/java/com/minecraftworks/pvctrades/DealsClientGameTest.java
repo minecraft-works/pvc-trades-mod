@@ -5,12 +5,17 @@ import java.util.Locale;
 
 import org.jspecify.annotations.Nullable;
 
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Mob;
+
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
 import com.minecraftworks.pvctrades.client.screen.SettingsScreen;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.marker.PanelPosition;
+import com.minecraftworks.pvctrades.report.FoundShops;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
@@ -112,11 +117,49 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             throw new AssertionError("/pvctrades shopkeepers said:\n" + described);
         }
         context.takeScreenshot("pvctrades-unknown-shop");
+        foundShop(world, spider);
         context.runOnClient(client -> {
             ShopDeals deals = mod.deals().deals();
             mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown, spider)));
         });
         context.waitFor(client -> mod.hints().hints().isEmpty());
+    }
+
+    /**
+     * Used, the unnamed spider answers that it has no offers: a found shop, striped, marked with its distance, at the
+     * screen's edge once out of view. Forgotten again after, as the next tests start without found shops.
+     */
+    private static void foundShop(GameTestWorld world, Position spider) {
+        ClientGameTestContext context = world.context();
+        PvcTradesClient.Running mod = world.mod();
+        try {
+            context.runOnClient(client -> {
+                LocalPlayer player = GameTestWorld.player(client);
+                Mob mob = player.level()
+                        .getEntitiesOfClass(
+                                Mob.class,
+                                player.getBoundingBox().inflate(32),
+                                entity -> entity.getCustomName() == null && entity.isNoAi())
+                        .getFirst();
+                mod.found().used(mob);
+                mod.found().message(Component.literal("This shop currently has no offers. Check again later!"));
+            });
+            FoundShops.Shop found =
+                    context.computeOnClient(client -> mod.found().at(spider));
+            if (found == null || found.kind() != FoundShops.Kind.NO_OFFERS) {
+                throw new AssertionError("The spider is no found shop without offers: " + found);
+            }
+            context.waitTicks(2);
+            context.takeScreenshot("pvctrades-found-shop");
+            Position start = world.start();
+            world.teleport(start.x() - 30, start.y(), start.z(), 90, 0);
+            context.waitTicks(5);
+            context.takeScreenshot("pvctrades-found-shop-edge");
+            world.teleport(start.x(), start.y(), start.z(), -90, 0);
+            context.waitTicks(5);
+        } finally {
+            context.runOnClient(client -> mod.found().clear());
+        }
     }
 
     /** A mob without AI that stays, with a name tag unless {@code null}. */

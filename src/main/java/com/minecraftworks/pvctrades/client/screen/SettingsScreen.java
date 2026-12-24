@@ -71,7 +71,12 @@ public final class SettingsScreen extends OptionsSubScreen {
                         KEY + "unknownShops",
                         OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "unknownShops.tooltip")),
                         config.unknownShops,
-                        value -> config.unknownShops = value));
+                        value -> config.unknownShops = value),
+                OptionInstance.createBoolean(
+                        KEY + "foundShops",
+                        OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "foundShops.tooltip")),
+                        config.foundShops,
+                        value -> config.foundShops = value));
         list.addHeader(Component.translatable(KEY + "mapArt"));
         list.addSmall(
                 OptionInstance.createBoolean(

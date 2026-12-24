@@ -28,6 +28,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades route` | Say how the route is ordered; `/pvctrades route dynamic\|static` switches it for every device |
 | `/pvctrades deals` | Show or hide the shops' deals |
 | `/pvctrades shopkeepers` | Why the mobs around you with a name tag or without AI have a black square or not (a shop not listed) |
+| `/pvctrades found` | Show or hide the found shops' markers; `/pvctrades found clear` forgets them |
 | `/pvctrades maps` | The map art the mod collected and sent, one line each, and how sending goes |
 | `/pvctrades maps hud on\|off` | Show or hide "Map art: +3 found" top right when new map art is saved (on by default) |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
@@ -102,6 +103,14 @@ of the sync account: don't share it.
   shows once the site owner trusts their account. Nothing is sent without the button.
   Square and button show only while the game is paired; the setting "Shops not listed"
   turns the square off.
+- **Found shops**: a marked shopkeeper you use that opens a trade window, or answers
+  "This shop currently has no offers", is a found shop: it keeps a marker like the
+  route's next stop, the black square (striped when it had no offers) with its distance
+  and ▲/▼, and an arrow with the square at the screen's edge when out of view (the 5
+  nearest, across the overworld and the Nether). Kept across games in
+  `config/pvctrades/found-shops.json` until the website lists it or you add it; the
+  setting "Found shops" or `/pvctrades found` hides them, `/pvctrades found clear`
+  forgets them.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past: locked maps (as map art is), maps a trade window offers, and every map in an
