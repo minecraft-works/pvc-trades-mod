@@ -4,11 +4,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
 import net.minecraft.world.phys.Vec3;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
+import com.minecraftworks.pvctrades.client.hud.DebugText;
 import com.minecraftworks.pvctrades.client.hud.WorldMarkerHud;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.route.ArrivalTimer;
@@ -38,6 +41,7 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         Position farHere = Objects.requireNonNull(world.far().in(Position.OVERWORLD));
         world.assertRoute(List.of(GameTestWorld.NEAR, GameTestWorld.FAR));
         context.takeScreenshot("pvctrades-route");
+        hitboxesKeepTheRoute(context);
 
         untickedAtTheStop(world);
         world.teleport(near.x() + 2, near.y(), near.z(), -90, 0);
@@ -86,6 +90,32 @@ public final class RouteClientGameTest implements FabricClientGameTest {
         String gone = context.computeOnClient(client -> mod.controller().lastPresence());
         if (gone == null || !gone.contains("\"gone\":true")) {
             throw new AssertionError("No gone presence on leaving: " + gone);
+        }
+    }
+
+    /**
+     * A debug option always on (the hitboxes, F3+B) draws no text: the route shows on, and only the debug screen's
+     * text (F3) hides it. 26.x's {@code showDebugScreen()} counts such an option, and the route stayed hidden for good.
+     */
+    private static void hitboxesKeepTheRoute(ClientGameTestContext context) {
+        context.runOnClient(client ->
+                client.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.ALWAYS_ON));
+        try {
+            context.waitTicks(2);
+            if (context.computeOnClient(DebugText::shown)) {
+                throw new AssertionError("The hitboxes count as the debug screen: the route would hide");
+            }
+            context.takeScreenshot("pvctrades-route-hitboxes");
+            context.runOnClient(client -> client.debugEntries.setOverlayVisible(true));
+            context.waitTicks(2);
+            if (!context.computeOnClient(DebugText::shown)) {
+                throw new AssertionError("The debug screen's text doesn't count: the route would cover it");
+            }
+        } finally {
+            context.runOnClient(client -> {
+                client.debugEntries.setOverlayVisible(false);
+                client.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.NEVER);
+            });
         }
     }
 
