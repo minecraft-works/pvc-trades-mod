@@ -39,10 +39,11 @@ public final class ShopkeeperHints {
     /**
      * A shopkeeper to point out.
      *
+     * @param place its block
      * @param point where its hint goes, over its head
      * @param distance from the player, blocks
      */
-    public record Hint(Vec3 point, double distance) {}
+    public record Hint(Position place, Vec3 point, double distance) {}
 
     private final SyncController controller;
     private final DealsController deals;
@@ -92,7 +93,7 @@ public final class ShopkeeperHints {
         for (Mob mob : around(player)) {
             if (judge(mob, player, known) == UnknownShopkeepers.Verdict.UNKNOWN) {
                 Vec3 point = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() + ABOVE_HEAD, mob.getZ());
-                found.add(new Hint(point, mob.distanceTo(player)));
+                found.add(new Hint(place(mob, player), point, mob.distanceTo(player)));
             }
         }
         found.sort(Comparator.comparingDouble(Hint::distance));
@@ -145,9 +146,12 @@ public final class ShopkeeperHints {
     }
 
     private UnknownShopkeepers.Verdict judge(Mob mob, LocalPlayer player, KnownShops known) {
+        return unknown.judge(name(mob), mob.isNoAi(), place(mob, player), known);
+    }
+
+    private static Position place(Mob mob, LocalPlayer player) {
         BlockPos block = mob.blockPosition();
-        Position place = new Position(block.getX(), block.getY(), block.getZ(), PvcTradesClient.world(player.level()));
-        return unknown.judge(name(mob), mob.isNoAi(), place, known);
+        return new Position(block.getX(), block.getY(), block.getZ(), PvcTradesClient.world(player.level()));
     }
 
     private static @Nullable String name(Mob mob) {
