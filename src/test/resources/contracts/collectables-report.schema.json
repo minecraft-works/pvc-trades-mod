@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/collectables-report.schema.json",
+  "title": "Body of POST /collectables",
+  "$comment": "Generated from src/contracts/collectables.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "pattern": "^[A-Z\\d_]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "default": ""
+          },
+          "lore": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "maxItems": 16,
+            "default": []
+          },
+          "enchant": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[a-z\\d_.-]+:[a-z\\d_./-]{1,64}$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "default": {}
+          },
+          "seen": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -30000000,
+                "maximum": 30000000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -64,
+                "maximum": 320
+              },
+              "z": {
+                "type": "integer",
+                "minimum": -30000000,
+                "maximum": 30000000
+              },
+              "world": {
+                "enum": [
+                  "overworld",
+                  "the_nether",
+                  "the_end"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z",
+              "world"
+            ]
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 10
+    }
+  },
+  "required": [
+    "items"
+  ]
+}
