@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -30,13 +31,16 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.Level;
 
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.client.mapart.MapArtController;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
+import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.report.ShopReport;
+import com.minecraftworks.pvctrades.report.ShopUpdate;
 import com.minecraftworks.pvctrades.report.UnknownShopkeepers;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.sync.SyncApi;
@@ -46,7 +50,9 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
  * knows stands at its place (the shop deals' shops and closed ones), its trade window gets an "Add to PVC Trades"
  * button that reports every trade it offers ({@code POST /shops}); {@link ShopkeeperHints} points such shopkeepers out
  * until then. The website lists it among the admin shops within a few
- * minutes. Only while synced on the trade server. Every trade window opened just after using an entity or a block,
+ * minutes. A server shop the website lists whose window shows other trades (new ones, other prices, or some gone) gets
+ * an "Update on PVC Trades" button that reports them again. Only while synced on the trade server. Every trade window
+ * opened just after using an entity or a block,
  * with a name tag or not, is also handed to {@link MapArtController}, which looks at its map art offers. Used on the
  * client thread.
  */
@@ -67,6 +73,33 @@ public final class ShopReporter {
      * when.
      */
     private record Clicked(@Nullable String name, boolean noAi, BlockPos block, String world, long at) {}
+
+    /** A report button's texts: adding a shop, or updating a listed one. */
+    private record Wording(
+            String button,
+            String tooltip,
+            String busy,
+            String done,
+            String failed,
+            String publishedStart,
+            String publishedEnd) {}
+
+    private static final Wording ADD = new Wording(
+            "Add to PVC Trades",
+            "This shop is not on the PVC Trades website. Add it with all its trades, for everyone.",
+            "Adding…",
+            "Added ✔",
+            "Could not add the shop: ",
+            "Added ",
+            " to PVC Trades. The website lists it within a few minutes.");
+    private static final Wording UPDATE = new Wording(
+            "Update on PVC Trades",
+            "The website shows other trades for this server shop. Send the trades of this window, for everyone.",
+            "Updating…",
+            "Updated ✔",
+            "Could not update the shop: ",
+            "Updated ",
+            " on PVC Trades. The website shows the new trades within a few minutes.");
 
     private final SyncController controller;
     private final DealsController deals;
@@ -148,20 +181,59 @@ public final class ShopReporter {
         String tag = shop.name();
         String name = tag != null ? tag : merchant.getTitle().getString().strip();
         UnknownShopkeepers.Verdict verdict = unknown.judge(tag, shop.noAi(), place, deals.known());
+        if (!controller.isActive() || deals.deals().at() == 0) {
+            return;
+        }
+        if (verdict == UnknownShopkeepers.Verdict.KNOWN) {
+            offerUpdate(merchant, tag, shop, place);
+            return;
+        }
         if (name.isBlank()
-                || !controller.isActive()
-                || deals.deals().at() == 0
                 || (verdict != UnknownShopkeepers.Verdict.UNKNOWN && verdict != UnknownShopkeepers.Verdict.REPORTED)) {
             return;
         }
+        button(merchant, ADD, pressed -> report(merchant, name, shop, pressed, ADD));
+    }
+
+    /**
+     * A listed server shop's window gets an "Update on PVC Trades" button once its trades are in and differ from the
+     * website's ({@link ShopUpdate}): pressing it reports them again, which replaces a shop added from the game, and adds
+     * to a mapper's shop the trades it lacks.
+     */
+    private void offerUpdate(MerchantScreen merchant, @Nullable String tag, Clicked shop, Position place) {
+        ShopDeals.Shop listed = ShopReport.listedShop(deals.deals().shops(), place);
+        if (listed == null || !ShopUpdate.isAdmin(listed)) {
+            return;
+        }
+        String listedName = listed.name();
+        String name = tag != null
+                ? tag
+                : listedName != null
+                        ? listedName
+                        : merchant.getTitle().getString().strip();
+        if (name.isBlank()) {
+            return;
+        }
+        Button button = button(merchant, UPDATE, pressed -> report(merchant, name, shop, pressed, UPDATE));
+        button.visible = false;
+        AtomicBoolean decided = new AtomicBoolean();
+        // The trades come a moment after the window opens
+        ScreenEvents.afterTick(merchant).register(screen -> {
+            if (!decided.get() && !merchant.getMenu().getOffers().isEmpty()) {
+                decided.set(true);
+                button.visible = ShopUpdate.differs(trades(merchant), listed.offers());
+            }
+        });
+    }
+
+    private static Button button(MerchantScreen screen, Wording wording, Button.OnPress press) {
         int y = Math.min((screen.height + WINDOW_HEIGHT) / 2 + BUTTON_GAP, screen.height - BUTTON_HEIGHT - BUTTON_GAP);
-        Button button = Button.builder(
-                        Component.literal("Add to PVC Trades"), pressed -> report(merchant, name, shop, pressed))
+        Button button = Button.builder(Component.literal(wording.button()), press)
                 .bounds((screen.width - BUTTON_WIDTH) / 2, y, BUTTON_WIDTH, BUTTON_HEIGHT)
-                .tooltip(Tooltip.create(Component.literal(
-                        "This shop is not on the PVC Trades website. Add it with all its trades, for everyone.")))
+                .tooltip(Tooltip.create(Component.literal(wording.tooltip())))
                 .build();
         Screens.getWidgets(screen).add(button);
+        return button;
     }
 
     /** The shopkeeper just clicked, when its window can still be opening. */
@@ -180,11 +252,45 @@ public final class ShopReporter {
         return new Position(block.getX(), block.getY(), block.getZ(), shop.world());
     }
 
-    private void report(MerchantScreen merchant, String name, Clicked shop, Button button) {
+    private void report(MerchantScreen merchant, String name, Clicked shop, Button button, Wording wording) {
         String token = config.pairedToken();
         if (token == null) {
             return;
         }
+        BlockPos block = shop.block();
+        ShopReport report =
+                new ShopReport(name, block.getX(), block.getY(), block.getZ(), shop.world(), trades(merchant));
+        if (!report.isComplete()) {
+            say.accept("This shop shows no trades yet: wait a moment and try again.");
+            return;
+        }
+        button.active = false;
+        button.setMessage(Component.literal(wording.busy()));
+        CompletableFuture<?> _ = new SyncApi(URI.create(config.syncUrl), userAgent)
+                .reportShop(token, report.toJson())
+                .whenCompleteAsync(
+                        (published, error) -> {
+                            if (error != null) {
+                                LOG.warn("Could not report the shop", error);
+                                button.active = true;
+                                button.setMessage(Component.literal(wording.button()));
+                                say.accept(wording.failed() + reason(SyncApi.cause(error)));
+                            } else if (Boolean.TRUE.equals(published)) {
+                                reported(place(shop));
+                                button.setMessage(Component.literal(wording.done()));
+                                say.accept(wording.publishedStart() + report.describe() + wording.publishedEnd());
+                            } else {
+                                reported(place(shop));
+                                button.setMessage(Component.literal("Sent for review ✔"));
+                                say.accept("Sent " + report.describe() + " for review: the website shows it once the"
+                                        + " site owner trusts your account.");
+                            }
+                        },
+                        clientThread);
+    }
+
+    /** A trade window's trades as a report writes them. */
+    private static List<ShopReport.Trade> trades(MerchantScreen merchant) {
         List<ShopReport.Trade> trades = new ArrayList<>();
         for (MerchantOffer offer : merchant.getMenu().getOffers()) {
             List<ShopReport.Item> costs = new ArrayList<>();
@@ -195,36 +301,7 @@ public final class ShopReporter {
             }
             trades.add(new ShopReport.Trade(List.copyOf(costs), item(offer.getResult())));
         }
-        BlockPos block = shop.block();
-        ShopReport report = new ShopReport(name, block.getX(), block.getY(), block.getZ(), shop.world(), trades);
-        if (!report.isComplete()) {
-            say.accept("This shop shows no trades yet: wait a moment and try again.");
-            return;
-        }
-        button.active = false;
-        button.setMessage(Component.literal("Adding…"));
-        CompletableFuture<?> _ = new SyncApi(URI.create(config.syncUrl), userAgent)
-                .reportShop(token, report.toJson())
-                .whenCompleteAsync(
-                        (published, error) -> {
-                            if (error != null) {
-                                LOG.warn("Could not report the shop", error);
-                                button.active = true;
-                                button.setMessage(Component.literal("Add to PVC Trades"));
-                                say.accept("Could not add the shop: " + reason(SyncApi.cause(error)));
-                            } else if (Boolean.TRUE.equals(published)) {
-                                reported(place(shop));
-                                button.setMessage(Component.literal("Added ✔"));
-                                say.accept("Added " + report.describe()
-                                        + " to PVC Trades. The website lists it within a few minutes.");
-                            } else {
-                                reported(place(shop));
-                                button.setMessage(Component.literal("Sent for review ✔"));
-                                say.accept("Sent " + report.describe() + " for review: the website lists it once the"
-                                        + " site owner trusts your account.");
-                            }
-                        },
-                        clientThread);
+        return trades;
     }
 
     /** An item of an offer as the shop feed writes it. */
