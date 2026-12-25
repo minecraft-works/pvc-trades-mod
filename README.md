@@ -28,7 +28,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades route` | Say how the route is ordered; `/pvctrades route dynamic\|static` switches it for every device |
 | `/pvctrades deals` | Show or hide the shops' deals |
 | `/pvctrades shopkeepers` | Why the mobs around you with a name tag or without AI have a black square or not (a shop not listed) |
-| `/pvctrades found` | Show or hide the found shops' markers; `/pvctrades found clear` forgets them |
+| `/pvctrades admin` | Show or hide the admin shops' markers (they are kept either way) |
 | `/pvctrades maps` | The map art the mod collected and sent, one line each, and how sending goes |
 | `/pvctrades maps hud on\|off` | Show or hide "Map art: +3 found" top right when new map art is saved (on by default) |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
@@ -39,7 +39,8 @@ installed): the route panel on or off, its place (two sliders, left to right and
 top to bottom, so any spot such as bottom right) and size, the markers' size, the shop deals,
 how far away, and where the offers of the shop you look at show (next to the shop, or a fixed
 spot with the same two sliders), whether shopkeepers the website doesn't list are pointed out,
-whether the chat and the corner tell about new map art found, and the
+the admin shops' markers (all on or off, and black, grey and striped each on or off with its
+own distance), whether the chat and the corner tell about new map art found, and the
 single-player test mode. They apply at once and are kept in `config/pvctrades.json`.
 
 These are client commands: they never reach the game server.
@@ -111,15 +112,24 @@ of the sync account: don't share it.
   community mapper only the trades it lacks are added (the mapper's own stay until its
   weekly refresh). Items the website renames (a "Playtime Certificate" book) are compared
   by their amounts only.
-- **Found shops**: a marked shopkeeper you use that opens a trade window, or answers
-  "This shop currently has no offers", is a found shop: it keeps a marker like the
-  route's next stop, the black square (striped when it had no offers) with its distance
-  and ▲/▼, and an arrow with the square at the screen's edge when out of view (the 5
-  nearest, across the overworld and the Nether). Kept across games in
-  `config/pvctrades/found-shops.json` until the website lists it or you add it; the
-  setting "Found shops" or `/pvctrades found` hides them, `/pvctrades found clear`
-  forgets them.
-- **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
+- **Admin shops**: every shopkeeper the mod points out is an admin shop as soon as you
+  see it, and so is every server shop the website already lists that you pass (black:
+  the website knows its trades). Each keeps a marker like the route's next stop: its
+  square, wherever you are in its dimension (never another's). The square is striped
+  while only spotted, grey once it answered "This shop currently has no offers" when
+  used, black once it opened a trade window (its latest answer counts). Each kind has its
+  own setting, on or off and how near it is marked ("Black within", "Grey within",
+  "Striped within", default 128 blocks; further ones not at all). In view they are only
+  squares, so many stay readable; squares that would overlap become one, and the one
+  nearest the crosshair gets its distance and ▲/▼, with "+N" for the others it stands
+  for: look at a square to read it. Out of view, the 3 nearest get an arrow with the
+  square and the distance at the screen's edge. Each shopkeeper is its own shop, also in
+  a row of stalls a block apart. They stay, also once the website lists them (a shop you
+  added, the community mapper's weekly refresh), kept across games in
+  `config/pvctrades/found-shops.json`, until the shopkeeper is gone from the server:
+  when you are within 16 blocks and no shopkeeper stands at its place for about 15
+  seconds, the chat says so and its marker goes. The setting "Admin shops" or
+  `/pvctrades admin` hides them all (they are still kept).- **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past: locked maps (as map art is), maps a trade window offers, and every map in an
   item frame, locked or not, named or not (older shops hang art they never locked, plazas

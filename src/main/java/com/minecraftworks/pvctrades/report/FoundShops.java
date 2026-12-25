@@ -2,7 +2,9 @@ package com.minecraftworks.pvctrades.report;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -10,21 +12,25 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 
-import com.minecraftworks.pvctrades.deals.KnownShops;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
- * The shops the player found that the website doesn't list: a marked shopkeeper ({@link UnknownShopkeepers}) that
- * opened a trade window, or answered that it has no offers. They stay marked with their distance, as a route stop is,
- * until the website lists them or the player adds them; kept across games in {@code config/pvctrades/found-shops.json}.
- * Used on the client thread.
+ * The shops the player found that the website didn't list: a shopkeeper the mod pointed out ({@link UnknownShopkeepers})
+ * is spotted as soon as it is seen, and what it answers when used tells whether it is empty or has trades. They stay
+ * marked with their distance, as a route stop is, whatever the website lists later (a shop added from the game, the
+ * community mapper's weekly refresh), until their shopkeeper is gone from the server ({@link #looked}). Kept across games in {@code
+ * config/pvctrades/found-shops.json}. Used on the client thread.
  */
 public final class FoundShops {
-    /** Most kept: the oldest go first. */
-    static final int MAX = 100;
+    /** Most kept, a safety net: the oldest go first. */
+    static final int MAX = 1000;
+    /** Looks at a found shop's place without its shopkeeper before it counts as removed from the server. */
+    static final int GONE_AFTER = 30;
 
-    /** What the shopkeeper did when used. */
+    /** What is known of the shop. */
     public enum Kind {
+        /** Seen, not used yet. */
+        SPOTTED,
         /** Opened a trade window. */
         TRADES,
         /** Said it has no offers (the Shopkeepers plugin's "This shop currently has no offers"). */
@@ -37,8 +43,8 @@ public final class FoundShops {
      * @param place the shopkeeper's block
      * @param markerY the height of its marker: over the shopkeeper's head
      * @param name its name tag; {@code null} for none
-     * @param kind what it did when used
-     * @param foundAt when (ms)
+     * @param kind what is known of it
+     * @param foundAt when it was first found (ms)
      */
     public record Shop(
             Position place, double markerY, @Nullable String name, Kind kind, long foundAt) {}
@@ -47,6 +53,8 @@ public final class FoundShops {
     private static final String NO_OFFERS_TEXT = "has no offers";
 
     private final List<Shop> shops = new ArrayList<>();
+    /** How many looks in a row each found shop's shopkeeper was missing. */
+    private final Map<Position, Integer> misses = new HashMap<>();
 
     /** Whether a chat line is a shopkeeper's answer that it has no offers. */
     public static boolean isNoOffersMessage(String text) {
@@ -54,14 +62,24 @@ public final class FoundShops {
     }
 
     /**
-     * A shop was found: kept, replacing one at the same place; a shop that once opened a trade window stays one.
+     * A shop was found: kept, replacing one at the same place. Its latest answer counts (empty, or with trades); seeing
+     * it again changes nothing.
      *
      * @return whether the list changed
      */
     public boolean found(Shop shop) {
         Shop before = at(shop.place());
-        Kind kind = before != null && before.kind() == Kind.TRADES ? Kind.TRADES : shop.kind();
-        Shop kept = new Shop(shop.place(), shop.markerY(), shop.name(), kind, shop.foundAt());
+        if (before != null && shop.kind() == Kind.SPOTTED) {
+            return false;
+        }
+        Shop kept = before == null
+                ? shop
+                : new Shop(
+                        before.place(),
+                        shop.markerY(),
+                        shop.name() != null ? shop.name() : before.name(),
+                        shop.kind(),
+                        before.foundAt());
         if (kept.equals(before)) {
             return false;
         }
@@ -76,46 +94,64 @@ public final class FoundShops {
         return true;
     }
 
-    /** The found shop at a shopkeeper's place, {@code null} for none. */
+    /**
+     * Whether two places are the same block: a found shop is its shopkeeper's block, as shopkeepers of a row of stalls
+     * may stand a block apart.
+     */
+    private static boolean sameBlock(Position a, Position b) {
+        return a.world().equals(b.world())
+                && Math.floor(a.x()) == Math.floor(b.x())
+                && Math.floor(a.y()) == Math.floor(b.y())
+                && Math.floor(a.z()) == Math.floor(b.z());
+    }
+
+    /** The found shop at a shopkeeper's block, {@code null} for none. */
     public @Nullable Shop at(Position place) {
         for (Shop shop : shops) {
-            if (KnownShops.samePlace(shop.place(), place)) {
+            if (sameBlock(shop.place(), place)) {
                 return shop;
             }
         }
         return null;
     }
 
-    /** Forgets the shop at a place (the player added it); returns whether there was one. */
-    public boolean forget(Position place) {
-        return shops.removeIf(shop -> KnownShops.samePlace(shop.place(), place));
-    }
-
-    /** Forgets the shops the website now lists; returns whether there were any. */
-    public boolean forgetKnown(KnownShops known) {
-        return shops.removeIf(shop -> known.knows(shop.place()));
-    }
-
-    /** Forgets them all; returns whether there were any. */
+    /** Forgets them all, for the game test's start; the player can't (only a shopkeeper gone forgets its shop). */
     public boolean clear() {
         boolean any = !shops.isEmpty();
         shops.clear();
+        misses.clear();
         return any;
+    }
+
+    /**
+     * A look at a found shop's place, the player near and its chunk loaded, so the server sends its shopkeeper: whether
+     * one stands there. A shop whose shopkeeper is missing {@link #GONE_AFTER} looks in a row was removed from the
+     * server, and is forgotten.
+     *
+     * @return whether the shop was forgotten
+     */
+    public boolean looked(Shop shop, boolean present) {
+        if (present) {
+            misses.remove(shop.place());
+            return false;
+        }
+        int missed = misses.merge(shop.place(), 1, Integer::sum);
+        if (missed < GONE_AFTER) {
+            return false;
+        }
+        misses.remove(shop.place());
+        return shops.remove(shop);
     }
 
     public List<Shop> shops() {
         return List.copyOf(shops);
     }
 
-    /**
-     * The nearest found shops that can be reached from a world (the Nether's scaled to the overworld and back, none to
-     * or from the End), nearest first.
-     */
-    public List<Shop> nearest(Position player, int max) {
+    /** The found shops in the player's world, nearest first: another dimension's are never shown. */
+    public List<Shop> nearest(Position player) {
         return shops.stream()
-                .filter(shop -> shop.place().in(player.world()) != null)
+                .filter(shop -> shop.place().world().equals(player.world()))
                 .sorted(Comparator.comparingDouble(shop -> shop.place().distanceTo(player)))
-                .limit(max)
                 .toList();
     }
 

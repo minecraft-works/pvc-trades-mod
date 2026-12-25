@@ -24,6 +24,9 @@ import com.minecraftworks.pvctrades.route.Position;
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class DealsClientGameTest implements FabricClientGameTest {
+    /** Ticks a found shop whose shopkeeper is gone takes to be forgotten: 30 looks every 10 ticks, and some slack. */
+    private static final int GONE_TICKS = 400;
+
     @Override
     public void runTest(ClientGameTestContext context) {
         GameTestWorld.run(context, "deals", DealsClientGameTest::deals);
@@ -48,6 +51,7 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             return sent != null && sent.contains("\"look\":{\"x\":" + (int) shop.x() + ",");
         });
         unknownShops(world, shop);
+        groupedShops(world);
 
         // The settings screen opens by command, and its settings apply at once
         world.command("pvctrades settings");
@@ -116,23 +120,43 @@ public final class DealsClientGameTest implements FabricClientGameTest {
                 || !described.contains("m): an optimised villager")) {
             throw new AssertionError("/pvctrades shopkeepers said:\n" + described);
         }
-        context.takeScreenshot("pvctrades-unknown-shop");
-        foundShop(world, spider);
-        context.runOnClient(client -> {
-            ShopDeals deals = mod.deals().deals();
-            mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown, spider)));
+        // Pointed out, each is a found shop at once: spotted, striped, kept whatever the website lists later
+        context.waitFor(client -> {
+            FoundShops.Shop spotted = mod.found().at(unknown);
+            return spotted != null && spotted.kind() == FoundShops.Kind.SPOTTED;
         });
-        context.waitFor(client -> mod.hints().hints().isEmpty());
+        context.takeScreenshot("pvctrades-unknown-shop");
+        try {
+            foundShop(world, spider);
+            context.runOnClient(client -> {
+                ShopDeals deals = mod.deals().deals();
+                mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown, spider)));
+            });
+            context.waitFor(client -> mod.hints().hints().isEmpty());
+            context.waitTicks(20);
+            if (context.computeOnClient(client -> mod.found().at(unknown)) == null) {
+                throw new AssertionError("A found shop was forgotten once the website listed it");
+            }
+            // The admin removes the spider: its shop is forgotten once it's missing a while, Megatron's stays
+            world.server("kill @e[type=minecraft:spider]");
+            context.waitFor(client -> mod.found().at(spider) == null, GONE_TICKS);
+            if (context.computeOnClient(client -> mod.found().at(unknown)) == null) {
+                throw new AssertionError("A found shop whose shopkeeper is still there was forgotten");
+            }
+        } finally {
+            // The next tests start without found shops
+            context.runOnClient(client -> mod.found().clear());
+        }
     }
 
     /**
-     * Used, the unnamed spider answers that it has no offers: a found shop, striped, marked with its distance, at the
-     * screen's edge once out of view. Forgotten again after, as the next tests start without found shops.
+     * Used, the unnamed spider answers that it has no offers: its found shop turns grey, marked with its distance, at the
+     * screen's edge once out of view.
      */
     private static void foundShop(GameTestWorld world, Position spider) {
         ClientGameTestContext context = world.context();
         PvcTradesClient.Running mod = world.mod();
-        try {
+        {
             context.runOnClient(client -> {
                 LocalPlayer player = GameTestWorld.player(client);
                 Mob mob = player.level()
@@ -157,6 +181,42 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             context.takeScreenshot("pvctrades-found-shop-edge");
             world.teleport(start.x(), start.y(), start.z(), -90, 0);
             context.waitTicks(5);
+        }
+    }
+
+    /**
+     * Four shopkeepers side by side 20 blocks ahead: their admin shops show as squares only, those that would overlap as
+     * one; only the one aimed at gets its distance, with "+N" for the others it stands for.
+     */
+    private static void groupedShops(GameTestWorld world) {
+        ClientGameTestContext context = world.context();
+        PvcTradesClient.Running mod = world.mod();
+        Position start = world.start();
+        try {
+            for (int i = 0; i < 4; i++) {
+                world.server(summon(
+                        "villager",
+                        new Position(
+                                Math.floor(start.x()) + 20,
+                                Math.floor(start.y()),
+                                Math.floor(start.z()) - 8 + i,
+                                Position.OVERWORLD),
+                        "Stall " + i));
+            }
+            try {
+                context.waitFor(client -> mod.found().nearest().size() >= 4);
+            } catch (AssertionError e) {
+                String said = context.computeOnClient(
+                        client -> String.join("\n", mod.hints().describe(GameTestWorld.player(client))));
+                throw new AssertionError(
+                        "Found "
+                                + context.computeOnClient(
+                                        client -> mod.found().nearest().size())
+                                + " shops; /pvctrades shopkeepers said:\n" + said,
+                        e);
+            }
+            context.waitTicks(2);
+            context.takeScreenshot("pvctrades-found-shops-grouped");
         } finally {
             context.runOnClient(client -> mod.found().clear());
         }

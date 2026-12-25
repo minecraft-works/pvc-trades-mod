@@ -66,17 +66,8 @@ public final class SettingsScreen extends OptionsSubScreen {
                         config.dealsFixed,
                         value -> config.dealsFixed = value),
                 place("dealsX", ACROSS, config.dealsX, value -> config.dealsX = value),
-                place("dealsY", DOWN, config.dealsY, value -> config.dealsY = value),
-                OptionInstance.createBoolean(
-                        KEY + "unknownShops",
-                        OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "unknownShops.tooltip")),
-                        config.unknownShops,
-                        value -> config.unknownShops = value),
-                OptionInstance.createBoolean(
-                        KEY + "foundShops",
-                        OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "foundShops.tooltip")),
-                        config.foundShops,
-                        value -> config.foundShops = value));
+                place("dealsY", DOWN, config.dealsY, value -> config.dealsY = value));
+        addAdminShops(list);
         list.addHeader(Component.translatable(KEY + "mapArt"));
         list.addSmall(
                 OptionInstance.createBoolean(
@@ -95,6 +86,43 @@ public final class SettingsScreen extends OptionsSubScreen {
                 OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "singleplayer.tooltip")),
                 config.singleplayer,
                 controller::setSingleplayer));
+    }
+
+    /** The admin shops' markers: all on or off, and each kind (black, grey, striped) on or off with its distance. */
+    private void addAdminShops(OptionsList list) {
+        list.addHeader(Component.translatable(KEY + "adminShops.header"));
+        list.addSmall(
+                toggle("adminShops", config.adminShops, value -> config.adminShops = value),
+                toggle("unknownShops", config.unknownShops, value -> config.unknownShops = value),
+                toggle("adminTrades", config.adminTrades, value -> config.adminTrades = value),
+                adminDistance("adminTradesDistance", config.adminTradesDistance, v -> config.adminTradesDistance = v),
+                toggle("adminEmpty", config.adminEmpty, value -> config.adminEmpty = value),
+                adminDistance("adminEmptyDistance", config.adminEmptyDistance, v -> config.adminEmptyDistance = v),
+                toggle("adminSpotted", config.adminSpotted, value -> config.adminSpotted = value),
+                adminDistance(
+                        "adminSpottedDistance", config.adminSpottedDistance, v -> config.adminSpottedDistance = v));
+    }
+
+    /** An on/off button with its tooltip ({@code <name>.tooltip}). */
+    private static OptionInstance<Boolean> toggle(
+            String name, boolean value, OptionInstance.ValueUpdateListener<Boolean> set) {
+        return OptionInstance.createBoolean(
+                KEY + name,
+                OptionInstance.cachedConstantTooltip(Component.translatable(KEY + name + ".tooltip")),
+                value,
+                set);
+    }
+
+    /** A slider for how near admin shops of a kind are marked, in blocks. */
+    private static OptionInstance<Integer> adminDistance(
+            String name, int value, OptionInstance.ValueUpdateListener<Integer> set) {
+        return new OptionInstance<>(
+                KEY + name,
+                OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "adminDistance.tooltip")),
+                (caption, blocks) -> Options.genericValueLabel(caption, Component.translatable(KEY + "blocks", blocks)),
+                new OptionInstance.IntRange(ModConfig.MIN_ADMIN_DISTANCE, ModConfig.MAX_ADMIN_DISTANCE),
+                value,
+                set);
     }
 
     @Override

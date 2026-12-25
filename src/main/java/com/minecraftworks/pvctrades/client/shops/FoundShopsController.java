@@ -18,10 +18,14 @@ import org.slf4j.LoggerFactory;
 
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 
 import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
@@ -30,15 +34,20 @@ import com.minecraftworks.pvctrades.report.UnknownShopkeepers;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
- * Keeps the shops the player found ({@link FoundShops}): a marked shopkeeper that, used, opens a trade window or answers
- * that it has no offers. The HUD marks them with their distance; they are saved in {@code
- * config/pvctrades/found-shops.json} (written off the client thread) and forgotten once the website lists them or the
- * player adds them. Used on the client thread.
+ * Keeps the shops the player found ({@link FoundShops}): every shopkeeper the mod points out is spotted, and one that,
+ * used, opens a trade window or answers that it has no offers is known to have trades or to be empty. The HUD marks
+ * them with their distance; they are saved in {@code config/pvctrades/found-shops.json} (written off the client
+ * thread) and stay, whatever the website lists later, until their shopkeeper is gone from the server.
+ * Used on the client thread.
  */
 public final class FoundShopsController {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     /** The shopkeeper answers this soon after it is used. */
     private static final long ANSWER_MS = 3000;
+    /** Ticks between taking the spotted shopkeepers and ordering the found shops by distance. */
+    private static final int REFRESH_TICKS = 10;
+    /** Found shops this near (blocks) are looked at: the server sends their shopkeeper for sure. */
+    private static final double CHECK_DISTANCE = 16;
     /** The marker's height over the mob's head, as the hint's. */
     private static final double ABOVE_HEAD = 0.9;
 
@@ -59,8 +68,10 @@ public final class FoundShopsController {
     });
     private final FoundShops found;
     private @Nullable Used used;
-    /** The shop deals the found shops were last checked against. */
-    private long checkedAt;
+    /** The admin shops in the player's world, nearest first, as of the last refresh. */
+    private List<FoundShops.Shop> nearest = List.of();
+
+    private int ticks;
 
     public FoundShopsController(
             SyncController controller,
@@ -78,7 +89,7 @@ public final class FoundShopsController {
         this.found = read(file);
     }
 
-    /** The player used an entity: remembered when it is a shopkeeper the website doesn't list. */
+    /** The player used an entity: remembered when it is a shopkeeper the website doesn't list, or a found shop. */
     public void used(Entity entity) {
         used = null;
         if (!(entity instanceof Mob mob)
@@ -90,7 +101,8 @@ public final class FoundShopsController {
         String name = tag == null || tag.getString().isBlank() ? null : tag.getString();
         BlockPos block = mob.blockPosition();
         Position place = new Position(block.getX(), block.getY(), block.getZ(), PvcTradesClient.world(mob.level()));
-        if (unknown.judge(name, mob.isNoAi(), place, deals.known()) == UnknownShopkeepers.Verdict.UNKNOWN) {
+        if (found.at(place) != null
+                || unknown.judge(name, mob.isNoAi(), place, deals.known()) == UnknownShopkeepers.Verdict.UNKNOWN) {
             used = new Used(place, mob.getY() + mob.getBbHeight() + ABOVE_HEAD, name, clock.getAsLong());
         }
     }
@@ -109,36 +121,92 @@ public final class FoundShopsController {
         }
     }
 
-    /** Forgets the shops the website lists, once a new shop deals document is in. */
-    public void tick() {
-        long at = deals.deals().at();
-        if (at != 0 && at != checkedAt) {
-            checkedAt = at;
-            if (found.forgetKnown(deals.known())) {
-                save();
+    /**
+     * Every few ticks: the shopkeepers pointed out are spotted shops, those of the server's shops the website lists are
+     * found shops with trades, a found shop near the player whose shopkeeper is gone from the server is forgotten, and
+     * the found shops are ordered by their distance.
+     *
+     * @param player the player, {@code null} when not in a world
+     * @param hints the shopkeepers pointed out now
+     * @param listedAdmins the shopkeepers around of the server's shops the website lists
+     */
+    public void tick(
+            @Nullable LocalPlayer player, List<ShopkeeperHints.Hint> hints, List<ShopkeeperHints.Hint> listedAdmins) {
+        if (player == null || ++ticks % REFRESH_TICKS != 0) {
+            return;
+        }
+        boolean changed = false;
+        long now = clock.getAsLong();
+        for (ShopkeeperHints.Hint hint : hints) {
+            changed |= found.found(
+                    new FoundShops.Shop(hint.place(), hint.point().y, hint.name(), FoundShops.Kind.SPOTTED, now));
+        }
+        for (ShopkeeperHints.Hint admin : listedAdmins) {
+            // The website lists its trades; once found, only its own answers change it (empty: grey)
+            if (found.at(admin.place()) == null) {
+                changed |= found.found(
+                        new FoundShops.Shop(admin.place(), admin.point().y, admin.name(), FoundShops.Kind.TRADES, now));
             }
         }
-    }
-
-    /** The player added the shop at a place: no longer a found shop. */
-    public void reported(Position place) {
-        if (found.forget(place)) {
+        Position at = PvcTradesClient.position(player);
+        if (controller.isInTradeWorld()) {
+            changed |= lookForShopkeepers(player, at);
+        }
+        if (changed) {
             save();
         }
+        nearest = found.nearest(at);
     }
 
-    /** Forgets every found shop; returns how many there were. */
+    /**
+     * The found shops near the player, their chunk loaded: whether their shopkeeper (a mob without AI) still stands
+     * there. One missing long enough was removed from the server: forgotten, with a chat line.
+     *
+     * @return whether a shop was forgotten
+     */
+    private boolean lookForShopkeepers(LocalPlayer player, Position at) {
+        boolean forgotten = false;
+        Level level = player.level();
+        for (FoundShops.Shop shop : nearest) {
+            Position place = shop.place();
+            if (!place.world().equals(at.world())) {
+                continue;
+            }
+            if (place.distanceTo(at) > CHECK_DISTANCE) {
+                break;
+            }
+            BlockPos block = BlockPos.containing(place.x(), place.y(), place.z());
+            if (!level.hasChunk(
+                    SectionPos.blockToSectionCoord(block.getX()), SectionPos.blockToSectionCoord(block.getZ()))) {
+                continue;
+            }
+            boolean present = !level.getEntitiesOfClass(
+                            Mob.class,
+                            new AABB(block).inflate(1),
+                            mob -> mob.isNoAi() && mob.blockPosition().equals(block))
+                    .isEmpty();
+            if (found.looked(shop, present)) {
+                forgotten = true;
+                say.accept((shop.name() == null ? "An admin shop" : shop.name())
+                        + " is gone from the server: no longer marked.");
+            }
+        }
+        return forgotten;
+    }
+
+    /** Forgets every found shop, for the game test's start; the player can't. Returns how many there were. */
     public int clear() {
         int count = found.shops().size();
         if (found.clear()) {
             save();
         }
+        nearest = List.of();
         return count;
     }
 
-    /** The nearest found shops that can be reached from the player's world, nearest first. */
-    public List<FoundShops.Shop> nearest(Position player, int max) {
-        return found.nearest(player, max);
+    /** The admin shops in the player's world, nearest first, as of the last few ticks. */
+    public List<FoundShops.Shop> nearest() {
+        return nearest;
     }
 
     /** The found shop at a shopkeeper's place, {@code null} for none. */
@@ -151,14 +219,15 @@ public final class FoundShopsController {
         if (shop == null || clock.getAsLong() - shop.at() > ANSWER_MS) {
             return;
         }
-        boolean isNew = found.at(shop.place()) == null;
         if (found.found(new FoundShops.Shop(shop.place(), shop.markerY(), shop.name(), kind, shop.at()))) {
             save();
-            if (isNew) {
-                say.accept("Found " + (shop.name() == null ? "a shop" : shop.name()) + " that PVC Trades doesn't list"
-                        + (kind == FoundShops.Kind.NO_OFFERS ? " (no offers now)" : "")
-                        + ": it stays marked with its distance (/pvctrades found).");
-            }
+            // Its new colour shows at the next tick, not at the next refresh
+            ticks = REFRESH_TICKS - 1;
+            say.accept((shop.name() == null ? "This shop" : shop.name())
+                    + (kind == FoundShops.Kind.NO_OFFERS
+                            ? " has no offers now: its square is grey."
+                            : " has trades: its square is black.")
+                    + " It stays marked as an admin shop (/pvctrades admin).");
         }
     }
 
