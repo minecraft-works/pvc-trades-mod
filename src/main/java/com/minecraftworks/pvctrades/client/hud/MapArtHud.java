@@ -48,7 +48,7 @@ public final class MapArtHud implements HudElement {
                 || player == null
                 || minecraft.gui.screen() != null
                 || minecraft.gui.hud.isHidden()
-                || minecraft.getDebugOverlay().showDebugScreen()) {
+                || DebugText.shown(minecraft)) {
             return;
         }
         float opacity = mapArt.foundOpacity();
