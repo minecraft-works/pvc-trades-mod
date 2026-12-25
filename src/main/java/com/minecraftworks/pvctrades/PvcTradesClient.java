@@ -140,7 +140,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         WorkTimings timings = WorkTimings.system();
         registerTick(timings, visit, controller, deals, hints, found, mapArt);
         ClientCommandRegistrationCallback.EVENT.register(
-                (dispatcher, context) -> registerCommands(dispatcher, controller, hints, found, mapArt, config));
+                (dispatcher, context) -> registerCommands(dispatcher, controller, hints, mapArt, config));
         registerHud(timings, controller, deals, hints, found, mapArt, config);
         running = new Running(controller, deals, hints, found, mapArt, config, visit, timings);
     }
@@ -204,7 +204,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         // First the shop looked at, which the presence tells
         deals.tick(controller.isInTradeWorld(), player);
         hints.tick(player);
-        found.tick(player == null ? null : position(player), hints.hints());
+        found.tick(player, hints.hints());
         timings.stop(WorkTimings.Section.DEALS, started);
         started = timings.start(WorkTimings.Group.TICK);
         controller.tick(
@@ -281,38 +281,27 @@ public final class PvcTradesClient implements ClientModInitializer {
         });
     }
 
-    /** {@code /pvctrades found}: shows or hides the found shops; {@code found clear} forgets them. */
-    private static LiteralArgumentBuilder<FabricClientCommandSource> foundCommand(
-            FoundShopsController found, ModConfig config) {
-        return literal("found")
-                .executes(context -> {
-                    config.foundShops = !config.foundShops;
-                    config.save();
-                    say(
-                            config.foundShops
-                                    ? "Found shops shown with their distance."
-                                    : "Found shops hidden (still kept).");
-                    return 1;
-                })
-                .then(literal("clear").executes(context -> {
-                    int count = found.clear();
-                    say("Forgot " + count + (count == 1 ? " found shop." : " found shops."));
-                    return 1;
-                }));
+    /** {@code /pvctrades found}: shows or hides the found shops (kept either way). */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> foundCommand(ModConfig config) {
+        return literal("found").executes(context -> {
+            config.foundShops = !config.foundShops;
+            config.save();
+            say(config.foundShops ? "Found shops shown with their distance." : "Found shops hidden (still kept).");
+            return 1;
+        });
     }
 
     private static void registerCommands(
             CommandDispatcher<FabricClientCommandSource> dispatcher,
             SyncController controller,
             ShopkeeperHints hints,
-            FoundShopsController found,
             MapArtController mapArt,
             ModConfig config) {
         dispatcher.register(literal(MOD_ID)
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
                 .then(shopkeepersCommand(hints))
-                .then(foundCommand(found, config))
+                .then(foundCommand(config))
                 .then(literal("maps")
                         .executes(context -> {
                             Minecraft client = context.getSource().getClient();

@@ -2,7 +2,9 @@ package com.minecraftworks.pvctrades.report;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -17,12 +19,14 @@ import com.minecraftworks.pvctrades.route.Position;
  * The shops the player found that the website didn't list: a shopkeeper the mod pointed out ({@link UnknownShopkeepers})
  * is spotted as soon as it is seen, and what it answers when used tells whether it is empty or has trades. They stay
  * marked with their distance, as a route stop is, whatever the website lists later (a shop added from the game, the
- * community mapper's weekly refresh): only the player forgets them. Kept across games in {@code
+ * community mapper's weekly refresh), until their shopkeeper is gone from the server ({@link #looked}). Kept across games in {@code
  * config/pvctrades/found-shops.json}. Used on the client thread.
  */
 public final class FoundShops {
     /** Most kept, a safety net: the oldest go first. */
     static final int MAX = 1000;
+    /** Looks at a found shop's place without its shopkeeper before it counts as removed from the server. */
+    static final int GONE_AFTER = 30;
 
     /** What is known of the shop. */
     public enum Kind {
@@ -50,6 +54,8 @@ public final class FoundShops {
     private static final String NO_OFFERS_TEXT = "has no offers";
 
     private final List<Shop> shops = new ArrayList<>();
+    /** How many looks in a row each found shop's shopkeeper was missing. */
+    private final Map<Position, Integer> misses = new HashMap<>();
 
     /** Whether a chat line is a shopkeeper's answer that it has no offers. */
     public static boolean isNoOffersMessage(String text) {
@@ -99,11 +105,32 @@ public final class FoundShops {
         return null;
     }
 
-    /** Forgets them all; returns whether there were any. */
+    /** Forgets them all, for the game test's start; the player can't (only a shopkeeper gone forgets its shop). */
     public boolean clear() {
         boolean any = !shops.isEmpty();
         shops.clear();
+        misses.clear();
         return any;
+    }
+
+    /**
+     * A look at a found shop's place, the player near and its chunk loaded, so the server sends its shopkeeper: whether
+     * one stands there. A shop whose shopkeeper is missing {@link #GONE_AFTER} looks in a row was removed from the
+     * server, and is forgotten.
+     *
+     * @return whether the shop was forgotten
+     */
+    public boolean looked(Shop shop, boolean present) {
+        if (present) {
+            misses.remove(shop.place());
+            return false;
+        }
+        int missed = misses.merge(shop.place(), 1, Integer::sum);
+        if (missed < GONE_AFTER) {
+            return false;
+        }
+        misses.remove(shop.place());
+        return shops.remove(shop);
     }
 
     public List<Shop> shops() {

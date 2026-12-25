@@ -24,6 +24,9 @@ import com.minecraftworks.pvctrades.route.Position;
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class DealsClientGameTest implements FabricClientGameTest {
+    /** Ticks a found shop whose shopkeeper is gone takes to be forgotten: 30 looks every 10 ticks, and some slack. */
+    private static final int GONE_TICKS = 400;
+
     @Override
     public void runTest(ClientGameTestContext context) {
         GameTestWorld.run(context, "deals", DealsClientGameTest::deals);
@@ -132,6 +135,12 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             context.waitTicks(20);
             if (context.computeOnClient(client -> mod.found().at(unknown)) == null) {
                 throw new AssertionError("A found shop was forgotten once the website listed it");
+            }
+            // The admin removes the spider: its shop is forgotten once it's missing a while, Megatron's stays
+            world.server("kill @e[type=minecraft:spider]");
+            context.waitFor(client -> mod.found().at(spider) == null, GONE_TICKS);
+            if (context.computeOnClient(client -> mod.found().at(unknown)) == null) {
+                throw new AssertionError("A found shop whose shopkeeper is still there was forgotten");
             }
         } finally {
             // The next tests start without found shops
