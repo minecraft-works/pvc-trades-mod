@@ -60,7 +60,24 @@ class FoundShopsTest {
     }
 
     @Test
-    void forgetsOnlyWhenThePlayerClearsThem() {
+    void forgetsAShopOnlyOnceItsShopkeeperIsMissingLookAfterLook() {
+        FoundShops found = new FoundShops();
+        found.found(shop(SALMONE, FoundShops.Kind.NO_OFFERS, 1));
+        FoundShops.Shop salmone = found.shops().getFirst();
+
+        for (int i = 1; i < FoundShops.GONE_AFTER; i++) {
+            assertFalse(found.looked(salmone, false));
+        }
+        assertFalse(found.looked(salmone, true));
+        for (int i = 1; i < FoundShops.GONE_AFTER; i++) {
+            assertFalse(found.looked(salmone, false));
+        }
+        assertTrue(found.looked(salmone, false));
+        assertNull(found.at(SALMONE));
+    }
+
+    @Test
+    void theGameTestStartsWithoutFoundShops() {
         FoundShops found = new FoundShops();
         found.found(shop(SALMONE, FoundShops.Kind.NO_OFFERS, 1));
 

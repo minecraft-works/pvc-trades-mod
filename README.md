@@ -28,7 +28,7 @@ It uses the web app's device sync (ADR-045 there) and implements
 | `/pvctrades route` | Say how the route is ordered; `/pvctrades route dynamic\|static` switches it for every device |
 | `/pvctrades deals` | Show or hide the shops' deals |
 | `/pvctrades shopkeepers` | Why the mobs around you with a name tag or without AI have a black square or not (a shop not listed) |
-| `/pvctrades found` | Show or hide the found shops' markers; `/pvctrades found clear` forgets them |
+| `/pvctrades found` | Show or hide the found shops' markers (they are kept either way) |
 | `/pvctrades maps` | The map art the mod collected and sent, one line each, and how sending goes |
 | `/pvctrades maps hud on\|off` | Show or hide "Map art: +3 found" top right when new map art is saved (on by default) |
 | `/pvctrades settings` | The settings (also under Mod Menu's settings button) |
@@ -117,10 +117,12 @@ of the sync account: don't share it.
   answered "This shop currently has no offers" when used, black once it opened a trade
   window (its latest answer counts). Every found shop in view is marked; out of view,
   the 3 nearest get an arrow with the square at the screen's edge (across the overworld
-  and the Nether). They are never forgotten by themselves, also not once the website
-  lists them (a shop you added, the community mapper's weekly refresh): kept across
-  games in `config/pvctrades/found-shops.json`. The setting "Found shops" or
-  `/pvctrades found` hides them, `/pvctrades found clear` forgets them.
+  and the Nether). They stay, also once the website lists them (a shop you added, the
+  community mapper's weekly refresh), kept across games in
+  `config/pvctrades/found-shops.json`, until the shopkeeper is gone from the server:
+  when you are within 16 blocks and no shopkeeper stands at its place for about 15
+  seconds, the chat says so and its marker goes. The setting "Found shops" or
+  `/pvctrades found` hides them (they are still kept).
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past: locked maps (as map art is), maps a trade window offers, and every map in an
