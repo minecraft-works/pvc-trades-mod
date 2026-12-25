@@ -104,7 +104,6 @@ public final class ShopReporter {
     private final SyncController controller;
     private final DealsController deals;
     private final UnknownShopkeepers unknown;
-    private final FoundShopsController found;
     private final MapArtController mapArt;
     private final ModConfig config;
     private final Executor clientThread;
@@ -121,7 +120,6 @@ public final class ShopReporter {
             SyncController controller,
             DealsController deals,
             UnknownShopkeepers unknown,
-            FoundShopsController found,
             MapArtController mapArt,
             ModConfig config,
             Executor clientThread,
@@ -131,7 +129,6 @@ public final class ShopReporter {
         this.controller = controller;
         this.deals = deals;
         this.unknown = unknown;
-        this.found = found;
         this.mapArt = mapArt;
         this.config = config;
         this.clientThread = clientThread;
@@ -241,10 +238,9 @@ public final class ShopReporter {
         return shop == null || clock.getAsLong() - shop.at() > WINDOW_OPENS_MS ? null : shop;
     }
 
-    /** The shop at a place was added: no longer pointed out, nor a found shop. */
+    /** The shop at a place was added: no longer pointed out (a found shop stays one). */
     private void reported(Position place) {
         unknown.reported(place);
-        found.reported(place);
     }
 
     private static Position place(Clicked shop) {

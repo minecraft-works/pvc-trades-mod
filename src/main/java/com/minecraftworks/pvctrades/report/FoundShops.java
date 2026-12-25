@@ -14,17 +14,20 @@ import com.minecraftworks.pvctrades.deals.KnownShops;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
- * The shops the player found that the website doesn't list: a marked shopkeeper ({@link UnknownShopkeepers}) that
- * opened a trade window, or answered that it has no offers. They stay marked with their distance, as a route stop is,
- * until the website lists them or the player adds them; kept across games in {@code config/pvctrades/found-shops.json}.
- * Used on the client thread.
+ * The shops the player found that the website didn't list: a shopkeeper the mod pointed out ({@link UnknownShopkeepers})
+ * is spotted as soon as it is seen, and what it answers when used tells whether it is empty or has trades. They stay
+ * marked with their distance, as a route stop is, whatever the website lists later (a shop added from the game, the
+ * community mapper's weekly refresh): only the player forgets them. Kept across games in {@code
+ * config/pvctrades/found-shops.json}. Used on the client thread.
  */
 public final class FoundShops {
-    /** Most kept: the oldest go first. */
-    static final int MAX = 100;
+    /** Most kept, a safety net: the oldest go first. */
+    static final int MAX = 1000;
 
-    /** What the shopkeeper did when used. */
+    /** What is known of the shop. */
     public enum Kind {
+        /** Seen, not used yet. */
+        SPOTTED,
         /** Opened a trade window. */
         TRADES,
         /** Said it has no offers (the Shopkeepers plugin's "This shop currently has no offers"). */
@@ -37,8 +40,8 @@ public final class FoundShops {
      * @param place the shopkeeper's block
      * @param markerY the height of its marker: over the shopkeeper's head
      * @param name its name tag; {@code null} for none
-     * @param kind what it did when used
-     * @param foundAt when (ms)
+     * @param kind what is known of it
+     * @param foundAt when it was first found (ms)
      */
     public record Shop(
             Position place, double markerY, @Nullable String name, Kind kind, long foundAt) {}
@@ -54,14 +57,24 @@ public final class FoundShops {
     }
 
     /**
-     * A shop was found: kept, replacing one at the same place; a shop that once opened a trade window stays one.
+     * A shop was found: kept, replacing one at the same place. Its latest answer counts (empty, or with trades); seeing
+     * it again changes nothing.
      *
      * @return whether the list changed
      */
     public boolean found(Shop shop) {
         Shop before = at(shop.place());
-        Kind kind = before != null && before.kind() == Kind.TRADES ? Kind.TRADES : shop.kind();
-        Shop kept = new Shop(shop.place(), shop.markerY(), shop.name(), kind, shop.foundAt());
+        if (before != null && shop.kind() == Kind.SPOTTED) {
+            return false;
+        }
+        Shop kept = before == null
+                ? shop
+                : new Shop(
+                        before.place(),
+                        shop.markerY(),
+                        shop.name() != null ? shop.name() : before.name(),
+                        shop.kind(),
+                        before.foundAt());
         if (kept.equals(before)) {
             return false;
         }
@@ -86,16 +99,6 @@ public final class FoundShops {
         return null;
     }
 
-    /** Forgets the shop at a place (the player added it); returns whether there was one. */
-    public boolean forget(Position place) {
-        return shops.removeIf(shop -> KnownShops.samePlace(shop.place(), place));
-    }
-
-    /** Forgets the shops the website now lists; returns whether there were any. */
-    public boolean forgetKnown(KnownShops known) {
-        return shops.removeIf(shop -> known.knows(shop.place()));
-    }
-
     /** Forgets them all; returns whether there were any. */
     public boolean clear() {
         boolean any = !shops.isEmpty();
@@ -108,14 +111,13 @@ public final class FoundShops {
     }
 
     /**
-     * The nearest found shops that can be reached from a world (the Nether's scaled to the overworld and back, none to
-     * or from the End), nearest first.
+     * The found shops that can be reached from a world (the Nether's scaled to the overworld and back, none to or from
+     * the End), nearest first.
      */
-    public List<Shop> nearest(Position player, int max) {
+    public List<Shop> nearest(Position player) {
         return shops.stream()
                 .filter(shop -> shop.place().in(player.world()) != null)
                 .sorted(Comparator.comparingDouble(shop -> shop.place().distanceTo(player)))
-                .limit(max)
                 .toList();
     }
 

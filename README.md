@@ -111,14 +111,16 @@ of the sync account: don't share it.
   community mapper only the trades it lacks are added (the mapper's own stay until its
   weekly refresh). Items the website renames (a "Playtime Certificate" book) are compared
   by their amounts only.
-- **Found shops**: a marked shopkeeper you use that opens a trade window, or answers
-  "This shop currently has no offers", is a found shop: it keeps a marker like the
-  route's next stop, the black square (striped when it had no offers) with its distance
-  and ▲/▼, and an arrow with the square at the screen's edge when out of view (the 5
-  nearest, across the overworld and the Nether). Kept across games in
-  `config/pvctrades/found-shops.json` until the website lists it or you add it; the
-  setting "Found shops" or `/pvctrades found` hides them, `/pvctrades found clear`
-  forgets them.
+- **Found shops**: every shopkeeper the mod points out is a found shop as soon as you
+  see it, and keeps a marker like the route's next stop: its square with the distance
+  and ▲/▼, wherever you are. The square is striped while only spotted, grey once it
+  answered "This shop currently has no offers" when used, black once it opened a trade
+  window (its latest answer counts). Every found shop in view is marked; out of view,
+  the 3 nearest get an arrow with the square at the screen's edge (across the overworld
+  and the Nether). They are never forgotten by themselves, also not once the website
+  lists them (a shop you added, the community mapper's weekly refresh): kept across
+  games in `config/pvctrades/found-shops.json`. The setting "Found shops" or
+  `/pvctrades found` hides them, `/pvctrades found clear` forgets them.
 - **Map art pictures** (ADR-049 in the web app): the server only sends a map's picture
   for maps in your inventory and in item frames near you, so the mod keeps them as you
   walk past: locked maps (as map art is), maps a trade window offers, and every map in an

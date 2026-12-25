@@ -41,9 +41,10 @@ public final class ShopkeeperHints {
      *
      * @param place its block
      * @param point where its hint goes, over its head
+     * @param name its name tag; {@code null} for none
      * @param distance from the player, blocks
      */
-    public record Hint(Position place, Vec3 point, double distance) {}
+    public record Hint(Position place, Vec3 point, @Nullable String name, double distance) {}
 
     private final SyncController controller;
     private final DealsController deals;
@@ -93,7 +94,7 @@ public final class ShopkeeperHints {
         for (Mob mob : around(player)) {
             if (judge(mob, player, known) == UnknownShopkeepers.Verdict.UNKNOWN) {
                 Vec3 point = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() + ABOVE_HEAD, mob.getZ());
-                found.add(new Hint(place(mob, player), point, mob.distanceTo(player)));
+                found.add(new Hint(place(mob, player), point, name(mob), mob.distanceTo(player)));
             }
         }
         found.sort(Comparator.comparingDouble(Hint::distance));
