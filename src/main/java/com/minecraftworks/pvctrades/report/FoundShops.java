@@ -147,13 +147,10 @@ public final class FoundShops {
         return List.copyOf(shops);
     }
 
-    /**
-     * The found shops that can be reached from a world (the Nether's scaled to the overworld and back, none to or from
-     * the End), nearest first.
-     */
+    /** The found shops in the player's world, nearest first: another dimension's are never shown. */
     public List<Shop> nearest(Position player) {
         return shops.stream()
-                .filter(shop -> shop.place().in(player.world()) != null)
+                .filter(shop -> shop.place().world().equals(player.world()))
                 .sorted(Comparator.comparingDouble(shop -> shop.place().distanceTo(player)))
                 .toList();
     }

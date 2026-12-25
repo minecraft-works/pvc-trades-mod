@@ -249,7 +249,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         return level.dimension().equals(Level.END) ? Position.END : Position.OVERWORLD;
     }
 
-    /** Using a shopkeeper and what it answers: the Add button, map art in its trade window, found shops. */
+    /** Using a shopkeeper and what it answers: the Add button, map art in its trade window, admin shops. */
     private static void registerShopEvents(ShopReporter shops, FoundShopsController found) {
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide()) {
@@ -281,12 +281,12 @@ public final class PvcTradesClient implements ClientModInitializer {
         });
     }
 
-    /** {@code /pvctrades found}: shows or hides the found shops (kept either way). */
-    private static LiteralArgumentBuilder<FabricClientCommandSource> foundCommand(ModConfig config) {
-        return literal("found").executes(context -> {
-            config.foundShops = !config.foundShops;
+    /** {@code /pvctrades admin}: shows or hides the admin shops' markers (kept either way). */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> adminCommand(ModConfig config) {
+        return literal("admin").executes(context -> {
+            config.adminShops = !config.adminShops;
             config.save();
-            say(config.foundShops ? "Found shops shown with their distance." : "Found shops hidden (still kept).");
+            say(config.adminShops ? "Admin shops shown with their distance." : "Admin shops hidden (still kept).");
             return 1;
         });
     }
@@ -301,7 +301,7 @@ public final class PvcTradesClient implements ClientModInitializer {
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
                 .then(shopkeepersCommand(hints))
-                .then(foundCommand(config))
+                .then(adminCommand(config))
                 .then(literal("maps")
                         .executes(context -> {
                             Minecraft client = context.getSource().getClient();

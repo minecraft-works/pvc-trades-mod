@@ -185,8 +185,8 @@ public final class DealsClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * Four shopkeepers side by side 20 blocks ahead: their found shops' markers would overlap, so they show as one, the
-     * nearest, with "+3".
+     * Four shopkeepers side by side 20 blocks ahead: their admin shops show as squares only, those that would overlap as
+     * one; only the one aimed at gets its distance, with "+N" for the others it stands for.
      */
     private static void groupedShops(GameTestWorld world) {
         ClientGameTestContext context = world.context();

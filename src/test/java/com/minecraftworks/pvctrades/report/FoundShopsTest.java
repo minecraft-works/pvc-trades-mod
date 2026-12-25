@@ -99,11 +99,13 @@ class FoundShopsTest {
     }
 
     @Test
-    void givesThoseThatCanBeReachedFromTheWorldNearestFirst() {
+    void givesThoseOfThePlayersWorldOnlyNearestFirst() {
         FoundShops found = new FoundShops();
+        Position netherShop = new Position(-20, 70, 15, Position.NETHER);
         found.found(shop(SALMONE, FoundShops.Kind.TRADES, 1));
         found.found(shop(DUDER, FoundShops.Kind.NO_OFFERS, 2));
         found.found(shop(new Position(0, 64, 0, Position.END), FoundShops.Kind.TRADES, 3));
+        found.found(shop(netherShop, FoundShops.Kind.TRADES, 4));
 
         List<FoundShops.Shop> fromSpawn = found.nearest(new Position(-120, 65, 115, Position.OVERWORLD));
         List<FoundShops.Shop> fromNether = found.nearest(new Position(-22, 70, 16, Position.NETHER));
@@ -112,7 +114,7 @@ class FoundShopsTest {
                 List.of(DUDER, SALMONE),
                 fromSpawn.stream().map(FoundShops.Shop::place).toList());
         assertEquals(
-                List.of(SALMONE, DUDER),
+                List.of(netherShop),
                 fromNether.stream().map(FoundShops.Shop::place).toList());
     }
 

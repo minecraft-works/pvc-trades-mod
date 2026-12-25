@@ -31,4 +31,16 @@ class LabelGroupsTest {
     void noLabelsNoGroups() {
         assertEquals(List.of(), LabelGroups.of(List.of()));
     }
+
+    @Test
+    void theGroupAimedAtIsTheNearestWithinReach() {
+        List<LabelGroups.Box> boxes = List.of(box(100, 100), box(300, 100), box(180, 100));
+        List<LabelGroups.Group> groups = LabelGroups.of(boxes);
+
+        // Inside a box, its group; between two, the nearer; too far from all, none
+        assertEquals(1, LabelGroups.aimedAt(boxes, groups, 310, 104, 30));
+        assertEquals(2, LabelGroups.aimedAt(boxes, groups, 170, 104, 30));
+        assertEquals(-1, LabelGroups.aimedAt(boxes, groups, 200, 300, 30));
+        assertEquals(-1, LabelGroups.aimedAt(boxes, List.of(), 100, 100, 30));
+    }
 }
