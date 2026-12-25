@@ -67,14 +67,6 @@ public final class KnownShops {
         return false;
     }
 
-    /** Whether two places are the same shopkeeper's: within a block, two in height, in the same world. */
-    public static boolean samePlace(Position a, Position b) {
-        return a.world().equals(b.world())
-                && Math.abs(block(a.x()) - block(b.x())) <= SAME_PLACE_XZ
-                && Math.abs(block(a.z()) - block(b.z())) <= SAME_PLACE_XZ
-                && Math.abs(block(a.y()) - block(b.y())) <= SAME_PLACE_Y;
-    }
-
     private static int block(double coordinate) {
         return (int) Math.floor(coordinate);
     }

@@ -48,10 +48,6 @@ public final class FoundShopsController {
     private static final int REFRESH_TICKS = 10;
     /** Found shops this near (blocks) are looked at: the server sends their shopkeeper for sure. */
     private static final double CHECK_DISTANCE = 16;
-    /** A shopkeeper this close to its shop's place (blocks) still stands there: as the website counts the same place. */
-    private static final double SAME_PLACE_XZ = 1.5;
-
-    private static final double SAME_PLACE_Y = 2.5;
     /** The marker's height over the mob's head, as the hint's. */
     private static final double ABOVE_HEAD = 0.9;
 
@@ -185,7 +181,9 @@ public final class FoundShopsController {
                 continue;
             }
             boolean present = !level.getEntitiesOfClass(
-                            Mob.class, new AABB(block).inflate(SAME_PLACE_XZ, SAME_PLACE_Y, SAME_PLACE_XZ), Mob::isNoAi)
+                            Mob.class,
+                            new AABB(block).inflate(1),
+                            mob -> mob.isNoAi() && mob.blockPosition().equals(block))
                     .isEmpty();
             if (found.looked(shop, present)) {
                 forgotten = true;

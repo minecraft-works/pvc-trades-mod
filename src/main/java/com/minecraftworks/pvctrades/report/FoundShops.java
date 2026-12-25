@@ -12,7 +12,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 
-import com.minecraftworks.pvctrades.deals.KnownShops;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
@@ -95,10 +94,21 @@ public final class FoundShops {
         return true;
     }
 
-    /** The found shop at a shopkeeper's place, {@code null} for none. */
+    /**
+     * Whether two places are the same block: a found shop is its shopkeeper's block, as shopkeepers of a row of stalls
+     * may stand a block apart.
+     */
+    private static boolean sameBlock(Position a, Position b) {
+        return a.world().equals(b.world())
+                && Math.floor(a.x()) == Math.floor(b.x())
+                && Math.floor(a.y()) == Math.floor(b.y())
+                && Math.floor(a.z()) == Math.floor(b.z());
+    }
+
+    /** The found shop at a shopkeeper's block, {@code null} for none. */
     public @Nullable Shop at(Position place) {
         for (Shop shop : shops) {
-            if (KnownShops.samePlace(shop.place(), place)) {
+            if (sameBlock(shop.place(), place)) {
                 return shop;
             }
         }

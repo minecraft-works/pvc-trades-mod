@@ -76,7 +76,15 @@ public final class SettingsScreen extends OptionsSubScreen {
                         KEY + "foundShops",
                         OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "foundShops.tooltip")),
                         config.foundShops,
-                        value -> config.foundShops = value));
+                        value -> config.foundShops = value),
+                new OptionInstance<>(
+                        KEY + "foundDistance",
+                        OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "foundDistance.tooltip")),
+                        (caption, value) ->
+                                Options.genericValueLabel(caption, Component.translatable(KEY + "blocks", value)),
+                        new OptionInstance.IntRange(ModConfig.MIN_FOUND_DISTANCE, ModConfig.MAX_FOUND_DISTANCE),
+                        config.foundDistance,
+                        value -> config.foundDistance = value));
         list.addHeader(Component.translatable(KEY + "mapArt"));
         list.addSmall(
                 OptionInstance.createBoolean(
