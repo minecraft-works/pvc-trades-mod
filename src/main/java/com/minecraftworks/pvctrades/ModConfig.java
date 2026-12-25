@@ -21,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.minecraftworks.pvctrades.marker.PanelPosition;
+import com.minecraftworks.pvctrades.report.FoundShops;
 
 /**
  * The mod's settings and sync credentials, in {@code config/pvctrades.json}: readable by its owner only where the file
@@ -34,9 +35,9 @@ public final class ModConfig {
     public static final int MIN_DEALS_DISTANCE = 8;
     public static final int MAX_DEALS_DISTANCE = 64;
     private static final int DEFAULT_DEALS_DISTANCE = 24;
-    public static final int MIN_FOUND_DISTANCE = 32;
-    public static final int MAX_FOUND_DISTANCE = 1024;
-    private static final int DEFAULT_FOUND_DISTANCE = 128;
+    public static final int MIN_ADMIN_DISTANCE = 32;
+    public static final int MAX_ADMIN_DISTANCE = 1024;
+    private static final int DEFAULT_ADMIN_DISTANCE = 128;
     /** Sizes of the panel and the markers, in percent of the game's text. */
     public static final int MIN_SCALE = 50;
 
@@ -66,10 +67,20 @@ public final class ModConfig {
     public int dealsY = DEFAULT_DEALS_POSITION.y();
     /** Whether shopkeepers the website doesn't list get a black square, to add them. */
     public boolean unknownShops = true;
-    /** Whether the shops found that the website doesn't list stay marked with their distance, as a route stop. */
-    public boolean foundShops = true;
-    /** Found shops within this many blocks are marked; further ones not at all, so far ones don't pile up. */
-    public int foundDistance = DEFAULT_FOUND_DISTANCE;
+    /** Whether the admin shops found stay marked with their distance, as a route stop ({@code /pvctrades admin}). */
+    public boolean adminShops = true;
+    /** Whether admin shops with trades (black) are marked. */
+    public boolean adminTrades = true;
+    /** Admin shops with trades within this many blocks are marked; further ones not at all. */
+    public int adminTradesDistance = DEFAULT_ADMIN_DISTANCE;
+    /** Whether admin shops without offers (grey) are marked. */
+    public boolean adminEmpty = true;
+    /** Admin shops without offers within this many blocks are marked. */
+    public int adminEmptyDistance = DEFAULT_ADMIN_DISTANCE;
+    /** Whether admin shops only spotted, not opened yet (striped), are marked. */
+    public boolean adminSpotted = true;
+    /** Spotted admin shops within this many blocks are marked. */
+    public int adminSpottedDistance = DEFAULT_ADMIN_DISTANCE;
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the chat says when new map art pictures came in. */
@@ -127,14 +138,37 @@ public final class ModConfig {
         if (config.dealsDistance < MIN_DEALS_DISTANCE || config.dealsDistance > MAX_DEALS_DISTANCE) {
             config.dealsDistance = DEFAULT_DEALS_DISTANCE;
         }
-        if (config.foundDistance < MIN_FOUND_DISTANCE || config.foundDistance > MAX_FOUND_DISTANCE) {
-            config.foundDistance = DEFAULT_FOUND_DISTANCE;
-        }
+        config.adminTradesDistance = adminDistance(config.adminTradesDistance);
+        config.adminEmptyDistance = adminDistance(config.adminEmptyDistance);
+        config.adminSpottedDistance = adminDistance(config.adminSpottedDistance);
         if (config.servers == null) {
             config.servers = DEFAULT_SERVERS;
         }
         config.path = path;
         return config;
+    }
+
+    /** Whether admin shops of a kind are marked. */
+    public boolean adminShown(FoundShops.Kind kind) {
+        return adminShops
+                && switch (kind) {
+                    case TRADES -> adminTrades;
+                    case NO_OFFERS -> adminEmpty;
+                    case SPOTTED -> adminSpotted;
+                };
+    }
+
+    /** How near admin shops of a kind are marked, in blocks. */
+    public int adminDistance(FoundShops.Kind kind) {
+        return switch (kind) {
+            case TRADES -> adminTradesDistance;
+            case NO_OFFERS -> adminEmptyDistance;
+            case SPOTTED -> adminSpottedDistance;
+        };
+    }
+
+    private static int adminDistance(int blocks) {
+        return blocks < MIN_ADMIN_DISTANCE || blocks > MAX_ADMIN_DISTANCE ? DEFAULT_ADMIN_DISTANCE : blocks;
     }
 
     /** Where the route panel is. */

@@ -68,7 +68,7 @@ public final class FoundShopsController {
     });
     private final FoundShops found;
     private @Nullable Used used;
-    /** The found shops reachable from the player's world, nearest first, as of the last refresh. */
+    /** The admin shops in the player's world, nearest first, as of the last refresh. */
     private List<FoundShops.Shop> nearest = List.of();
 
     private int ticks;
@@ -187,7 +187,7 @@ public final class FoundShopsController {
                     .isEmpty();
             if (found.looked(shop, present)) {
                 forgotten = true;
-                say.accept((shop.name() == null ? "A found shop" : shop.name())
+                say.accept((shop.name() == null ? "An admin shop" : shop.name())
                         + " is gone from the server: no longer marked.");
             }
         }
@@ -204,7 +204,7 @@ public final class FoundShopsController {
         return count;
     }
 
-    /** The found shops that can be reached from the player's world, nearest first, as of the last few ticks. */
+    /** The admin shops in the player's world, nearest first, as of the last few ticks. */
     public List<FoundShops.Shop> nearest() {
         return nearest;
     }
@@ -221,11 +221,13 @@ public final class FoundShopsController {
         }
         if (found.found(new FoundShops.Shop(shop.place(), shop.markerY(), shop.name(), kind, shop.at()))) {
             save();
+            // Its new colour shows at the next tick, not at the next refresh
+            ticks = REFRESH_TICKS - 1;
             say.accept((shop.name() == null ? "This shop" : shop.name())
                     + (kind == FoundShops.Kind.NO_OFFERS
                             ? " has no offers now: its square is grey."
                             : " has trades: its square is black.")
-                    + " It stays marked with its distance (/pvctrades found).");
+                    + " It stays marked as an admin shop (/pvctrades admin).");
         }
     }
 

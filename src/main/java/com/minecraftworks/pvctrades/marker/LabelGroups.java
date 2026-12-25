@@ -21,6 +21,13 @@ public final class LabelGroups {
         boolean overlaps(Box other) {
             return left < other.right && other.left < right && top < other.bottom && other.top < bottom;
         }
+
+        /** How far a point is from the box: 0 inside it. */
+        double distanceTo(double x, double y) {
+            double across = Math.max(0, Math.max(left - x, x - right));
+            double down = Math.max(0, Math.max(top - y, y - bottom));
+            return Math.hypot(across, down);
+        }
     }
 
     /**
@@ -57,5 +64,22 @@ public final class LabelGroups {
             groups.add(new Group(leaders.get(g), sizes.get(g)));
         }
         return groups;
+    }
+
+    /**
+     * The group aimed at: the one whose leader's box is nearest a point (the crosshair), within a reach; {@code -1} for
+     * none. Only that one gets its text, so many markers in view stay readable.
+     */
+    public static int aimedAt(List<Box> boxes, List<Group> groups, double x, double y, double reach) {
+        int aimed = -1;
+        double nearest = reach;
+        for (int g = 0; g < groups.size(); g++) {
+            double distance = boxes.get(groups.get(g).leader()).distanceTo(x, y);
+            if (distance <= nearest) {
+                aimed = g;
+                nearest = distance;
+            }
+        }
+        return aimed;
     }
 }

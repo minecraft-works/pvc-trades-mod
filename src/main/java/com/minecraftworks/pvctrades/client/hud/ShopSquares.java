@@ -1,16 +1,18 @@
 package com.minecraftworks.pvctrades.client.hud;
 
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import com.minecraftworks.pvctrades.marker.LabelGroups;
 import com.minecraftworks.pvctrades.marker.ScreenPlacement;
 import com.minecraftworks.pvctrades.report.FoundShops;
 
-/** The squares of found and pointed-out shops, and the room their markers take, to group overlapping ones. */
+/** The squares of admin shops and pointed-out shopkeepers, and where they are on the screen, to group overlapping ones. */
 final class ShopSquares {
-    /** Room a group's count ("+N") takes after a label. */
-    private static final String GROUP_ROOM = " +9";
+    /** Draws a marker's square with its top left corner at a point. */
+    @FunctionalInterface
+    interface Square {
+        void draw(int x, int y);
+    }
 
     private ShopSquares() {}
 
@@ -27,12 +29,24 @@ final class ShopSquares {
         }
     }
 
-    /** Where a marker's square and text are on the screen, with room for a "+N", to tell overlapping ones. */
-    static LabelGroups.Box labelBox(ScreenPlacement placement, String text, Font font, float scale) {
-        double left = placement.x() - Swatch.SIZE * scale / 2.0;
-        double width = (Swatch.SIZE + Swatch.GAP + font.width(text + GROUP_ROOM)) * scale;
-        double height = font.lineHeight * scale;
-        double top = placement.y() - height / 2.0;
-        return new LabelGroups.Box(left, top, left + width, top + height);
+    /** Where a square is on the screen, to tell overlapping ones. */
+    static LabelGroups.Box squareBox(ScreenPlacement placement, float scale) {
+        double half = Swatch.SIZE * scale / 2.0;
+        return new LabelGroups.Box(
+                placement.x() - half, placement.y() - half, placement.x() + half, placement.y() + half);
+    }
+
+    /** A square, at the marker size, centred on its place on the screen. Returns the room it takes. */
+    static HudBox drawAt(GuiGraphicsExtractor graphics, ScreenPlacement placement, Square square, float scale) {
+        double size = Swatch.SIZE * scale;
+        int left = (int) Math.round(placement.x() - size / 2.0);
+        int top = (int) Math.round(placement.y() - size / 2.0);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(left, top);
+        graphics.pose().scale(scale, scale);
+        square.draw(0, 0);
+        graphics.pose().popMatrix();
+        int side = (int) Math.round(size);
+        return new HudBox(left, top, left + side, top + side);
     }
 }
