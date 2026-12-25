@@ -204,7 +204,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         // First the shop looked at, which the presence tells
         deals.tick(controller.isInTradeWorld(), player);
         hints.tick(player);
-        found.tick(player, hints.hints());
+        found.tick(player, hints.hints(), hints.listedAdmins());
         timings.stop(WorkTimings.Section.DEALS, started);
         started = timings.start(WorkTimings.Group.TICK);
         controller.tick(

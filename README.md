@@ -112,7 +112,8 @@ of the sync account: don't share it.
   weekly refresh). Items the website renames (a "Playtime Certificate" book) are compared
   by their amounts only.
 - **Found shops**: every shopkeeper the mod points out is a found shop as soon as you
-  see it, and keeps a marker like the route's next stop: its square with the distance
+  see it, and so is every server shop the website already lists that you pass (black:
+  the website knows its trades). Each keeps a marker like the route's next stop: its square with the distance
   and ▲/▼, wherever you are. The square is striped while only spotted, grey once it
   answered "This shop currently has no offers" when used, black once it opened a trade
   window (its latest answer counts). Every found shop in view is marked; out of view,
