@@ -116,23 +116,37 @@ public final class DealsClientGameTest implements FabricClientGameTest {
                 || !described.contains("m): an optimised villager")) {
             throw new AssertionError("/pvctrades shopkeepers said:\n" + described);
         }
-        context.takeScreenshot("pvctrades-unknown-shop");
-        foundShop(world, spider);
-        context.runOnClient(client -> {
-            ShopDeals deals = mod.deals().deals();
-            mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown, spider)));
+        // Pointed out, each is a found shop at once: spotted, striped, kept whatever the website lists later
+        context.waitFor(client -> {
+            FoundShops.Shop spotted = mod.found().at(unknown);
+            return spotted != null && spotted.kind() == FoundShops.Kind.SPOTTED;
         });
-        context.waitFor(client -> mod.hints().hints().isEmpty());
+        context.takeScreenshot("pvctrades-unknown-shop");
+        try {
+            foundShop(world, spider);
+            context.runOnClient(client -> {
+                ShopDeals deals = mod.deals().deals();
+                mod.deals().accept(new ShopDeals(deals.at(), deals.shops(), List.of(unknown, spider)));
+            });
+            context.waitFor(client -> mod.hints().hints().isEmpty());
+            context.waitTicks(20);
+            if (context.computeOnClient(client -> mod.found().at(unknown)) == null) {
+                throw new AssertionError("A found shop was forgotten once the website listed it");
+            }
+        } finally {
+            // The next tests start without found shops
+            context.runOnClient(client -> mod.found().clear());
+        }
     }
 
     /**
-     * Used, the unnamed spider answers that it has no offers: a found shop, striped, marked with its distance, at the
-     * screen's edge once out of view. Forgotten again after, as the next tests start without found shops.
+     * Used, the unnamed spider answers that it has no offers: its found shop turns grey, marked with its distance, at the
+     * screen's edge once out of view.
      */
     private static void foundShop(GameTestWorld world, Position spider) {
         ClientGameTestContext context = world.context();
         PvcTradesClient.Running mod = world.mod();
-        try {
+        {
             context.runOnClient(client -> {
                 LocalPlayer player = GameTestWorld.player(client);
                 Mob mob = player.level()
@@ -157,8 +171,6 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             context.takeScreenshot("pvctrades-found-shop-edge");
             world.teleport(start.x(), start.y(), start.z(), -90, 0);
             context.waitTicks(5);
-        } finally {
-            context.runOnClient(client -> mod.found().clear());
         }
     }
 

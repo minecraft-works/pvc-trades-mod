@@ -30,15 +30,18 @@ import com.minecraftworks.pvctrades.report.UnknownShopkeepers;
 import com.minecraftworks.pvctrades.route.Position;
 
 /**
- * Keeps the shops the player found ({@link FoundShops}): a marked shopkeeper that, used, opens a trade window or answers
- * that it has no offers. The HUD marks them with their distance; they are saved in {@code
- * config/pvctrades/found-shops.json} (written off the client thread) and forgotten once the website lists them or the
- * player adds them. Used on the client thread.
+ * Keeps the shops the player found ({@link FoundShops}): every shopkeeper the mod points out is spotted, and one that,
+ * used, opens a trade window or answers that it has no offers is known to have trades or to be empty. The HUD marks
+ * them with their distance; they are saved in {@code config/pvctrades/found-shops.json} (written off the client
+ * thread) and stay until the player forgets them ({@code /pvctrades found clear}), whatever the website lists later.
+ * Used on the client thread.
  */
 public final class FoundShopsController {
     private static final Logger LOG = LoggerFactory.getLogger("pvctrades");
     /** The shopkeeper answers this soon after it is used. */
     private static final long ANSWER_MS = 3000;
+    /** Ticks between taking the spotted shopkeepers and ordering the found shops by distance. */
+    private static final int REFRESH_TICKS = 10;
     /** The marker's height over the mob's head, as the hint's. */
     private static final double ABOVE_HEAD = 0.9;
 
@@ -59,8 +62,10 @@ public final class FoundShopsController {
     });
     private final FoundShops found;
     private @Nullable Used used;
-    /** The shop deals the found shops were last checked against. */
-    private long checkedAt;
+    /** The found shops reachable from the player's world, nearest first, as of the last refresh. */
+    private List<FoundShops.Shop> nearest = List.of();
+
+    private int ticks;
 
     public FoundShopsController(
             SyncController controller,
@@ -78,7 +83,7 @@ public final class FoundShopsController {
         this.found = read(file);
     }
 
-    /** The player used an entity: remembered when it is a shopkeeper the website doesn't list. */
+    /** The player used an entity: remembered when it is a shopkeeper the website doesn't list, or a found shop. */
     public void used(Entity entity) {
         used = null;
         if (!(entity instanceof Mob mob)
@@ -90,7 +95,8 @@ public final class FoundShopsController {
         String name = tag == null || tag.getString().isBlank() ? null : tag.getString();
         BlockPos block = mob.blockPosition();
         Position place = new Position(block.getX(), block.getY(), block.getZ(), PvcTradesClient.world(mob.level()));
-        if (unknown.judge(name, mob.isNoAi(), place, deals.known()) == UnknownShopkeepers.Verdict.UNKNOWN) {
+        if (found.at(place) != null
+                || unknown.judge(name, mob.isNoAi(), place, deals.known()) == UnknownShopkeepers.Verdict.UNKNOWN) {
             used = new Used(place, mob.getY() + mob.getBbHeight() + ABOVE_HEAD, name, clock.getAsLong());
         }
     }
@@ -109,22 +115,26 @@ public final class FoundShopsController {
         }
     }
 
-    /** Forgets the shops the website lists, once a new shop deals document is in. */
-    public void tick() {
-        long at = deals.deals().at();
-        if (at != 0 && at != checkedAt) {
-            checkedAt = at;
-            if (found.forgetKnown(deals.known())) {
-                save();
-            }
+    /**
+     * Every few ticks: the shopkeepers pointed out are spotted shops, and the found shops are ordered by their distance.
+     *
+     * @param player the player's place, {@code null} when not in a world
+     * @param hints the shopkeepers pointed out now
+     */
+    public void tick(@Nullable Position player, List<ShopkeeperHints.Hint> hints) {
+        if (player == null || ++ticks % REFRESH_TICKS != 0) {
+            return;
         }
-    }
-
-    /** The player added the shop at a place: no longer a found shop. */
-    public void reported(Position place) {
-        if (found.forget(place)) {
+        boolean changed = false;
+        long now = clock.getAsLong();
+        for (ShopkeeperHints.Hint hint : hints) {
+            changed |= found.found(
+                    new FoundShops.Shop(hint.place(), hint.point().y, hint.name(), FoundShops.Kind.SPOTTED, now));
+        }
+        if (changed) {
             save();
         }
+        nearest = found.nearest(player);
     }
 
     /** Forgets every found shop; returns how many there were. */
@@ -133,12 +143,13 @@ public final class FoundShopsController {
         if (found.clear()) {
             save();
         }
+        nearest = List.of();
         return count;
     }
 
-    /** The nearest found shops that can be reached from the player's world, nearest first. */
-    public List<FoundShops.Shop> nearest(Position player, int max) {
-        return found.nearest(player, max);
+    /** The found shops that can be reached from the player's world, nearest first, as of the last few ticks. */
+    public List<FoundShops.Shop> nearest() {
+        return nearest;
     }
 
     /** The found shop at a shopkeeper's place, {@code null} for none. */
@@ -151,14 +162,13 @@ public final class FoundShopsController {
         if (shop == null || clock.getAsLong() - shop.at() > ANSWER_MS) {
             return;
         }
-        boolean isNew = found.at(shop.place()) == null;
         if (found.found(new FoundShops.Shop(shop.place(), shop.markerY(), shop.name(), kind, shop.at()))) {
             save();
-            if (isNew) {
-                say.accept("Found " + (shop.name() == null ? "a shop" : shop.name()) + " that PVC Trades doesn't list"
-                        + (kind == FoundShops.Kind.NO_OFFERS ? " (no offers now)" : "")
-                        + ": it stays marked with its distance (/pvctrades found).");
-            }
+            say.accept((shop.name() == null ? "This shop" : shop.name())
+                    + (kind == FoundShops.Kind.NO_OFFERS
+                            ? " has no offers now: its square is grey."
+                            : " has trades: its square is black.")
+                    + " It stays marked with its distance (/pvctrades found).");
         }
     }
 

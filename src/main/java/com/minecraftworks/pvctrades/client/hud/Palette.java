@@ -26,6 +26,8 @@ public final class Palette {
      * blocks and at night), so it never reads as a stop.
      */
     static final int UNKNOWN_SHOP = 0xFF000000;
+    /** A found shop that said it has no offers: the same square in grey. */
+    static final int EMPTY_SHOP = 0xFF808080;
 
     private Palette() {}
 

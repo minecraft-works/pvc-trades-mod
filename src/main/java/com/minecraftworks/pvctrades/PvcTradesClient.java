@@ -110,7 +110,6 @@ public final class PvcTradesClient implements ClientModInitializer {
                 controller,
                 deals,
                 hints.unknown(),
-                found,
                 mapArt,
                 config,
                 clientThread,
@@ -205,7 +204,7 @@ public final class PvcTradesClient implements ClientModInitializer {
         // First the shop looked at, which the presence tells
         deals.tick(controller.isInTradeWorld(), player);
         hints.tick(player);
-        found.tick();
+        found.tick(player == null ? null : position(player), hints.hints());
         timings.stop(WorkTimings.Section.DEALS, started);
         started = timings.start(WorkTimings.Group.TICK);
         controller.tick(
