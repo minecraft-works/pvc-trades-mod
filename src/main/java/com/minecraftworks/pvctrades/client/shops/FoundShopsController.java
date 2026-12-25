@@ -126,13 +126,16 @@ public final class FoundShopsController {
     }
 
     /**
-     * Every few ticks: the shopkeepers pointed out are spotted shops, a found shop near the player whose shopkeeper is
-     * gone from the server is forgotten, and the found shops are ordered by their distance.
+     * Every few ticks: the shopkeepers pointed out are spotted shops, those of the server's shops the website lists are
+     * found shops with trades, a found shop near the player whose shopkeeper is gone from the server is forgotten, and
+     * the found shops are ordered by their distance.
      *
      * @param player the player, {@code null} when not in a world
      * @param hints the shopkeepers pointed out now
+     * @param listedAdmins the shopkeepers around of the server's shops the website lists
      */
-    public void tick(@Nullable LocalPlayer player, List<ShopkeeperHints.Hint> hints) {
+    public void tick(
+            @Nullable LocalPlayer player, List<ShopkeeperHints.Hint> hints, List<ShopkeeperHints.Hint> listedAdmins) {
         if (player == null || ++ticks % REFRESH_TICKS != 0) {
             return;
         }
@@ -141,6 +144,13 @@ public final class FoundShopsController {
         for (ShopkeeperHints.Hint hint : hints) {
             changed |= found.found(
                     new FoundShops.Shop(hint.place(), hint.point().y, hint.name(), FoundShops.Kind.SPOTTED, now));
+        }
+        for (ShopkeeperHints.Hint admin : listedAdmins) {
+            // The website lists its trades; once found, only its own answers change it (empty: grey)
+            if (found.at(admin.place()) == null) {
+                changed |= found.found(
+                        new FoundShops.Shop(admin.place(), admin.point().y, admin.name(), FoundShops.Kind.TRADES, now));
+            }
         }
         Position at = PvcTradesClient.position(player);
         if (controller.isInTradeWorld()) {
