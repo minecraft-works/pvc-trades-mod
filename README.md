@@ -104,6 +104,13 @@ of the sync account: don't share it.
   shows once the site owner trusts their account. Nothing is sent without the button.
   Square and button show only while the game is paired; the setting "Shops not listed"
   turns the square off.
+- **Update a server shop**: the trade window of a server shop the website lists whose
+  trades there differ from the website's (a new trade, another price, a trade gone) gets
+  **Update on PVC Trades**: it reports the window's trades again. A shop added from the
+  game takes the new trades (and its 90 days start over); at a spawn shop of the
+  community mapper only the trades it lacks are added (the mapper's own stay until its
+  weekly refresh). Items the website renames (a "Playtime Certificate" book) are compared
+  by their amounts only.
 - **Found shops**: a marked shopkeeper you use that opens a trade window, or answers
   "This shop currently has no offers", is a found shop: it keeps a marker like the
   route's next stop, the black square (striped when it had no offers) with its distance
