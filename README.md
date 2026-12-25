@@ -77,7 +77,8 @@ of the sync account: don't share it.
   side). The panel lists the next stops, each with its world's square, as the website's
   trade line: what you hand over → what you get (bold), in all, then the shop, in columns
   lined up across the stops (a long name ends in "…"). No coordinates:
-  the marker shows the way. Hidden with F1 and the debug screen.
+  the marker shows the way. Hidden with F1 and while the debug screen's text (F3) is open; a
+  debug option set to always on, such as the hitboxes (F3+B), doesn't hide it.
 - **Shop deals**: look at a shop within 24 blocks (`dealsDistance`) that you can see, and
   its label lists its offers as trade lines (price → item, bold); shops you only walk past
   show nothing. Each offer has its Deal % (green good, orange bad, ≈ an estimate) and stock,
