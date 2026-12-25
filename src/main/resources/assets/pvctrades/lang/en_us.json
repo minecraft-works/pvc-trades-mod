@@ -26,6 +26,8 @@
   "pvctrades.options.unknownShops": "Shops not listed",
   "pvctrades.options.unknownShops.tooltip": "A black square over shopkeepers the website doesn't list: open one and press Add to PVC Trades to add it for everyone. Only while your game is paired.",
   "pvctrades.options.foundShops": "Found shops",
+  "pvctrades.options.foundDistance": "Found shops within",
+  "pvctrades.options.foundDistance.tooltip": "Found shops this close are marked; further ones not at all, so far-away shops don't pile up in one spot. Markers that would overlap become one, the nearest, with \"+N\" for the others.",
   "pvctrades.options.foundShops.tooltip": "Every shopkeeper pointed out stays marked with its distance, like a route stop: striped while only seen, grey when it said it has no offers, black with trades. Kept until the shopkeeper is gone from the server. Also /pvctrades found.",
   "pvctrades.options.mapArt": "Map art",
   "pvctrades.options.mapArtNotice": "Map art in chat",

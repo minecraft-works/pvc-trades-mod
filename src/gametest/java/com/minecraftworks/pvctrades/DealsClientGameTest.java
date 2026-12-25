@@ -51,6 +51,7 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             return sent != null && sent.contains("\"look\":{\"x\":" + (int) shop.x() + ",");
         });
         unknownShops(world, shop);
+        groupedShops(world);
 
         // The settings screen opens by command, and its settings apply at once
         world.command("pvctrades settings");
@@ -180,6 +181,44 @@ public final class DealsClientGameTest implements FabricClientGameTest {
             context.takeScreenshot("pvctrades-found-shop-edge");
             world.teleport(start.x(), start.y(), start.z(), -90, 0);
             context.waitTicks(5);
+        }
+    }
+
+    /**
+     * Four shopkeepers side by side 20 blocks ahead: their found shops' markers would overlap, so they show as one, the
+     * nearest, with "+3".
+     */
+    private static void groupedShops(GameTestWorld world) {
+        ClientGameTestContext context = world.context();
+        PvcTradesClient.Running mod = world.mod();
+        Position start = world.start();
+        try {
+            for (int i = 0; i < 4; i++) {
+                world.server(summon(
+                        "villager",
+                        new Position(
+                                Math.floor(start.x()) + 20,
+                                Math.floor(start.y()),
+                                Math.floor(start.z()) - 8 + i,
+                                Position.OVERWORLD),
+                        "Stall " + i));
+            }
+            try {
+                context.waitFor(client -> mod.found().nearest().size() >= 4);
+            } catch (AssertionError e) {
+                String said = context.computeOnClient(
+                        client -> String.join("\n", mod.hints().describe(GameTestWorld.player(client))));
+                throw new AssertionError(
+                        "Found "
+                                + context.computeOnClient(
+                                        client -> mod.found().nearest().size())
+                                + " shops; /pvctrades shopkeepers said:\n" + said,
+                        e);
+            }
+            context.waitTicks(2);
+            context.takeScreenshot("pvctrades-found-shops-grouped");
+        } finally {
+            context.runOnClient(client -> mod.found().clear());
         }
     }
 

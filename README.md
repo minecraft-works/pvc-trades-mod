@@ -116,9 +116,12 @@ of the sync account: don't share it.
   the website knows its trades). Each keeps a marker like the route's next stop: its square with the distance
   and ▲/▼, wherever you are. The square is striped while only spotted, grey once it
   answered "This shop currently has no offers" when used, black once it opened a trade
-  window (its latest answer counts). Every found shop in view is marked; out of view,
-  the 3 nearest get an arrow with the square at the screen's edge (across the overworld
-  and the Nether). They stay, also once the website lists them (a shop you added, the
+  window (its latest answer counts). Every found shop in view within the setting "Found
+  shops within" (default 128 blocks) is marked, further ones not at all; markers that
+  would overlap on the screen become one, the nearest, with "+N" for the others. Out of
+  view, the 3 nearest get an arrow with the square at the screen's edge (across the
+  overworld and the Nether). Each shopkeeper is its own shop, also in a row of stalls a
+  block apart. They stay, also once the website lists them (a shop you added, the
   community mapper's weekly refresh), kept across games in
   `config/pvctrades/found-shops.json`, until the shopkeeper is gone from the server:
   when you are within 16 blocks and no shopkeeper stands at its place for about 15

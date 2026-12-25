@@ -34,6 +34,9 @@ public final class ModConfig {
     public static final int MIN_DEALS_DISTANCE = 8;
     public static final int MAX_DEALS_DISTANCE = 64;
     private static final int DEFAULT_DEALS_DISTANCE = 24;
+    public static final int MIN_FOUND_DISTANCE = 32;
+    public static final int MAX_FOUND_DISTANCE = 1024;
+    private static final int DEFAULT_FOUND_DISTANCE = 128;
     /** Sizes of the panel and the markers, in percent of the game's text. */
     public static final int MIN_SCALE = 50;
 
@@ -65,6 +68,8 @@ public final class ModConfig {
     public boolean unknownShops = true;
     /** Whether the shops found that the website doesn't list stay marked with their distance, as a route stop. */
     public boolean foundShops = true;
+    /** Found shops within this many blocks are marked; further ones not at all, so far ones don't pile up. */
+    public int foundDistance = DEFAULT_FOUND_DISTANCE;
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the chat says when new map art pictures came in. */
@@ -121,6 +126,9 @@ public final class ModConfig {
         config.markerScale = withinScale(config.markerScale);
         if (config.dealsDistance < MIN_DEALS_DISTANCE || config.dealsDistance > MAX_DEALS_DISTANCE) {
             config.dealsDistance = DEFAULT_DEALS_DISTANCE;
+        }
+        if (config.foundDistance < MIN_FOUND_DISTANCE || config.foundDistance > MAX_FOUND_DISTANCE) {
+            config.foundDistance = DEFAULT_FOUND_DISTANCE;
         }
         if (config.servers == null) {
             config.servers = DEFAULT_SERVERS;

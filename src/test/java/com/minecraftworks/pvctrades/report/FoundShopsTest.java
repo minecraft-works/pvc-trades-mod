@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.junit.jupiter.api.Test;
 
@@ -33,11 +34,10 @@ class FoundShopsTest {
     @Test
     void aSpottedShopTakesItsLatestAnswerAndSeeingItAgainChangesNothing() {
         FoundShops found = new FoundShops();
-        Position nearby = new Position(-177, 100, 131, Position.OVERWORLD);
 
         assertTrue(found.found(shop(SALMONE, FoundShops.Kind.SPOTTED, 1)));
-        assertFalse(found.found(shop(nearby, FoundShops.Kind.SPOTTED, 2)));
-        assertTrue(found.found(shop(nearby, FoundShops.Kind.NO_OFFERS, 3)));
+        assertFalse(found.found(shop(SALMONE, FoundShops.Kind.SPOTTED, 2)));
+        assertTrue(found.found(shop(SALMONE, FoundShops.Kind.NO_OFFERS, 3)));
         assertFalse(found.found(shop(SALMONE, FoundShops.Kind.SPOTTED, 4)));
         assertEquals(FoundShops.Kind.NO_OFFERS, kind(found, SALMONE));
         assertTrue(found.found(shop(SALMONE, FoundShops.Kind.TRADES, 5)));
@@ -46,6 +46,18 @@ class FoundShopsTest {
         assertEquals(1, found.shops().size());
         assertEquals(FoundShops.Kind.NO_OFFERS, kind(found, SALMONE));
         assertEquals(1, found.shops().getFirst().foundAt());
+    }
+
+    @Test
+    void aShopkeeperABlockAwayIsAnotherShopAsInARowOfStalls() {
+        FoundShops found = new FoundShops();
+        Position nextStall = new Position(-177, 99, 131, Position.OVERWORLD);
+
+        found.found(shop(SALMONE, FoundShops.Kind.SPOTTED, 1));
+        found.found(shop(nextStall, FoundShops.Kind.SPOTTED, 2));
+
+        assertEquals(2, found.shops().size());
+        assertEquals(nextStall, Objects.requireNonNull(found.at(nextStall)).place());
     }
 
     @Test
