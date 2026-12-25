@@ -35,7 +35,7 @@ public final class ModConfig {
     public static final int MIN_DEALS_DISTANCE = 8;
     public static final int MAX_DEALS_DISTANCE = 64;
     private static final int DEFAULT_DEALS_DISTANCE = 24;
-    public static final int MIN_ADMIN_DISTANCE = 32;
+    public static final int MIN_ADMIN_DISTANCE = 8;
     public static final int MAX_ADMIN_DISTANCE = 1024;
     private static final int DEFAULT_ADMIN_DISTANCE = 128;
     /** Sizes of the panel and the markers, in percent of the game's text. */
