@@ -25,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.minecraftworks.pvctrades.marker.PanelPosition;
+import com.minecraftworks.pvctrades.report.FoundShops;
 
 class ModConfigTest {
     @Test
@@ -93,6 +94,23 @@ class ModConfigTest {
 
         assertEquals(new ModConfig().syncUrl, config.syncUrl);
         assertEquals("http://localhost:8788/", config.historyUrl);
+    }
+
+    @Test
+    void marksEachKindOfAdminShopByItsOwnSettingsAndTheMainSwitch(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("pvctrades.json");
+        Files.writeString(
+                file, "{\"adminEmpty\": false, \"adminTradesDistance\": 512, \"adminSpottedDistance\": 5000}");
+
+        ModConfig config = ModConfig.load(file);
+
+        assertTrue(config.adminShown(FoundShops.Kind.TRADES));
+        assertFalse(config.adminShown(FoundShops.Kind.NO_OFFERS));
+        assertEquals(512, config.adminDistance(FoundShops.Kind.TRADES));
+        // Out of range: the default
+        assertEquals(new ModConfig().adminSpottedDistance, config.adminDistance(FoundShops.Kind.SPOTTED));
+        config.adminShops = false;
+        assertFalse(config.adminShown(FoundShops.Kind.TRADES));
     }
 
     @Test

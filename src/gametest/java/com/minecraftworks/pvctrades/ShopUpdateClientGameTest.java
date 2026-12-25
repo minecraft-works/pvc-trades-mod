@@ -21,6 +21,7 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 
 import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.report.FoundShops;
 import com.minecraftworks.pvctrades.report.ShopReport;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.Stop;
@@ -80,6 +81,17 @@ public final class ShopUpdateClientGameTest implements FabricClientGameTest {
             throw new AssertionError("Update offered for a shop whose trades the website already shows");
         }
         close(world);
+
+        // A server shop the website lists is a found shop too, with trades: black, with its distance
+        PvcTradesClient.Running mod = world.mod();
+        try {
+            context.waitFor(client -> {
+                FoundShops.Shop found = mod.found().at(place);
+                return found != null && found.kind() == FoundShops.Kind.TRADES;
+            });
+        } finally {
+            context.runOnClient(client -> mod.found().clear());
+        }
     }
 
     /** The shop deals with the server's shop "Totems" at a place, with these offers. */

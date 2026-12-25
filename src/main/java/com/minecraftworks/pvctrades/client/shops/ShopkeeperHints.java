@@ -17,6 +17,9 @@ import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
 import com.minecraftworks.pvctrades.deals.KnownShops;
+import com.minecraftworks.pvctrades.deals.ShopDeals;
+import com.minecraftworks.pvctrades.report.ShopReport;
+import com.minecraftworks.pvctrades.report.ShopUpdate;
 import com.minecraftworks.pvctrades.report.UnknownShopkeepers;
 import com.minecraftworks.pvctrades.route.Position;
 
@@ -41,15 +44,19 @@ public final class ShopkeeperHints {
      *
      * @param place its block
      * @param point where its hint goes, over its head
+     * @param name its name tag; {@code null} for none
      * @param distance from the player, blocks
      */
-    public record Hint(Position place, Vec3 point, double distance) {}
+    public record Hint(Position place, Vec3 point, @Nullable String name, double distance) {}
 
     private final SyncController controller;
     private final DealsController deals;
     private final ModConfig config;
     private final UnknownShopkeepers unknown = new UnknownShopkeepers();
     private List<Hint> hints = List.of();
+    /** The shopkeepers around at places the website lists as the server's shops, as of the last scan. */
+    private List<Hint> listedAdmins = List.of();
+
     private int ticks;
 
     public ShopkeeperHints(SyncController controller, DealsController deals, ModConfig config) {
@@ -70,10 +77,11 @@ public final class ShopkeeperHints {
                 || !controller.isActive()
                 || deals.deals().at() == 0) {
             hints = List.of();
+            listedAdmins = List.of();
             return;
         }
         if (++ticks % SCAN_TICKS == 0) {
-            hints = scan(player);
+            scan(player);
         }
     }
 
@@ -82,22 +90,40 @@ public final class ShopkeeperHints {
         return hints;
     }
 
+    /** The shopkeepers around (mobs without AI) at places the website lists as the server's shops: found shops too. */
+    public List<Hint> listedAdmins() {
+        return listedAdmins;
+    }
+
     /** The shops reported in this game, which are no longer pointed out. */
     public UnknownShopkeepers unknown() {
         return unknown;
     }
 
-    private List<Hint> scan(LocalPlayer player) {
+    private void scan(LocalPlayer player) {
         KnownShops known = deals.known();
         List<Hint> found = new ArrayList<>();
+        List<Hint> admins = new ArrayList<>();
         for (Mob mob : around(player)) {
-            if (judge(mob, player, known) == UnknownShopkeepers.Verdict.UNKNOWN) {
-                Vec3 point = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() + ABOVE_HEAD, mob.getZ());
-                found.add(new Hint(place(mob, player), point, mob.distanceTo(player)));
+            UnknownShopkeepers.Verdict verdict = judge(mob, player, known);
+            if (verdict != UnknownShopkeepers.Verdict.UNKNOWN && verdict != UnknownShopkeepers.Verdict.KNOWN) {
+                continue;
+            }
+            Position place = place(mob, player);
+            Vec3 point = new Vec3(mob.getX(), mob.getY() + mob.getBbHeight() + ABOVE_HEAD, mob.getZ());
+            Hint hint = new Hint(place, point, name(mob), mob.distanceTo(player));
+            if (verdict == UnknownShopkeepers.Verdict.UNKNOWN) {
+                found.add(hint);
+            } else {
+                ShopDeals.Shop listed = ShopReport.listedShop(deals.deals().shops(), place);
+                if (listed != null && ShopUpdate.isAdmin(listed)) {
+                    admins.add(hint);
+                }
             }
         }
         found.sort(Comparator.comparingDouble(Hint::distance));
-        return List.copyOf(found.subList(0, Math.min(found.size(), MAX_HINTS)));
+        hints = List.copyOf(found.subList(0, Math.min(found.size(), MAX_HINTS)));
+        listedAdmins = List.copyOf(admins);
     }
 
     /**
