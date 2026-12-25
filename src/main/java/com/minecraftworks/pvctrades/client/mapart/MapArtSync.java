@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
+import com.minecraftworks.pvctrades.collect.CollectableQueue;
+import com.minecraftworks.pvctrades.collect.SeenItem;
 import com.minecraftworks.pvctrades.mapart.MapArtBundleQueue;
 import com.minecraftworks.pvctrades.mapart.MapArtBundleReport;
 import com.minecraftworks.pvctrades.mapart.MapArtCache;
@@ -22,6 +24,7 @@ import com.minecraftworks.pvctrades.mapart.MapArtColors;
 import com.minecraftworks.pvctrades.mapart.MapArtIndex;
 import com.minecraftworks.pvctrades.mapart.MapArtIndexFetcher;
 import com.minecraftworks.pvctrades.mapart.MapArtSendQueue;
+import com.minecraftworks.pvctrades.mapart.MapPlace;
 import com.minecraftworks.pvctrades.mapart.PlaceQueue;
 import com.minecraftworks.pvctrades.mapart.RequestPacer;
 import com.minecraftworks.pvctrades.mapart.SendProgress;
@@ -29,7 +32,8 @@ import com.minecraftworks.pvctrades.sync.SyncApi;
 
 /**
  * Map art and the website, for {@link MapArtController}: sends what was collected ({@link MapArtSendQueue}), a listed
- * shop's bundles ({@link MapArtBundleQueue}) and the frame places, all paced by one {@link RequestPacer}; fetches the
+ * shop's bundles ({@link MapArtBundleQueue}), the frame places and the server's items seen ({@link CollectableQueue}), all
+ * paced by one {@link RequestPacer}; fetches the
  * website's index and settles what it shows; follows sending for the list's header. Only on the trade server with a
  * paired game. Used on the client thread; network answers are handed to it.
  */
@@ -54,6 +58,7 @@ final class MapArtSync {
 
     private final RequestPacer pacer = new RequestPacer();
     private MapArtBundleQueue bundles;
+    private CollectableQueue collectables;
     private @Nullable MapArtSendQueue queue;
     private @Nullable SyncApi syncApi;
     private @Nullable String syncApiUrl;
@@ -100,6 +105,7 @@ final class MapArtSync {
         this.clock = clock;
         this.clientThread = clientThread;
         this.bundles = new MapArtBundleQueue(pacer, clientThread);
+        this.collectables = new CollectableQueue(pacer, clientThread);
     }
 
     /** Another server's cache is ready: what it holds is sent from now on. */
@@ -113,6 +119,7 @@ final class MapArtSync {
     void left() {
         queue = null;
         bundles = new MapArtBundleQueue(pacer, clientThread);
+        collectables = new CollectableQueue(pacer, clientThread);
         progress = new SendProgress();
         view = SendProgress.View.IDLE;
         stopTold = false;
@@ -123,12 +130,27 @@ final class MapArtSync {
     void tick(long now) {
         // Before the pictures: a shop's bundles are one request, which a long queue of pictures would hold back
         bundles.tick(now, bundlesApi());
+        collectables.tick(now, collectablesApi());
         MapArtSendQueue sending = queue;
         if (sending != null) {
             MapArtSendQueue.Api api = api();
             sending.tick(now, api);
             followProgress(sending, api == null, now);
         }
+    }
+
+    /**
+     * The player saw one of the server's items, for the website's Collectables page.
+     *
+     * @param place the item frame or display it hangs in; {@code null} for one carried, kept or offered
+     */
+    void itemSeen(SeenItem item, @Nullable MapPlace place) {
+        collectables.seen(item, place);
+    }
+
+    /** The server's items waiting to be sent to the Collectables page. */
+    List<CollectableQueue.Entry> collectablesWaiting() {
+        return collectables.waitingEntries();
     }
 
     /** A listed shop's trade window offered bundles of maps. */
@@ -290,6 +312,15 @@ final class MapArtSync {
             return null;
         }
         return body -> syncApi().reportMapArtBundles(token, body);
+    }
+
+    /** {@code POST /collectables} with this game's token; {@code null} while it can't send. */
+    private @Nullable Function<JsonObject, CompletableFuture<Boolean>> collectablesApi() {
+        String token = config.pairedToken();
+        if (token == null || !sync.isActive()) {
+            return null;
+        }
+        return body -> syncApi().reportCollectables(token, body);
     }
 
     private SyncApi syncApi() {

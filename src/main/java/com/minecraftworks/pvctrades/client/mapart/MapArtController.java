@@ -31,9 +31,12 @@ import net.minecraft.world.level.material.MapColor;
 
 import com.minecraftworks.pvctrades.ModConfig;
 import com.minecraftworks.pvctrades.PvcTradesClient;
+import com.minecraftworks.pvctrades.client.collect.ItemReader;
 import com.minecraftworks.pvctrades.client.screen.MapArtScreen;
 import com.minecraftworks.pvctrades.client.shops.DealsController;
 import com.minecraftworks.pvctrades.client.sync.SyncController;
+import com.minecraftworks.pvctrades.collect.CollectableQueue;
+import com.minecraftworks.pvctrades.collect.SeenItem;
 import com.minecraftworks.pvctrades.deals.ShopDeals;
 import com.minecraftworks.pvctrades.mapart.ColorBatch;
 import com.minecraftworks.pvctrades.mapart.FoundIndicator;
@@ -110,7 +113,13 @@ public final class MapArtController {
         this.clock = clock;
         this.folder = folder;
         this.website = new MapArtSync(config, sync, say, userAgent, clock, clientThread);
-        this.scanner = new MapArtScanner(config, deals, MapArtController::chat, website::bundlesOffered);
+        this.scanner =
+                new MapArtScanner(config, deals, MapArtController::chat, website::bundlesOffered, (stack, place) -> {
+                    SeenItem item = ItemReader.read(stack);
+                    if (item != null) {
+                        website.itemSeen(item, place);
+                    }
+                });
     }
 
     /** Looks at the maps around the player a bit further each tick, while on the trade server. */
@@ -334,6 +343,11 @@ public final class MapArtController {
                 .addMessage(Component.literal("[PVC Trades] ")
                         .withStyle(ChatFormatting.GREEN)
                         .append(line));
+    }
+
+    /** The server's items seen and waiting to be sent to the website's Collectables page (the game test reads them). */
+    public List<CollectableQueue.Entry> collectablesWaiting() {
+        return website.collectablesWaiting();
     }
 
     /** The website's index, {@code null} before it was fetched. */
