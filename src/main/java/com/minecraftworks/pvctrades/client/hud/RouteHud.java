@@ -90,7 +90,7 @@ public final class RouteHud implements HudElement {
                 || route.isEmpty()
                 || player == null
                 || minecraft.gui.hud.isHidden()
-                || minecraft.getDebugOverlay().showDebugScreen()) {
+                || DebugText.shown(minecraft)) {
             return null;
         }
         TextTable table = table(route, minecraft.font);

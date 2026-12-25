@@ -113,9 +113,7 @@ public final class WorldMarkerHud implements HudElement {
     public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         Minecraft minecraft = Minecraft.getInstance();
         LocalPlayer player = minecraft.player;
-        if (player == null
-                || minecraft.gui.hud.isHidden()
-                || minecraft.getDebugOverlay().showDebugScreen()) {
+        if (player == null || minecraft.gui.hud.isHidden() || DebugText.shown(minecraft)) {
             return;
         }
         Position at = PvcTradesClient.position(player);
