@@ -63,6 +63,8 @@ public final class ModConfig {
     public int dealsY = DEFAULT_DEALS_POSITION.y();
     /** Whether shopkeepers the website doesn't list get a black square, to add them. */
     public boolean unknownShops = true;
+    /** Whether the shops found that the website doesn't list stay marked with their distance, as a route stop. */
+    public boolean foundShops = true;
     /** Servers (host names, or the domains they end in) where the mod shows the route and ticks off stops. */
     public List<String> servers = DEFAULT_SERVERS;
     /** Whether the chat says when new map art pictures came in. */
