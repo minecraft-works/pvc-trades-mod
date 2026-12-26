@@ -39,6 +39,7 @@
     {
       "type": "LINGERING_POTION",
       "name": "Dose of Rotten Cats",
+      "color": 2668680,
       "effects": [
         {
           "id": "minecraft:instant_damage",
