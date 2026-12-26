@@ -12,7 +12,9 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
@@ -39,7 +41,12 @@ public final class ItemReader {
         ItemEnchantments enchantments = stack.getEnchantments();
         ItemEnchantments stored = stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
         String type = ShopReport.itemType(stack.typeHolder().getRegisteredName());
-        if (lore.lines().isEmpty() && enchantments.isEmpty() && stored.isEmpty() && !ServerItems.isRareType(type)) {
+        List<SeenItem.PotionEffect> effects = ServerItems.isPotionType(type) ? readEffects(stack) : List.of();
+        if (lore.lines().isEmpty()
+                && enchantments.isEmpty()
+                && stored.isEmpty()
+                && effects.isEmpty()
+                && !ServerItems.isRareType(type)) {
             return null;
         }
         Map<String, Integer> enchant = new LinkedHashMap<>();
@@ -53,8 +60,23 @@ public final class ItemReader {
                 type,
                 custom == null ? "" : custom.getString(),
                 lore.lines().stream().map(ItemReader::legacy).toList(),
-                enchant);
+                enchant,
+                effects);
         return item.isServerItem() ? item : null;
+    }
+
+    private static List<SeenItem.PotionEffect> readEffects(ItemStack stack) {
+        PotionContents contents = stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+        List<MobEffectInstance> custom = contents.customEffects();
+        if (custom.isEmpty()) {
+            return List.of();
+        }
+        List<SeenItem.PotionEffect> effects = new ArrayList<>(custom.size());
+        for (MobEffectInstance effect : custom) {
+            effects.add(new SeenItem.PotionEffect(
+                    effect.getEffect().getRegisteredName(), effect.getAmplifier(), effect.getDuration()));
+        }
+        return effects;
     }
 
     /** A line of lore as legacy text: each run's {@code §} codes, then its text. */
