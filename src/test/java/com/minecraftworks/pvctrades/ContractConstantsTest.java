@@ -111,12 +111,14 @@ class ContractConstantsTest {
         assertEquals(strings(rules, "ENCHANTABLE_TYPES"), ServerItems.ENCHANTABLE_TYPES);
         assertEquals(strings(rules, "ENCHANTABLE_ENDINGS"), ServerItems.ENCHANTABLE_ENDINGS);
         assertEquals(strings(rules, "RARE_TYPES"), ServerItems.RARE_TYPES);
+        assertEquals(strings(rules, "POTION_TYPES"), ServerItems.POTION_TYPES);
         assertEquals(strings(rules, "LEFT_OUT_TYPES"), ServerItems.LEFT_OUT_TYPES);
         assertEquals(strings(rules, "LEFT_OUT_ENDINGS"), ServerItems.LEFT_OUT_ENDINGS);
 
         assertEquals(limits.get("MAX_COLLECTABLES_PER_REPORT").getAsInt(), CollectableQueue.MAX_PER_REQUEST);
         assertEquals(limits.get("MAX_LORE_LINES").getAsInt(), SeenItem.MAX_LORE_LINES);
         assertEquals(limits.get("MAX_LORE_LINE_CHARS").getAsInt(), SeenItem.MAX_LORE_CHARS);
+        assertEquals(limits.get("MAX_EFFECTS").getAsInt(), SeenItem.MAX_EFFECTS);
         assertEquals(limits.get("MAX_COLLECTABLES_BYTES").getAsInt(), CollectableQueue.MAX_BYTES);
     }
 

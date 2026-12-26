@@ -35,6 +35,22 @@
         "z": 0,
         "world": "the_end"
       }
+    },
+    {
+      "type": "LINGERING_POTION",
+      "name": "Dose of Rotten Cats",
+      "effects": [
+        {
+          "id": "minecraft:instant_damage",
+          "amplifier": 2,
+          "duration": 220
+        },
+        {
+          "id": "minecraft:haste",
+          "amplifier": 0,
+          "duration": 60
+        }
+      ]
     }
   ]
 }

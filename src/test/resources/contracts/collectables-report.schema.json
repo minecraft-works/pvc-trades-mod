@@ -41,6 +41,35 @@
             },
             "default": {}
           },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z\\d_.-]+:[a-z\\d_./-]{1,64}$"
+                },
+                "amplifier": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "duration": {
+                  "type": "integer",
+                  "minimum": -1,
+                  "maximum": 72000000
+                }
+              },
+              "required": [
+                "id",
+                "amplifier",
+                "duration"
+              ]
+            },
+            "maxItems": 16,
+            "default": []
+          },
           "seen": {
             "type": "object",
             "properties": {
