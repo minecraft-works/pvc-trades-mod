@@ -148,6 +148,11 @@ final class MapArtSync {
         return collectables.waitingEntries();
     }
 
+    /** One-line progress of the collectables queue, for {@code /pvctrades collectables}. */
+    String collectablesStatus(long now) {
+        return collectables.status(collectablesApi() != null, now);
+    }
+
     /** A listed shop's trade window offered bundles of maps. */
     void bundlesOffered(MapArtBundleReport report, long now) {
         bundles.offered(report, now);

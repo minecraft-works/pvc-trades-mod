@@ -351,6 +351,11 @@ public final class MapArtController {
         return website.collectablesWaiting();
     }
 
+    /** One-line progress of the collectables upload queue, for {@code /pvctrades collectables}. */
+    public String collectablesStatus() {
+        return website.collectablesStatus(clock.getAsLong());
+    }
+
     /** The website's index, {@code null} before it was fetched. */
     public @Nullable MapArtIndex index() {
         return website.index();

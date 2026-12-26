@@ -163,4 +163,43 @@ class CollectableQueueTest {
                         .get("x")
                         .getAsInt());
     }
+
+    @Test
+    void statusReportsSentWaitingAndEta() {
+        assertEquals("Collectables: none seen this session.", queue.status(true, 0));
+        assertTrue(queue.status(false, 0).contains("not paired"));
+
+        for (int index = 0; index < 12; index++) {
+            queue.seen(POOP, new MapPlace(index * 100, 64, 0, "overworld"));
+        }
+        assertTrue(queue.status(false, 0).contains("12 queued"));
+        assertEquals("Collectables: 0 sent, 12 waiting (about 1 min left).", queue.status(true, 0));
+
+        CompletableFuture<Boolean> pending = new CompletableFuture<>();
+        answers.add(pending);
+        queue.tick(0, this::send);
+        assertEquals(0, queue.sent());
+        assertEquals("Collectables: 0 sent, 12 waiting (about 1 min left).", queue.status(true, 0));
+
+        pending.complete(true);
+        assertEquals(10, queue.sent());
+        assertEquals("Collectables: 10 sent, 2 waiting (about 30 s left).", queue.status(true, 30_000));
+
+        queue.tick(CollectableQueue.EVERY_MS, this::send);
+        assertEquals(12, queue.sent());
+        assertEquals(
+                "Collectables: 12 sent this session, none waiting.", queue.status(true, CollectableQueue.EVERY_MS));
+    }
+
+    @Test
+    void statusReportsSendingNowAndStopped() {
+        CompletableFuture<Boolean> pending = new CompletableFuture<>();
+        answers.add(pending);
+        queue.seen(POOP, null);
+        queue.tick(0, this::send);
+        assertEquals("Collectables: 0 sent, 1 waiting (sending now).", queue.status(true, 0));
+
+        pending.completeExceptionally(new SyncApi.SyncApiException(403, "refused", List.of()));
+        assertTrue(queue.status(true, 0).contains("stopped this session"));
+    }
 }
