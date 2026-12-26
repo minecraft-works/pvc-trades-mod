@@ -38,10 +38,10 @@ public final class CollectableQueue {
     public static final int MAX_PER_REQUEST = 10;
     /** Largest body the Worker takes, in bytes: a request holds fewer items when theirs are longer. */
     public static final int MAX_BYTES = 49_152;
-    /** A request at most this often. */
-    public static final long EVERY_MS = 60_000;
+    /** A request at most this often (12 req/min, leaving headroom on the shared 24 req/min pacer for map art). */
+    public static final long EVERY_MS = 5_000;
     /** Most items waiting; the oldest go first. */
-    public static final int MAX_WAITING = 200;
+    public static final int MAX_WAITING = 2_000;
 
     private static final int UNAUTHORIZED = 401;
     private static final int FORBIDDEN = 403;
@@ -65,6 +65,7 @@ public final class CollectableQueue {
 
     private final Deque<Entry> waiting = new ArrayDeque<>();
     private @Nullable List<Entry> inFlight;
+    private int sentCount;
     private long lastSent = Long.MIN_VALUE;
     private boolean stopped;
 
@@ -148,9 +149,59 @@ public final class CollectableQueue {
         return List.copyOf(entries);
     }
 
+    /** How many items have been accepted by the server this session. */
+    public int sent() {
+        return sentCount;
+    }
+
     /** Whether the account may not send: nothing is sent this session. */
     public boolean isStopped() {
         return stopped;
+    }
+
+    /**
+     * One-line status for {@code /pvctrades collectables}: how many items were sent, how many wait, and roughly how
+     * long the remaining batches will take.
+     *
+     * @param paired whether the mod currently has a token to send with
+     * @param now current time in ms
+     */
+    public String status(boolean paired, long now) {
+        if (stopped) {
+            return "Collectables: stopped this session (account not allowed to send).";
+        }
+        int queued = waiting();
+        if (!paired) {
+            return queued == 0
+                    ? "Collectables: not paired (pair with /pvctrades pair to send)."
+                    : "Collectables: " + queued + " queued (not paired — pair with /pvctrades pair to send).";
+        }
+        if (queued == 0) {
+            return sentCount == 0
+                    ? "Collectables: none seen this session."
+                    : "Collectables: " + sentCount + " sent this session, none waiting.";
+        }
+        String timing = formatRemaining(now);
+        return "Collectables: " + sentCount + " sent, " + queued + " waiting (" + timing + ").";
+    }
+
+    private String formatRemaining(long now) {
+        if (inFlight != null && waiting.isEmpty()) {
+            return "sending now";
+        }
+        int remaining = waiting.size();
+        int batches = (remaining + MAX_PER_REQUEST - 1) / MAX_PER_REQUEST;
+        long nextWait = lastSent == Long.MIN_VALUE ? 0 : Math.max(0, EVERY_MS - (now - lastSent));
+        long totalMs = nextWait + (batches - 1L) * EVERY_MS;
+        if (totalMs <= 0) {
+            return "sending next";
+        }
+        long seconds = (totalMs + 999) / 1_000;
+        if (seconds < 60) {
+            return "about " + seconds + " s left";
+        }
+        long minutes = (seconds + 59) / 60;
+        return "about " + minutes + " min left";
     }
 
     /** The body of {@code POST /collectables}: {@code { items: [{ type, name, lore, enchant, seen? }] }}. */
@@ -167,13 +218,17 @@ public final class CollectableQueue {
     private void add(Entry entry) {
         waiting.addLast(entry);
         while (waiting.size() > MAX_WAITING) {
-            waiting.removeFirst();
+            Entry evicted = waiting.removeFirst();
+            if (evicted.place() == null) {
+                known.remove(evicted.item());
+            }
         }
     }
 
     private void answer(List<Entry> batch, @Nullable Throwable error, long now) {
         inFlight = null;
         if (error == null) {
+            sentCount += batch.size();
             return;
         }
         Throwable cause = SyncApi.cause(error);

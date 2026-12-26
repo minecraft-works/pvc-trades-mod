@@ -300,6 +300,10 @@ public final class PvcTradesClient implements ClientModInitializer {
         dispatcher.register(literal(MOD_ID)
                 .executes(context -> status(controller))
                 .then(literal("status").executes(context -> status(controller)))
+                .then(literal("collectables").executes(context -> {
+                    say(mapArt.collectablesStatus());
+                    return 1;
+                }))
                 .then(shopkeepersCommand(hints))
                 .then(adminCommand(config))
                 .then(literal("maps")
