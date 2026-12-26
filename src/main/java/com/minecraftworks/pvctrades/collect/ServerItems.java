@@ -81,6 +81,9 @@ public final class ServerItems {
     /** Rare by nature, plain as they are: one a world; also reported where one is placed as a block. */
     public static final List<String> RARE_TYPES = List.of("DRAGON_EGG");
 
+    /** Potions that can carry custom effects ({@code potion_contents.custom_effects}, e.g. vote potions). */
+    public static final List<String> POTION_TYPES = List.of("POTION", "SPLASH_POTION", "LINGERING_POTION");
+
     /** Never the server's: what holds other items, and what has a page of its own (map art). */
     public static final List<String> LEFT_OUT_TYPES = List.of("FILLED_MAP", "WRITTEN_BOOK");
 
@@ -99,6 +102,19 @@ public final class ServerItems {
      * @param enchant levels by enchantment, keyed with or without {@code minecraft:}
      */
     public static boolean isServerItem(String type, List<String> lore, Map<String, Integer> enchant) {
+        return isServerItem(type, lore, enchant, List.of());
+    }
+
+    /**
+     * Whether an item is the server's.
+     *
+     * @param type as the feed writes it
+     * @param lore its lines, with the game's {@code §} codes
+     * @param enchant levels by enchantment, keyed with or without {@code minecraft:}
+     * @param effects custom potion effects (vanilla brewed potions have none)
+     */
+    public static boolean isServerItem(
+            String type, List<String> lore, Map<String, Integer> enchant, List<SeenItem.PotionEffect> effects) {
         String upper = type.toUpperCase(Locale.ROOT);
         if (isOf(upper, LEFT_OUT_TYPES, LEFT_OUT_ENDINGS)) {
             return false;
@@ -107,12 +123,21 @@ public final class ServerItems {
                 .anyMatch(line -> !FORMAT_CODE.matcher(line).replaceAll("").isBlank());
         boolean enchantable =
                 isOf(upper, GEAR_TYPES, GEAR_ENDINGS) || isOf(upper, ENCHANTABLE_TYPES, ENCHANTABLE_ENDINGS);
-        return hasLore || (!enchant.isEmpty() && !enchantable) || overMax(enchant) || RARE_TYPES.contains(upper);
+        return hasLore
+                || (!enchant.isEmpty() && !enchantable)
+                || overMax(enchant)
+                || RARE_TYPES.contains(upper)
+                || (POTION_TYPES.contains(upper) && !effects.isEmpty());
     }
 
     /** Whether a type is rare by nature ({@link #RARE_TYPES}), as the feed writes it. */
     public static boolean isRareType(String type) {
         return RARE_TYPES.contains(type.toUpperCase(Locale.ROOT));
+    }
+
+    /** Whether a type is a potion that can carry custom potion effects ({@link #POTION_TYPES}). */
+    public static boolean isPotionType(String type) {
+        return POTION_TYPES.contains(type.toUpperCase(Locale.ROOT));
     }
 
     private static boolean overMax(Map<String, Integer> enchant) {

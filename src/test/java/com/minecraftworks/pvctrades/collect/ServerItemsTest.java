@@ -35,4 +35,14 @@ class ServerItemsTest {
         assertTrue(ServerItems.isRareType("dragon_egg"));
         assertFalse(ServerItems.isRareType("EGG"));
     }
+
+    @Test
+    void aPotionWithCustomEffectsIsTheServers() {
+        List<SeenItem.PotionEffect> effects = List.of(new SeenItem.PotionEffect("minecraft:haste", 0, 60));
+        assertTrue(ServerItems.isServerItem("LINGERING_POTION", List.of(), Map.of(), effects));
+        assertTrue(ServerItems.isPotionType("splash_potion"));
+        assertFalse(ServerItems.isPotionType("TIPPED_ARROW"));
+        assertFalse(ServerItems.isServerItem("POTION", List.of(), Map.of(), List.of()));
+        assertFalse(ServerItems.isServerItem("STICK", List.of(), Map.of(), effects));
+    }
 }

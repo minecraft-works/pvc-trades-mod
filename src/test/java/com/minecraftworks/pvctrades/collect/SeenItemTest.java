@@ -40,4 +40,26 @@ class SeenItemTest {
                 new SeenItem("PAPER", "", List.of(), Map.of("b", 1, "a", 2)),
                 new SeenItem("PAPER", "", List.of(), new java.util.TreeMap<>(Map.of("a", 2, "b", 1))));
     }
+
+    @Test
+    void customPotionEffectsAreSerializedAndClampedToContractLimits() {
+        SeenItem potion = new SeenItem(
+                "LINGERING_POTION",
+                "Dose of Rotten Cats",
+                List.of(),
+                Map.of(),
+                List.of(new SeenItem.PotionEffect("minecraft:instant_damage", 300, -5)));
+        assertEquals(
+                "{\"type\":\"LINGERING_POTION\",\"name\":\"Dose of Rotten Cats\",\"lore\":[],\"enchant\":{},"
+                        + "\"effects\":[{\"id\":\"minecraft:instant_damage\",\"amplifier\":255,\"duration\":-1}]}",
+                potion.toJson(null).toString());
+        assertFalse(new SeenItem("PAPER", "", List.of(), Map.of()).toJson(null).has("effects"));
+        SeenItem tooMany = new SeenItem(
+                "POTION",
+                "",
+                List.of(),
+                Map.of(),
+                java.util.Collections.nCopies(20, new SeenItem.PotionEffect("minecraft:haste", 0, 60)));
+        assertEquals(SeenItem.MAX_EFFECTS, tooMany.effects().size());
+    }
 }
