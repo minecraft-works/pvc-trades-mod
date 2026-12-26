@@ -20,9 +20,15 @@ import com.minecraftworks.pvctrades.mapart.MapPlace;
  * @param lore its lines with the game's {@code §} codes, at most {@link #MAX_LORE_LINES} of {@link #MAX_LORE_CHARS}
  * @param enchant levels by enchantment id with its namespace (an enchanted book's stored ones), in id order
  * @param effects custom potion effects (vote potions), at most {@link #MAX_EFFECTS}
+ * @param color potion liquid 24-bit RGB colour (0x000000–0xFFFFFF), or {@code null}
  */
 public record SeenItem(
-        String type, String name, List<String> lore, Map<String, Integer> enchant, List<PotionEffect> effects) {
+        String type,
+        String name,
+        List<String> lore,
+        Map<String, Integer> enchant,
+        List<PotionEffect> effects,
+        @Nullable Integer color) {
     /** Most lore lines sent. */
     public static final int MAX_LORE_LINES = 16;
     /** Longest lore line sent, its codes included. */
@@ -34,6 +40,7 @@ public record SeenItem(
 
     private static final int MAX_LEVEL = 255;
     private static final int MAX_DURATION = 72_000_000;
+    private static final int RGB_MASK = 0xFF_FF_FF;
 
     /**
      * A custom potion effect ({@code potion_contents.custom_effects}).
@@ -68,11 +75,18 @@ public record SeenItem(
         enchant.forEach((id, level) -> levels.put(id, Math.clamp(level, 1, MAX_LEVEL)));
         enchant = Collections.unmodifiableSortedMap(levels);
         effects = effects.stream().limit(MAX_EFFECTS).toList();
+        color = color == null ? null : color & RGB_MASK;
     }
 
-    /** An item without custom potion effects. */
+    /** An item without custom potion effects or colour. */
     public SeenItem(String type, String name, List<String> lore, Map<String, Integer> enchant) {
-        this(type, name, lore, enchant, List.of());
+        this(type, name, lore, enchant, List.of(), null);
+    }
+
+    /** An item with custom potion effects and no explicit colour. */
+    public SeenItem(
+            String type, String name, List<String> lore, Map<String, Integer> enchant, List<PotionEffect> effects) {
+        this(type, name, lore, enchant, effects, null);
     }
 
     /** Whether the server made it ({@link ServerItems}): only those are sent. */
@@ -99,6 +113,9 @@ public record SeenItem(
             JsonArray customEffects = new JsonArray();
             effects.forEach(effect -> customEffects.add(effect.toJson()));
             json.add("effects", customEffects);
+        }
+        if (color != null) {
+            json.addProperty("color", color);
         }
         if (seen != null) {
             json.add("seen", seen.toJson());

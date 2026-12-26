@@ -41,7 +41,10 @@ public final class ItemReader {
         ItemEnchantments enchantments = stack.getEnchantments();
         ItemEnchantments stored = stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
         String type = ShopReport.itemType(stack.typeHolder().getRegisteredName());
-        List<SeenItem.PotionEffect> effects = ServerItems.isPotionType(type) ? readEffects(stack) : List.of();
+        PotionContents potion = ServerItems.isPotionType(type)
+                ? stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)
+                : PotionContents.EMPTY;
+        List<SeenItem.PotionEffect> effects = readEffects(potion);
         if (lore.lines().isEmpty()
                 && enchantments.isEmpty()
                 && stored.isEmpty()
@@ -55,18 +58,19 @@ public final class ItemReader {
                 enchant.put(entry.getKey().getRegisteredName(), entry.getIntValue());
             }
         }
+        Integer color = effects.isEmpty() ? null : potion.getColor() & 0xFF_FF_FF;
         Component custom = stack.getCustomName();
         SeenItem item = new SeenItem(
                 type,
                 custom == null ? "" : custom.getString(),
                 lore.lines().stream().map(ItemReader::legacy).toList(),
                 enchant,
-                effects);
+                effects,
+                color);
         return item.isServerItem() ? item : null;
     }
 
-    private static List<SeenItem.PotionEffect> readEffects(ItemStack stack) {
-        PotionContents contents = stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+    private static List<SeenItem.PotionEffect> readEffects(PotionContents contents) {
         List<MobEffectInstance> custom = contents.customEffects();
         if (custom.isEmpty()) {
             return List.of();
