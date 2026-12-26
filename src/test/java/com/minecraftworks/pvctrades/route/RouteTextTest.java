@@ -19,17 +19,9 @@ class RouteTextTest {
         assertEquals("64× Diamond → 2× Elytra · Wings", RouteText.line(two).text());
         assertEquals("2× Elytra from Ann", RouteText.describe(two));
         Stop box = new Stop(
-                "k",
-                1,
-                ORIGIN,
-                "Emerald block",
-                1728,
-                List.of(new Stop.Cost("Diamond block", 7)),
-                null,
-                ".PlayerOne");
+                "k", 1, ORIGIN, "Emerald block", 1728, List.of(new Stop.Cost("Diamond block", 7)), null, ".PlayerOne");
         assertEquals(
-                new RouteText.TradeLine("7× Diamond block", "1728× Emerald block", ".PlayerOne"),
-                RouteText.line(box));
+                new RouteText.TradeLine("7× Diamond block", "1728× Emerald block", ".PlayerOne"), RouteText.line(box));
         assertEquals("1728× Emerald block from .PlayerOne", RouteText.describe(box));
         Stop twoCosts = new Stop(
                 "k",
@@ -44,14 +36,7 @@ class RouteTextTest {
                 "6× Emerald + 3× Leather → 3× Book", RouteText.line(twoCosts).text());
         // A flip's 108 trades of 1 Diamond for 16 Emerald block: the list says what to buy, not how it came about
         Stop flip = new Stop(
-                "k",
-                108,
-                ORIGIN,
-                "Diamond",
-                1,
-                List.of(new Stop.Cost("Emerald block", 16)),
-                "Money Talks",
-                "seller_b");
+                "k", 108, ORIGIN, "Diamond", 1, List.of(new Stop.Cost("Emerald block", 16)), "Money Talks", "seller_b");
         assertEquals(
                 "1728× Emerald block → 108× Diamond · Money Talks",
                 RouteText.line(flip).text());
