@@ -48,12 +48,15 @@ class SeenItemTest {
                 "Dose of Rotten Cats",
                 List.of(),
                 Map.of(),
-                List.of(new SeenItem.PotionEffect("minecraft:instant_damage", 300, -5)));
+                List.of(new SeenItem.PotionEffect("minecraft:instant_damage", 300, -5)),
+                0xFF28B888);
         assertEquals(
                 "{\"type\":\"LINGERING_POTION\",\"name\":\"Dose of Rotten Cats\",\"lore\":[],\"enchant\":{},"
-                        + "\"effects\":[{\"id\":\"minecraft:instant_damage\",\"amplifier\":255,\"duration\":-1}]}",
+                        + "\"effects\":[{\"id\":\"minecraft:instant_damage\",\"amplifier\":255,\"duration\":-1}],"
+                        + "\"color\":2668680}",
                 potion.toJson(null).toString());
         assertFalse(new SeenItem("PAPER", "", List.of(), Map.of()).toJson(null).has("effects"));
+        assertFalse(new SeenItem("PAPER", "", List.of(), Map.of()).toJson(null).has("color"));
         SeenItem tooMany = new SeenItem(
                 "POTION",
                 "",
