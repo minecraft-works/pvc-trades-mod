@@ -127,7 +127,7 @@ class CollectableQueueTest {
         assertFalse(pacer.ready(CollectableQueue.EVERY_MS + RequestPacer.GAP_MS));
 
         refuse(400);
-        queue.tick(CollectableQueue.EVERY_MS * 3, this::send);
+        queue.tick(CollectableQueue.EVERY_MS + RequestPacer.TOO_MANY_WAIT_MS, this::send);
         assertEquals(0, queue.waiting());
         assertEquals(3, sent.size());
         // Dropped for the session: seeing it again isn't news
@@ -173,17 +173,17 @@ class CollectableQueueTest {
             queue.seen(POOP, new MapPlace(index * 100, 64, 0, "overworld"));
         }
         assertTrue(queue.status(false, 0).contains("12 queued"));
-        assertEquals("Collectables: 0 sent, 12 waiting (about 1 min left).", queue.status(true, 0));
+        assertEquals("Collectables: 0 sent, 12 waiting (about 5 s left).", queue.status(true, 0));
 
         CompletableFuture<Boolean> pending = new CompletableFuture<>();
         answers.add(pending);
         queue.tick(0, this::send);
         assertEquals(0, queue.sent());
-        assertEquals("Collectables: 0 sent, 12 waiting (about 1 min left).", queue.status(true, 0));
+        assertEquals("Collectables: 0 sent, 12 waiting (about 5 s left).", queue.status(true, 0));
 
         pending.complete(true);
         assertEquals(10, queue.sent());
-        assertEquals("Collectables: 10 sent, 2 waiting (about 30 s left).", queue.status(true, 30_000));
+        assertEquals("Collectables: 10 sent, 2 waiting (about 3 s left).", queue.status(true, 2_000));
 
         queue.tick(CollectableQueue.EVERY_MS, this::send);
         assertEquals(12, queue.sent());

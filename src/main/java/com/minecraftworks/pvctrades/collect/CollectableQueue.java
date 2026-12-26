@@ -38,10 +38,10 @@ public final class CollectableQueue {
     public static final int MAX_PER_REQUEST = 10;
     /** Largest body the Worker takes, in bytes: a request holds fewer items when theirs are longer. */
     public static final int MAX_BYTES = 49_152;
-    /** A request at most this often. */
-    public static final long EVERY_MS = 60_000;
+    /** A request at most this often (12 req/min, leaving headroom on the shared 24 req/min pacer for map art). */
+    public static final long EVERY_MS = 5_000;
     /** Most items waiting; the oldest go first. */
-    public static final int MAX_WAITING = 200;
+    public static final int MAX_WAITING = 2_000;
 
     private static final int UNAUTHORIZED = 401;
     private static final int FORBIDDEN = 403;
@@ -218,7 +218,10 @@ public final class CollectableQueue {
     private void add(Entry entry) {
         waiting.addLast(entry);
         while (waiting.size() > MAX_WAITING) {
-            waiting.removeFirst();
+            Entry evicted = waiting.removeFirst();
+            if (evicted.place() == null) {
+                known.remove(evicted.item());
+            }
         }
     }
 
