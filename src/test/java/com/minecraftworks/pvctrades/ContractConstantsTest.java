@@ -13,6 +13,7 @@ import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
+import com.minecraftworks.pvctrades.bookmark.Bookmark;
 import com.minecraftworks.pvctrades.collect.CollectableQueue;
 import com.minecraftworks.pvctrades.collect.SeenItem;
 import com.minecraftworks.pvctrades.collect.ServerItems;
@@ -52,6 +53,8 @@ class ContractConstantsTest {
         assertEquals(constants.get("SYNC_PROTOCOL_VERSION").getAsInt(), SyncSession.PROTOCOL_VERSION);
         assertEquals(limits.get("PRESENCE_MIN_INTERVAL_MS").getAsLong(), PresenceThrottle.MIN_INTERVAL_MS);
         assertEquals(limits.get("MAX_PLAYER_CHARS").getAsInt(), PresenceThrottle.MAX_PLAYER_CHARS);
+        assertEquals(limits.get("MAX_BOOKMARK_LABEL_CHARS").getAsInt(), Bookmark.MAX_LABEL_CHARS);
+        assertEquals(constants.get("BOOKMARK_NEAR_DISTANCE").getAsInt(), Bookmark.NEAR_DISTANCE);
         assertEquals(constants.get("SHOP_DEALS_VERSION").getAsInt(), ShopDeals.VERSION);
     }
 

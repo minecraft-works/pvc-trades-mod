@@ -89,6 +89,10 @@ public final class ModConfig {
     public boolean mapArtHud = true;
     /** Whether the route shows on the screen. */
     public boolean hud = true;
+    /** Whether personal bookmarks show on the screen ({@code /pvctrades bookmark show true|false}). */
+    public boolean bookmarks = true;
+    /** Whether far bookmarks on the top bar show their labels (always on by default; configurable). */
+    public boolean bookmarkFarLabels = true;
     /** How far across the route panel is, in percent: 0 at the left edge, 100 at the right. */
     public int panelX = PanelPosition.DEFAULT.x();
     /** How far down the route panel is, in percent: 0 at the top edge, 100 at the bottom. */

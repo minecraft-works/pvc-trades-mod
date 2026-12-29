@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minecraft-works/pvc-trades/blob/main/docs/contracts/sync-value-bookmarks.schema.json",
+  "title": "Value of a bookmarks entry",
+  "$comment": "Generated from src/contracts/sync-values.ts by npm run contracts:generate (ADR-051); do not edit. Checks across fields are only in the Valibot schema and the docs.",
+  "type": "object",
+  "properties": {
+    "x": {
+      "type": "integer",
+      "minimum": -30000000,
+      "maximum": 30000000
+    },
+    "y": {
+      "type": "integer",
+      "minimum": -64,
+      "maximum": 320
+    },
+    "z": {
+      "type": "integer",
+      "minimum": -30000000,
+      "maximum": 30000000
+    },
+    "world": {
+      "enum": [
+        "overworld",
+        "the_nether",
+        "the_end"
+      ],
+      "type": "string"
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    },
+    "addedAt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "disabled": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "x",
+    "y",
+    "z",
+    "world",
+    "color",
+    "addedAt"
+  ]
+}

@@ -6,6 +6,7 @@ import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 import java.util.concurrent.Executor;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
@@ -35,6 +37,8 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.loader.api.FabricLoader;
 
+import com.minecraftworks.pvctrades.bookmark.Bookmark;
+import com.minecraftworks.pvctrades.client.hud.BookmarkHud;
 import com.minecraftworks.pvctrades.client.hud.MapArtHud;
 import com.minecraftworks.pvctrades.client.hud.RouteHud;
 import com.minecraftworks.pvctrades.client.hud.WorldMarkerHud;
@@ -185,6 +189,7 @@ public final class PvcTradesClient implements ClientModInitializer {
                         timings,
                         WorkTimings.Section.MARKER_HUD,
                         new WorldMarkerHud(controller, panel, deals, hints, found, config)));
+        addHud("bookmarks", timed(timings, WorkTimings.Section.MARKER_HUD, new BookmarkHud(controller, config)));
         addHud(
                 "map_art_progress",
                 timed(timings, WorkTimings.Section.MAP_ART_HUD, new MapArtHud(mapArt, config, panel)));
@@ -281,6 +286,26 @@ public final class PvcTradesClient implements ClientModInitializer {
         });
     }
 
+    /** {@code /pvctrades bookmark add} and {@code /pvctrades bookmark show true|false}. */
+    private static LiteralArgumentBuilder<FabricClientCommandSource> bookmarkCommand(
+            SyncController controller, ModConfig config) {
+        return literal("bookmark")
+                .then(literal("add").executes(context -> {
+                    LocalPlayer player = context.getSource().getPlayer();
+                    Bookmark created = controller.addBookmark(position(player));
+                    sayBookmarkAdded(created);
+                    return 1;
+                }))
+                .then(literal("show")
+                        .then(argument("visible", BoolArgumentType.bool()).executes(context -> {
+                            boolean visible = BoolArgumentType.getBool(context, "visible");
+                            config.bookmarks = visible;
+                            config.save();
+                            say(visible ? "Bookmarks shown." : "Bookmarks hidden.");
+                            return 1;
+                        })));
+    }
+
     /** {@code /pvctrades admin}: shows or hides the admin shops' markers (kept either way). */
     private static LiteralArgumentBuilder<FabricClientCommandSource> adminCommand(ModConfig config) {
         return literal("admin").executes(context -> {
@@ -306,6 +331,7 @@ public final class PvcTradesClient implements ClientModInitializer {
                 }))
                 .then(shopkeepersCommand(hints))
                 .then(adminCommand(config))
+                .then(bookmarkCommand(controller, config))
                 .then(literal("maps")
                         .executes(context -> {
                             Minecraft client = context.getSource().getClient();
@@ -387,6 +413,18 @@ public final class PvcTradesClient implements ClientModInitializer {
     private static int status(SyncController controller) {
         say(controller.status());
         return 1;
+    }
+
+    private static void sayBookmarkAdded(Bookmark bookmark) {
+        Minecraft.getInstance()
+                .gui
+                .hud
+                .getChat()
+                .addClientSystemMessage(Component.literal("[PVC Trades] ")
+                        .withStyle(ChatFormatting.GREEN)
+                        .append(Component.literal("■ ").withStyle(Style.EMPTY.withColor(bookmark.rgb())))
+                        .append(Component.literal("Bookmark added at " + bookmark.displayLabel() + ".")
+                                .withStyle(ChatFormatting.WHITE)));
     }
 
     private static void say(String text) {

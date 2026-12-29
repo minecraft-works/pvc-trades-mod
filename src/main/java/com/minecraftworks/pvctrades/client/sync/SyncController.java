@@ -1,7 +1,9 @@
 package com.minecraftworks.pvctrades.client.sync;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
@@ -14,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.minecraftworks.pvctrades.ModConfig;
+import com.minecraftworks.pvctrades.bookmark.Bookmark;
+import com.minecraftworks.pvctrades.bookmark.BookmarkColors;
 import com.minecraftworks.pvctrades.route.Position;
 import com.minecraftworks.pvctrades.route.RoutePlan;
 import com.minecraftworks.pvctrades.route.RouteText;
@@ -54,6 +58,12 @@ public final class SyncController implements SyncConnection.Events {
     private @Nullable String lastPlayerName;
 
     private @Nullable String lastPresence;
+    /** Cached parsed bookmarks for the current sync collection map (avoids per-frame parsing). */
+    private @Nullable Map<String, JsonElement> lastBookmarkMap;
+
+    private List<Bookmark> cachedBookmarks = List.of();
+    /** Bookmarks added before pairing, flushed into the sync session as soon as pairing succeeds. */
+    private final List<Bookmark> unpairedBookmarks = new ArrayList<>();
 
     /**
      * @param clientThread runs tasks on the client thread
@@ -138,6 +148,13 @@ public final class SyncController implements SyncConnection.Events {
                             config.token = credentials.token();
                             config.deviceId = credentials.deviceId();
                             config.save();
+                            if (!unpairedBookmarks.isEmpty()) {
+                                List<Entry> ops = unpairedBookmarks.stream()
+                                        .map(bm -> new Entry(Bookmark.COLLECTION, bm.id(), bm.toJson()))
+                                        .toList();
+                                unpairedBookmarks.clear();
+                                change(ops);
+                            }
                             say.accept(
                                     "Paired. Your cart's route shows on the screen while you play on the trade server.");
                             if (onTradeServer) {
@@ -209,6 +226,39 @@ public final class SyncController implements SyncConnection.Events {
     /** The open stops in visiting order. */
     public List<Stop> route() {
         return routes.route();
+    }
+
+    /** Personal bookmarks from the synced account (and any queued while unpaired), cached until the collection changes. */
+    @SuppressWarnings("ReferenceEquality") // SyncStore.view returns the same Map instance until the collection changes
+    public List<Bookmark> bookmarks() {
+        Map<String, JsonElement> current = session.collection(Bookmark.COLLECTION);
+        if (current != lastBookmarkMap) {
+            lastBookmarkMap = current;
+            List<Bookmark> parsed = new ArrayList<>(current.size());
+            for (Map.Entry<String, JsonElement> entry : current.entrySet()) {
+                Bookmark bm = Bookmark.read(entry.getKey(), entry.getValue());
+                if (bm != null) {
+                    parsed.add(bm);
+                }
+            }
+            cachedBookmarks = List.copyOf(parsed);
+        }
+        return cachedBookmarks;
+    }
+
+    /** Adds a personal bookmark at the player's current block position with a geometric emissive colour. */
+    public Bookmark addBookmark(Position player) {
+        String id = BookmarkColors.createId(() -> ThreadLocalRandom.current().nextDouble());
+        int x = (int) Math.floor(player.x());
+        int y = Math.clamp((int) Math.floor(player.y()), -64, 320);
+        int z = (int) Math.floor(player.z());
+        String color = BookmarkColors.forCoords(x, z, player.world());
+        Bookmark created = new Bookmark(id, x, y, z, player.world(), "", color, System.currentTimeMillis(), false);
+        if (!config.isPaired()) {
+            unpairedBookmarks.add(created);
+        }
+        change(List.of(new Entry(Bookmark.COLLECTION, id, created.toJson())));
+        return created;
     }
 
     /** How the route is ordered: the {@code route.plan} value's mode. */

@@ -80,6 +80,10 @@ public final class SettingsScreen extends OptionsSubScreen {
                         OptionInstance.cachedConstantTooltip(Component.translatable(KEY + "mapArtHud.tooltip")),
                         config.mapArtHud,
                         value -> config.mapArtHud = value));
+        list.addHeader(Component.translatable(KEY + "bookmarks"));
+        list.addSmall(
+                toggle("bookmarksShow", config.bookmarks, value -> config.bookmarks = value),
+                toggle("bookmarkFarLabels", config.bookmarkFarLabels, value -> config.bookmarkFarLabels = value));
         list.addHeader(Component.translatable(KEY + "testing"));
         list.addSmall(OptionInstance.createBoolean(
                 KEY + "singleplayer",

@@ -25,7 +25,8 @@ public final class SyncSession {
      * The collections of protocol version 1; a newer server's entries of another are ignored, as the web app does
      * (docs/sync-protocol.md).
      */
-    public static final Set<String> COLLECTIONS = Set.of("cart", "route", "progress", "watchlist", "hidden", "prefs");
+    public static final Set<String> COLLECTIONS =
+            Set.of("cart", "route", "progress", "watchlist", "hidden", "prefs", "bookmarks");
 
     /** JSON numbers are exact up to 2^53 - 1 (ids, revisions). */
     private static final double MAX_SAFE_INTEGER = 9_007_199_254_740_991d;

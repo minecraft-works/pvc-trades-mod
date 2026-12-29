@@ -84,6 +84,7 @@ class ContractSchemaTest {
 
     /** The value examples ({@code { c, k, v }}) and the schema of their value. */
     private static final Map<String, String> VALUES = Map.of(
+            "value-bookmarks", "sync-value-bookmarks",
             "value-cart", "sync-value-cart",
             "value-hidden-owner", "sync-value-hidden",
             "value-hidden-shop", "sync-value-hidden",
