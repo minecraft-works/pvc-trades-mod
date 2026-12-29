@@ -34,7 +34,8 @@
     "MAX_LORE_LINE_CHARS": 256,
     "MAX_EFFECTS": 16,
     "MAX_PLACES_PER_COLLECTABLE": 10,
-    "MAX_COLLECTABLES": 5000
+    "MAX_COLLECTABLES": 5000,
+    "MAX_BOOKMARK_LABEL_CHARS": 80
   },
   "COLLECTION_LIMITS": {
     "cart": 60,
@@ -42,7 +43,8 @@
     "progress": 60,
     "watchlist": 500,
     "hidden": 500,
-    "prefs": 2
+    "prefs": 2,
+    "bookmarks": 500
   },
   "PAIRING_ALPHABET": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
   "RATE_LIMITS": {
@@ -171,5 +173,6 @@
       "BUNDLE"
     ]
   },
-  "COLLECTABLES_VERSION": 1
+  "COLLECTABLES_VERSION": 1,
+  "BOOKMARK_NEAR_DISTANCE": 128
 }

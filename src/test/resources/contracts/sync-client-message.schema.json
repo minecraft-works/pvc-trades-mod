@@ -52,7 +52,8 @@
                   "progress",
                   "watchlist",
                   "hidden",
-                  "prefs"
+                  "prefs",
+                  "bookmarks"
                 ],
                 "type": "string"
               },
