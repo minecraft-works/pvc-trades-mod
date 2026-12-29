@@ -8,6 +8,12 @@
     "world": "overworld",
     "label": "Iron farm",
     "color": "#38f2a8",
-    "addedAt": 1796735000000
+    "addedAt": 1796735000000,
+    "linked": {
+      "x": 15,
+      "y": 128,
+      "z": -43,
+      "world": "the_nether"
+    }
   }
 }
