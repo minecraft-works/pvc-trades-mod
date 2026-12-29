@@ -28,6 +28,15 @@ class BookmarkTest {
         assertEquals("#38f2a8", bm.color());
         assertEquals(0xFF38F2A8, bm.argb());
         assertFalse(bm.disabled());
+        assertEquals(new Bookmark.Linked(15, 128, -43, "the_nether"), bm.linked());
+
+        Bookmark.Point overworld = bm.coordsInWorld("overworld");
+        assertNotNull(overworld);
+        assertEquals(new Bookmark.Point(120, 64, -340, "overworld", false), overworld);
+        Bookmark.Point nether = bm.coordsInWorld("the_nether");
+        assertNotNull(nether);
+        assertEquals(new Bookmark.Point(15, 128, -43, "the_nether", true), nether);
+        assertNull(bm.coordsInWorld("the_end"));
 
         JsonObject serialized = bm.toJson();
         Contracts.assertValid("sync-value-bookmarks", serialized);

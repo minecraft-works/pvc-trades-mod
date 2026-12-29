@@ -261,6 +261,45 @@ public final class SyncController implements SyncConnection.Events {
         return created;
     }
 
+    /**
+     * Attaches the player's current position in the opposite dimension (Overworld ↔ Nether) to an existing bookmark
+     * matched by label (case-insensitive). Returns an error message on mismatch, or {@code null} on success.
+     */
+    public @Nullable String linkBookmark(String label, Position player) {
+        String query = label.trim();
+        if (query.isEmpty()) {
+            return "Specify a bookmark label to link.";
+        }
+        Bookmark match = null;
+        for (Bookmark bm : bookmarks()) {
+            if (bm.label().equalsIgnoreCase(query)) {
+                match = bm;
+                break;
+            }
+        }
+        if (match == null) {
+            return "No bookmark labelled \"" + query + "\" found.";
+        }
+        String expected = Bookmark.linkedWorldFor(match.world());
+        if (expected == null || !expected.equals(player.world())) {
+            return "Stand in the "
+                    + (expected == null ? "Overworld or Nether" : expected.replace("the_", ""))
+                    + " to link \""
+                    + match.displayLabel()
+                    + "\".";
+        }
+        int x = (int) Math.floor(player.x());
+        int y = Math.clamp((int) Math.floor(player.y()), -64, 320);
+        int z = (int) Math.floor(player.z());
+        Bookmark updated = match.withLinked(new Bookmark.Linked(x, y, z, player.world()));
+        if (!config.isPaired()) {
+            unpairedBookmarks.removeIf(item -> item.id().equals(updated.id()));
+            unpairedBookmarks.add(updated);
+        }
+        change(List.of(new Entry(Bookmark.COLLECTION, updated.id(), updated.toJson())));
+        return null;
+    }
+
     /** How the route is ordered: the {@code route.plan} value's mode. */
     public RoutePlan.Mode routeMode() {
         return routes.mode();

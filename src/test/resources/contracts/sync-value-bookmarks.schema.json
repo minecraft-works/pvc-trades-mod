@@ -43,6 +43,39 @@
     },
     "disabled": {
       "type": "boolean"
+    },
+    "linked": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": -30000000,
+          "maximum": 30000000
+        },
+        "y": {
+          "type": "integer",
+          "minimum": -64,
+          "maximum": 320
+        },
+        "z": {
+          "type": "integer",
+          "minimum": -30000000,
+          "maximum": 30000000
+        },
+        "world": {
+          "enum": [
+            "overworld",
+            "the_nether"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "z",
+        "world"
+      ]
     }
   },
   "required": [

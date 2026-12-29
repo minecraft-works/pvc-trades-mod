@@ -1,16 +1,28 @@
 package com.minecraftworks.pvctrades.client.hud;
 
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.phys.Vec3;
 
+import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 
 import com.minecraftworks.pvctrades.ModConfig;
@@ -48,6 +60,48 @@ public final class BookmarkHud implements HudElement {
         this.config = config;
     }
 
+    /** {@code /pvctrades bookmark add|link <label>|show true|false}. */
+    public static LiteralArgumentBuilder<FabricClientCommandSource> command(
+            SyncController controller, ModConfig config, Consumer<String> say) {
+        return literal("bookmark")
+                .then(literal("add").executes(context -> {
+                    Bookmark created = controller.addBookmark(
+                            PvcTradesClient.position(context.getSource().getPlayer()));
+                    Minecraft.getInstance()
+                            .gui
+                            .hud
+                            .getChat()
+                            .addClientSystemMessage(Component.literal("[PVC Trades] ")
+                                    .withStyle(ChatFormatting.GREEN)
+                                    .append(Component.literal("■ ").withStyle(Style.EMPTY.withColor(created.rgb())))
+                                    .append(Component.literal("Bookmark added at " + created.displayLabel() + ".")
+                                            .withStyle(ChatFormatting.WHITE)));
+                    return 1;
+                }))
+                .then(literal("link")
+                        .then(argument("label", StringArgumentType.greedyString())
+                                .executes(context -> {
+                                    String label = StringArgumentType.getString(context, "label");
+                                    String error = controller.linkBookmark(
+                                            label,
+                                            PvcTradesClient.position(
+                                                    context.getSource().getPlayer()));
+                                    say.accept(
+                                            error != null
+                                                    ? error
+                                                    : "Linked portal position to \"" + label.trim() + "\".");
+                                    return 1;
+                                })))
+                .then(literal("show")
+                        .then(argument("visible", BoolArgumentType.bool()).executes(context -> {
+                            boolean visible = BoolArgumentType.getBool(context, "visible");
+                            config.bookmarks = visible;
+                            config.save();
+                            say.accept(visible ? "Bookmarks shown." : "Bookmarks hidden.");
+                            return 1;
+                        })));
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker delta) {
         if (!config.bookmarks) {
@@ -69,19 +123,23 @@ public final class BookmarkHud implements HudElement {
         List<FarMark> topBar = new ArrayList<>();
 
         for (Bookmark bm : all) {
-            if (bm.disabled() || !bm.world().equals(at.world())) {
+            if (bm.disabled()) {
                 continue;
             }
-            double distance = bm.distanceFrom(at.x(), at.z());
-            if (bm.isNear(at.x(), at.z())) {
-                Vec3 point = new Vec3(bm.x() + 0.5, bm.y() + 0.5, bm.z() + 0.5);
+            Bookmark.Point spot = bm.coordsInWorld(at.world());
+            if (spot == null) {
+                continue;
+            }
+            double distance = spot.distanceFrom(at.x(), at.z());
+            if (spot.isNear(at.x(), at.z())) {
+                Vec3 point = new Vec3(spot.x() + 0.5, spot.y() + 0.5, spot.z() + 0.5);
                 ScreenPlacement placement = WorldMarkerHud.place(minecraft, width, height, point);
                 if (placement.onScreen()) {
                     drawNear(graphics, minecraft.font, bm, placement, distance);
                     continue;
                 }
             }
-            double deltaYaw = BookmarkBar.relativeYaw(at.x(), at.z(), yaw, bm.x() + 0.5, bm.z() + 0.5);
+            double deltaYaw = BookmarkBar.relativeYaw(at.x(), at.z(), yaw, spot.x() + 0.5, spot.z() + 0.5);
             topBar.add(new FarMark(bm, BookmarkBar.barX(deltaYaw, width), distance));
         }
 
