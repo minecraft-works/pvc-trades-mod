@@ -167,14 +167,8 @@ public final class FoundShopsController {
     private boolean lookForShopkeepers(LocalPlayer player, Position at) {
         boolean forgotten = false;
         Level level = player.level();
-        for (FoundShops.Shop shop : nearest) {
+        for (FoundShops.Shop shop : found.within(at, CHECK_DISTANCE)) {
             Position place = shop.place();
-            if (!place.world().equals(at.world())) {
-                continue;
-            }
-            if (place.distanceTo(at) > CHECK_DISTANCE) {
-                break;
-            }
             BlockPos block = BlockPos.containing(place.x(), place.y(), place.z());
             if (!level.hasChunk(
                     SectionPos.blockToSectionCoord(block.getX()), SectionPos.blockToSectionCoord(block.getZ()))) {

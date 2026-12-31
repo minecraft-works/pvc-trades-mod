@@ -151,8 +151,29 @@ public final class FoundShops {
     public List<Shop> nearest(Position player) {
         return shops.stream()
                 .filter(shop -> shop.place().world().equals(player.world()))
-                .sorted(Comparator.comparingDouble(shop -> shop.place().distanceTo(player)))
+                .sorted(Comparator.comparingDouble(shop -> worldDistance(shop.place(), player)))
                 .toList();
+    }
+
+    /**
+     * The found shops in the player's world within {@code maxDistance} blocks horizontally and vertically, in that
+     * world's own blocks (never scaled ×8 in the Nether): close enough that the server sends their shopkeeper.
+     */
+    public List<Shop> within(Position player, double maxDistance) {
+        List<Shop> result = new ArrayList<>();
+        for (Shop shop : shops) {
+            Position place = shop.place();
+            if (place.world().equals(player.world())
+                    && worldDistance(place, player) <= maxDistance
+                    && Math.abs(place.y() - player.y()) <= maxDistance) {
+                result.add(shop);
+            }
+        }
+        return result;
+    }
+
+    private static double worldDistance(Position a, Position b) {
+        return Math.hypot(a.x() - b.x(), a.z() - b.z());
     }
 
     /** The file's JSON. */

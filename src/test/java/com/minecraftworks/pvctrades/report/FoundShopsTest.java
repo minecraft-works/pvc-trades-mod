@@ -119,6 +119,24 @@ class FoundShopsTest {
     }
 
     @Test
+    void checksPresenceInThePlayersOwnWorldsBlocksNotNetherScaled() {
+        FoundShops found = new FoundShops();
+        Position nearNether = new Position(849, 7, -2656, Position.NETHER);
+        Position farNether = new Position(849, 7, -2645, Position.NETHER);
+        Position roofNether = new Position(849, 120, -2662, Position.NETHER);
+        found.found(shop(nearNether, FoundShops.Kind.SPOTTED, 1));
+        found.found(shop(farNether, FoundShops.Kind.SPOTTED, 2));
+        found.found(shop(roofNether, FoundShops.Kind.SPOTTED, 3));
+        found.found(shop(new Position(849, 7, -2662, Position.OVERWORLD), FoundShops.Kind.SPOTTED, 4));
+
+        // 6 blocks away in the Nether: 48 in overworld blocks, still well within 16 Nether blocks
+        Position player = new Position(849, 7, -2662, Position.NETHER);
+        assertEquals(
+                List.of(nearNether),
+                found.within(player, 16).stream().map(FoundShops.Shop::place).toList());
+    }
+
+    @Test
     void readsBackWhatItWroteAndSkipsWhatItCannotRead() {
         FoundShops found = new FoundShops();
         found.found(shop(SALMONE, FoundShops.Kind.SPOTTED, 7));
